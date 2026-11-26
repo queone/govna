@@ -2090,7 +2090,7 @@ func TestShorterReportRulesFollowInstructionStyle(t *testing.T) {
 // sessionEntryAuditRules lists, in order, the Session Entry rules that suggest
 // govna audit when the installed govna ships newer canon.
 var sessionEntryAuditRules = []string{
-	"Run `govna version` once per session, right after the \"Govna contract loaded.\" line.",
+	"Run `govna version` once per session, right after the `Govna <canon_version> loaded.` line.",
 	"Compare the canon version it prints with `canon_version` in `govna/metadata.txt`.",
 	"Run `govna audit --check` once when the installed canon version is newer.",
 	"Recommend `govna audit` to the Director only when that check exits `3`.",
@@ -2103,7 +2103,7 @@ var sessionEntryAuditRules = []string{
 const sessionEntryAuditRationale = "Right after the checkpoint, the agent compares the canon version that `govna version` prints with `canon_version` in `govna/metadata.txt`. When the installed canon is newer, the agent runs `govna audit --check` once and suggests `govna audit` only when that check finds real updates, so a release that changes nothing in the repository's own profile stays quiet. Session entry is when a stale repository matters most, because every later rule comes from the adopted canon. The comparison reads two local values, the check writes nothing, and the release check behind `govna version` runs at most once a day with a two-second limit, so session entry stays fast. The question waits until the end of the response, so it never blocks the requested work. `govna version` and `govna audit --check` run the installed govna, not a repository command, so the explicit-wording rule for repository commands does not apply to them."
 
 func TestSessionEntryAuditRulesFollowInstructionStyle(t *testing.T) {
-	placement := "- State \"Govna contract loaded.\" before the first substantive govna-governed action of a session, and only after internalizing AGENTS.md.\n- " +
+	placement := "- State `Govna <canon_version> loaded.` from `govna/metadata.txt` before the first substantive govna-governed action of a session, and only after internalizing AGENTS.md.\n- " +
 		strings.Join(sessionEntryAuditRules, "\n- ") + "\n"
 	check := func(t *testing.T, agents, rationale string) {
 		t.Helper()
@@ -2124,11 +2124,14 @@ func TestSessionEntryAuditRulesFollowInstructionStyle(t *testing.T) {
 		}
 		session, _, _ = strings.Cut(session, "\n### ")
 		if !strings.Contains(session, placement) {
-			t.Error("Session Entry does not list the audit-suggestion rules in order after the Govna contract loaded. rule")
+			t.Error("Session Entry does not list the audit-suggestion rules in order after the loaded-line rule")
 		}
-		_, checkpoint, ok := strings.Cut(rationale, "\n**The Govna contract loaded. Checkpoint.** ")
+		if strings.Contains(agents, "Govna contract loaded") {
+			t.Error("AGENTS.md still names the retired Govna contract loaded. line")
+		}
+		_, checkpoint, ok := strings.Cut(rationale, "\n**The Loaded-Line Checkpoint.** ")
 		if !ok {
-			t.Fatal("rationale omits the Govna contract loaded. checkpoint")
+			t.Fatal("rationale omits the loaded-line checkpoint")
 		}
 		checkpoint, _, _ = strings.Cut(checkpoint, "\n**")
 		if !strings.Contains(checkpoint, "\n"+sessionEntryAuditRationale+"\n") {

@@ -69,16 +69,16 @@ The split already exists: `govna apply` treats everything above `## Project Rule
 it as repository-owned. Shape 1 turns that line inside one file into a file boundary: canon in the root
 `AGENTS.md`, project rules in `PROJECT/AGENTS.md`.
 
-- Loading. Both files must be in force before any project work. Codex merges `AGENTS.md` files from the
-  repository root down to the working directory, which fits. Claude Code reads the root file at startup; whether
-  it loads a project's `AGENTS.md` at startup, on first read in that directory, or not at all needs checking. If
-  not, the root contract needs a rule to read the active project's file first, and `Govna contract loaded.` must
+- Loading. Both files must be in force before any project work. Codex merges `AGENTS.md` files from the repository
+  root down to the working directory, which fits. Claude Code reads the root file at startup; whether it loads a
+  project's `AGENTS.md` at startup, on first read in that directory, or not at all needs checking. If not, the root
+  contract needs a rule to read the active project's file first, and the `Govna <canon_version> loaded.` line must
   mean both. Codex's limit on project instructions (`project_doc_max_bytes`, 32 KiB by default) is combined across
   the merged files, and Codex stops adding files when it is reached, so a root canon of about 49 KB crowds out the
-  project file unless the limit is raised or the canon shrinks. A rule to read the project's file is a read
-  trigger: the 2026-11-17 contract trial found that such a trigger must name a state the agent can recognize, such
-  as the first work in a project directory, and it did not test whether an agent reads again after a resumed or
-  compacted session.
+  project file unless the limit is raised or the canon shrinks. A rule to read the project's file is a read trigger:
+  the 2026-11-17 contract trial found that such a trigger must name a state the agent can recognize, such as the
+  first work in a project directory, and it did not test whether an agent reads again after a resumed or compacted
+  session.
 - Audiences. Since the 2026-11-17 audience split the canon holds only text a consumer acts on, and govna's own
   maintenance rules sit below `## Project Rules` in govna's file. In shape 1 those rules move to the govna
   project's `AGENTS.md`, and profile text such as the child-repository rules must render per project, not per

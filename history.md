@@ -2,6 +2,23 @@
 
 One section per release, newest first: what the release added, changed, removed, or deferred in the product, its design, and its code, and why. Governance, toolchain, and release mechanics stay in `CHANGELOG.md` and git. Settled design is in `arch.md`. Search it to learn why a release changed the product.
 
+## v0.72.0
+
+Changed:
+- The first session line is `Govna <canon_version> loaded.`, with the version from `govna/metadata.txt`.
+- It replaces `Govna contract loaded.`; the line still comes before `govna version`, and the rule count is unchanged.
+- `arch.md` names the checkpoint `The Loaded-Line Checkpoint`.
+- Canon v0.109.0.
+
+Decisions:
+- The line names the recorded canon version, so it needs no command; lagging stamps change no rule.
+- The line has no availability suffix and no color, because the `govna audit` question already reports a real update.
+- A suffix would repeat every session in a repository whose stamps lag after a version-only update,
+  against the v0.54.0 decision.
+
+Risks:
+- An agent can read files or run a command before the line, because the rule names only substantive work.
+
 ## v0.71.1
 
 Removed:
