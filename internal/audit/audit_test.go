@@ -544,20 +544,35 @@ func TestOrdinaryAuditScratchReviewAcrossProfiles(t *testing.T) {
 		"govna/editing-guidelines.md",
 	}
 	coveredMixedPath := map[string]bool{}
-	profiles := []struct {
+	// Every CODE stack runs alone and as a parent that declares a child. Every
+	// stack that can have a utility also runs with the utility profile.
+	type auditProfile struct {
 		name, repoName, stack string
 		flavor                canon.Flavor
-	}{{name: "DOC", repoName: "handbook", flavor: canon.Doc}}
+		children, utilities   bool
+	}
+	profiles := []auditProfile{{name: "DOC", repoName: "handbook", flavor: canon.Doc}}
 	for _, stack := range canon.Stacks() {
-		profiles = append(profiles, struct {
-			name, repoName, stack string
-			flavor                canon.Flavor
-		}{name: "CODE/" + stack, repoName: "widget", flavor: canon.Code, stack: stack})
+		profiles = append(profiles,
+			auditProfile{name: "CODE/" + stack, repoName: "widget", flavor: canon.Code, stack: stack},
+			auditProfile{name: "CODE/" + stack + "/parent", repoName: "widget", flavor: canon.Code, stack: stack, children: true},
+		)
+		if canon.CanHaveUtilities(stack) {
+			profiles = append(profiles, auditProfile{name: "CODE/" + stack + "/utilities", repoName: "widget", flavor: canon.Code, stack: stack, utilities: true})
+		}
 	}
 
 	for _, profile := range profiles {
 		t.Run(profile.name, func(t *testing.T) {
-			root := fixtureFor(t, profile.flavor, profile.stack)
+			var root string
+			switch {
+			case profile.children:
+				root, _, _ = childAuditFixtureFor(t, profile.stack)
+			case profile.utilities:
+				root = utilityAuditFixtureFor(t, profile.stack)
+			default:
+				root = fixtureFor(t, profile.flavor, profile.stack)
+			}
 			for _, path := range mixedPaths {
 				if _, err := os.Stat(filepath.Join(root, filepath.FromSlash(path))); err == nil {
 					addMixedReviewSentinels(t, root, path)
@@ -571,6 +586,9 @@ func TestOrdinaryAuditScratchReviewAcrossProfiles(t *testing.T) {
 			args := []string{"--repo-name", profile.repoName, "--flavor", strings.ToLower(string(profile.flavor))}
 			if profile.flavor == canon.Code {
 				args = append(args, "--stack", profile.stack)
+			}
+			if profile.utilities {
+				args = append(args, "--with-utilities")
 			}
 			var stdout, stderr bytes.Buffer
 			if code := Run(args, &stdout, &stderr, root, testProgramVersion); code != 0 || stderr.Len() != 0 {
@@ -588,13 +606,19 @@ func TestOrdinaryAuditScratchReviewAcrossProfiles(t *testing.T) {
 			if !emission.VerifyAuditBody(acBefore) || !strings.Contains(string(acBefore), "### Audit Review\n") {
 				t.Fatalf("ordinary audit emitted an invalid review AC: %s", acBefore)
 			}
+			if got := strings.Contains(string(acBefore), "- Pass `--with-children` to that render"); got != profile.children {
+				t.Errorf("emitted review AC names the child render option: got %v, want %v", got, profile.children)
+			}
+			if got := strings.Contains(string(acBefore), "- Pass `--with-utilities` to that render"); got != profile.utilities {
+				t.Errorf("emitted review AC names the utility render option: got %v, want %v", got, profile.utilities)
+			}
 			for _, forbidden := range []string{"```diff", "companion review artifact", "<scratch>/diff"} {
 				if strings.Contains(string(acBefore), forbidden) {
 					t.Errorf("emitted review AC contains stored review material %q", forbidden)
 				}
 			}
 
-			report, clean, err := inspect(Config{Flavor: strings.ToLower(string(profile.flavor)), Stack: profile.stack, RepoName: profile.repoName, DiffLines: 200, invocation: "govna audit"}, root)
+			report, clean, err := inspect(Config{Flavor: strings.ToLower(string(profile.flavor)), Stack: profile.stack, RepoName: profile.repoName, Utilities: profile.utilities, DiffLines: 200, invocation: "govna audit"}, root)
 			if err != nil || clean {
 				t.Fatalf("post-emission inspection clean=%v err=%v", clean, err)
 			}
@@ -614,6 +638,12 @@ func TestOrdinaryAuditScratchReviewAcrossProfiles(t *testing.T) {
 				renderArgs = append(renderArgs, "--stack", profile.stack)
 				if profile.stack == "Go" {
 					renderArgs = append(renderArgs, "--module-path", "example.com/widget")
+				}
+				if profile.children {
+					renderArgs = append(renderArgs, "--with-children")
+				}
+				if profile.utilities {
+					renderArgs = append(renderArgs, "--with-utilities")
 				}
 			}
 			renderArgs = append(renderArgs, scratch)
@@ -3078,16 +3108,29 @@ func TestAuditDocExplainsEveryEmittedClassification(t *testing.T) {
 // returns the parent root, the child directory, and the registry entry.
 func childAuditFixture(t *testing.T) (string, string, string) {
 	t.Helper()
-	root := fixtureFor(t, canon.Code, "Go")
+	return childAuditFixtureFor(t, "Go")
+}
+
+// childAuditFixtureFor adds one declared child beside a clean parent on stack
+// and returns the parent root, the child directory, and the registry entry.
+func childAuditFixtureFor(t *testing.T, stack string) (string, string, string) {
+	t.Helper()
+	root := fixtureFor(t, canon.Code, stack)
 	child := filepath.Join(t.TempDir(), "engine")
-	files, err := canon.RenderChild("Go")
+	files, err := canon.RenderChild(stack)
 	if err != nil {
 		t.Fatal(err)
 	}
 	for _, file := range files {
 		writeAuditFile(t, filepath.Join(child, filepath.FromSlash(file.Path)), file.Content)
 	}
-	writeAuditFile(t, filepath.Join(child, "go.mod"), []byte("module example.com/engine\n\ngo 1.27.0\n"))
+	manifestPath, manifest := auditProfileManifest(stack)
+	modulePath := ""
+	if stack == "Go" {
+		manifest = "module example.com/engine\n\ngo 1.27.0\n"
+		modulePath = "example.com/widget"
+	}
+	writeAuditFile(t, filepath.Join(child, manifestPath), []byte(manifest))
 	parent, err := filepath.EvalSymlinks(root)
 	if err != nil {
 		t.Fatal(err)
@@ -3102,7 +3145,7 @@ func childAuditFixture(t *testing.T) (string, string, string) {
 	}
 	writeAuditFile(t, filepath.Join(root, "govna", "children.txt"), repository.FormatChildren([]string{entry}))
 	// A parent that declares a child carries the child profile text.
-	withChildren, err := canon.Render(canon.Config{Flavor: canon.Code, RepoName: "widget", Stack: "Go", ModulePath: "example.com/widget", Children: true})
+	withChildren, err := canon.Render(canon.Config{Flavor: canon.Code, RepoName: "widget", Stack: stack, ModulePath: modulePath, Children: true})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -3112,6 +3155,27 @@ func childAuditFixture(t *testing.T) (string, string, string) {
 	git(t, root, "add", ".")
 	git(t, root, "commit", "-qm", "declare child")
 	return root, child, entry
+}
+
+// utilityAuditFixtureFor returns a clean repository on stack that carries the
+// command-line rules before its first utility exists.
+func utilityAuditFixtureFor(t *testing.T, stack string) string {
+	t.Helper()
+	root := fixtureFor(t, canon.Code, stack)
+	modulePath := ""
+	if stack == "Go" {
+		modulePath = "example.com/widget"
+	}
+	files, err := canon.Render(canon.Config{Flavor: canon.Code, RepoName: "widget", Stack: stack, ModulePath: modulePath, Utilities: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, file := range files {
+		writeAuditFile(t, filepath.Join(root, filepath.FromSlash(file.Path)), file.Content)
+	}
+	git(t, root, "add", ".")
+	git(t, root, "commit", "-qm", "command-line rules")
+	return root
 }
 
 func writeAuditFile(t *testing.T, path string, content []byte) {

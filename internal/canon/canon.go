@@ -12,7 +12,7 @@ import (
 	"github.com/queone/govna/internal/usererr"
 )
 
-const Version = "0.109.0"
+const Version = "0.110.0"
 
 const SupportedStackChoices = "Go, Rust, Swift, or Terraform"
 

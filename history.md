@@ -2,6 +2,40 @@
 
 One section per release, newest first: what the release added, changed, removed, or deferred in the product, its design, and its code, and why. Governance, toolchain, and release mechanics stay in `CHANGELOG.md` and git. Settled design is in `arch.md`. Search it to learn why a release changed the product.
 
+## v0.73.0
+
+Added:
+- A plan idea to explore a larger trim: tool-specific rules move into each tool's output.
+
+Changed:
+- `TestOrdinaryAuditScratchReviewAcrossProfiles` audits 12 profiles: DOC, each stack alone and as a parent,
+  and each stack that can have a utility with the utility profile.
+- That test requires the emitted AC to name `--with-children` or `--with-utilities` only for the matching profile.
+- `govna/canon-maintenance.md` names that test as the way the profile audits run, and records its two limits.
+- One test rejects the seven removed rules in every contract and requires each rule they restated once.
+- Canon v0.110.0.
+
+Removed:
+- The rule to remove oversized AC passages before Draft or a Refine that changed the AC completes.
+- The rule to report the AC word count in Draft and Refine completions.
+- The rules "Never leave a half-migrated state." and "Run every required validation gate."
+- The `### Tool Use` heading and its three rules on shell calls, reuse of read content, and `Read`.
+- The contract scenario that tested the AC sizing gate.
+
+Decisions:
+- The Director retired the seven rules by direct handling, after a review of rules written for agent compliance.
+- Each one restated another rule, named an agent tool habit, or made the drafting agent check its own AC.
+- Session records from 2026-11 show Claude broke reminder rules within two days, while tools that refuse held.
+- No contract text replaces them; enforcement belongs in tools and harness controls outside the canon.
+- The sizing rule, the AC template, and Audit still govern AC size.
+- The override rules from v0.65.0 and the session gate check stay.
+- The larger trim is an investigation only; no implementation is authorized.
+
+Risks:
+- AC size now rests on Audit and the template, with no completion gate.
+- A consumer loses the three tool-habit rules at adoption.
+- The profile audit test covers no parent with the utility profile, and it selects that profile by flag.
+
 ## v0.72.0
 
 Changed:

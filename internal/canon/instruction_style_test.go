@@ -22,14 +22,11 @@ var acDocument = regexp.MustCompile(`^ac[0-9]+-`)
 
 var instructionExceptions = []instructionException{
 	{"AGENTS.md", "Ask the Director to narrow the task or split the AC before proposing delegation when the task exceeds practical inline capacity.", "one ask action offers two exclusive request objects"},
-	{"AGENTS.md", "Reach for `Read` only to fetch unseen content or check for recent changes.", "one reach action has two exclusive purposes"},
 	{"govna/development-cycle.md", "Keep roadmap decisions and follow-on `IE<N>:` items in `plan.md`.", "one keep action applies to two object classes"},
 	{"internal/canon/assets/overlays/code/files/govna/development-cycle.md.tmpl", "Keep roadmap decisions and follow-on `IE<N>:` items in `plan.md`.", "one keep action applies to two object classes"},
 	{"internal/canon/assets/overlays/doc/files/govna/editing-cycle.md.tmpl", "Keep roadmap decisions and follow-on `IE<N>:` items in `plan.md`.", "one keep action applies to two object classes"},
 	{"internal/canon/assets/base/AGENTS.md.tmpl", "Ask the Director to narrow the task or split the AC before proposing delegation when the task exceeds practical inline capacity.", "one ask action offers two exclusive request objects"},
-	{"internal/canon/assets/base/AGENTS.md.tmpl", "Reach for `Read` only to fetch unseen content or check for recent changes.", "one reach action has two exclusive purposes"},
 	{"internal/canon/assets/overlays/doc/files/AGENTS.md.tmpl", "Ask the Director to narrow the task or split the AC before proposing delegation when the task exceeds practical inline capacity.", "one ask action offers two exclusive request objects"},
-	{"internal/canon/assets/overlays/doc/files/AGENTS.md.tmpl", "Reach for `Read` only to fetch unseen content or check for recent changes.", "one reach action has two exclusive purposes"},
 	{"internal/canon/assets/overlays/code/files/arch.md.tmpl", "storage, messaging, or state boundaries", "architecture-outline list item is not an instruction"},
 }
 
@@ -612,12 +609,29 @@ func TestPartAndIdeaIdentifiersAllowedInActiveACDocuments(t *testing.T) {
 	}
 }
 
-// TestACCompletionRequiresSizingPass checks that every contract gates Draft and
-// changed-Refine completion on the AC template's sizing rules, and that the
-// retired same-pass wording check is gone.
-func TestACCompletionRequiresSizingPass(t *testing.T) {
-	const gate = "- Keep Draft outside the AC phases.\n" +
-		"- Remove each AC passage that fails the sizing rules in `govna/ac-template.md` before completing Draft or a Refine that changed the AC.\n"
+// TestRetiredReminderRulesStayOutOfEveryContract checks that no contract carries
+// a reminder that restated another rule, an agent tool habit, or a check of AC
+// size by the agent that drafted the AC, and that the rules those reminders
+// restated are still present once.
+func TestRetiredReminderRulesStayOutOfEveryContract(t *testing.T) {
+	retired := []string{
+		"Remove each AC passage that fails the sizing rules",
+		"Report the AC word count",
+		"stale or repeated wording",
+		"Never leave a half-migrated state.",
+		"Run every required validation gate.",
+		"### Tool Use",
+		"Send independent shell calls",
+		"Reuse content from files already in conversation context.",
+		"Reach for `Read`",
+	}
+	kept := []string{
+		"- Size each AC to its change by the rules in `govna/ac-template.md`.\n",
+		"testability, and restated or oversized AC text during Audit.\n",
+		"- Complete every mid-implementation decision change in one pass across files",
+		"- Report successful routine gates only when they materially affect confidence.\n",
+		"- Always report failures and skipped required gates.\n",
+	}
 	contracts := map[string]string{"AGENTS.md": readSourceForLanguageTest(t, "AGENTS.md")}
 	for name, config := range map[string]Config{
 		"rendered CODE AGENTS.md": {Flavor: Code, RepoName: "widget", Stack: "Go", ModulePath: "example.com/widget"},
@@ -630,11 +644,15 @@ func TestACCompletionRequiresSizingPass(t *testing.T) {
 		contracts[name] = fileText(t, files, "AGENTS.md")
 	}
 	for name, content := range contracts {
-		if strings.Count(content, gate) != 1 {
-			t.Errorf("%s requires one occurrence of the completion gate:\n%s", name, gate)
+		for _, text := range retired {
+			if strings.Contains(content, text) {
+				t.Errorf("%s still carries the retired rule %q", name, text)
+			}
 		}
-		if strings.Contains(content, "stale or repeated wording") {
-			t.Errorf("%s keeps the retired same-pass wording check", name)
+		for _, text := range kept {
+			if strings.Count(content, text) != 1 {
+				t.Errorf("%s requires one occurrence of %q", name, text)
+			}
 		}
 	}
 }

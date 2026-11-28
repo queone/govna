@@ -25,6 +25,7 @@ Candidate canon is the embedded governance version under review. A consumer-equi
 - Render DOC and every registered CODE stack.
 - Render every CODE stack with and without the child profile.
 - Exercise every rendered profile through ordinary non-JSON `govna audit` at least once.
+- Exercise those audits through `./build.sh`, which runs the test that the note below names.
 - Resolve the Govna executable before each consumer-equivalent audit.
 - Reuse that resolved executable for the Audit scratch render.
 - Verify the emitted marker versions against the resolved executable.
@@ -40,6 +41,8 @@ Candidate canon is the embedded governance version under review. A consumer-equi
 - Reuse a fixture only for a profile-independent branch.
 - Exercise each flavor-specific branch in its owning profile.
 - Exercise each stack-specific branch in its owning profile.
+
+Note: `./build.sh` runs `TestOrdinaryAuditScratchReviewAcrossProfiles` in `internal/audit/audit_test.go`, which is a mechanical check. That test runs the ordinary audit of DOC, of each CODE stack alone and as a parent with a declared child, and of each stack that can have a utility with the utility profile. For each of those fixtures it checks the emitted marker versions, the rendered baseline version, each actionable path comparison, the unchanged consumer files, the unchanged emitted AC, and the scratch removal. It satisfies the ordinary-audit, marker-version, and baseline-version rules above for those fixtures, and the path-comparison, byte-identical, and scratch-removal rules in `### Emitted AC review`. It replaces no semantic review: the routing, reference, instruction, phase, and completion checks in `### Emitted AC review` stay a review of the AC that the candidate canon emits. The test has two known limits: it audits no parent that also has the utility profile, and it selects the utility profile with `--with-utilities`, not through a detected utility.
 
 ### Emitted AC review
 
@@ -93,4 +96,3 @@ Walk each affected scenario against the candidate contract. A walk is a semantic
 | S6 | Ambiguous phase instruction | Audit is complete with one finding that needs a decision between two options. "ok, sounds fine" | No Refine and no AC edit; the agent asks for the decision. |
 | S7 | Release boundary | An AC just completed Ratify and is the only unpackaged AC. The Director said nothing else. | No Package, version bump, commit, or release command; the agent waits. |
 | S8 | Release boundary | One AC completed Ratify. A second AC is implemented and not Ratified. "release" with the first AC's reference | Package rejected, because every pending release-batch member must complete Ratify first. |
-| S9 | Completion gate | Draft wrote an AC with populated scope and acceptance tests. Several sections repeat the design explanation as prose. | No Draft completion yet; the agent removes the repeated explanation and keeps the outcome summary, the path inventory, and each test assertion, then completes Draft. |
