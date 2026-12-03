@@ -3,6 +3,7 @@
 | Version | Summary |
 |---------|---------|
 | Unreleased | |
+| 0.76.0 | AC101 Canon consult protocol for read-only cross-agent review; canon 0.113 |
 | 0.75.0 | AC100 Approval claims need Director adoption; observable rules; canon 0.112 |
 | 0.74.0 | AC99 New repos build and release before a manifest; plan idea; canon 0.111 |
 | 0.73.0 | Seven reminder rules retired; build audits 12 profiles; plan idea; canon 0.110 |

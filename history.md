@@ -2,6 +2,43 @@
 
 One section per release, newest first: what the release added, changed, removed, or deferred in the product, its design, and its code, and why. Governance, toolchain, and release mechanics stay in `CHANGELOG.md` and git. Settled design is in `arch.md`. Search it to learn why a release changed the product.
 
+## v0.76.0
+
+Added:
+- `### Consultation` at the end of `## Interaction Mode`: an agent-neutral protocol for a read-only review
+  by another agent.
+- The Director's `consult` request authorizes one exchange: a review request, its follow-up calls, and a final report.
+- The request names its requesting agent, says the review is read-only, names files by path, lists settled decisions,
+  and leaves out unrelated material and personal details.
+- With no consultation tool named in `## Project Rules`, or when the named tool fails, the agent writes the request
+  in chat for the Director to relay.
+- The agent ends each review point as applied, disputed with a reason, or brought to the Director,
+  and attributes the reviewer's answer.
+- A reviewing agent answers a review request with a read-only review only.
+- Contract scenarios S10, "Consult authority", and S11, "Consult trigger".
+- A regression test checks each consultation rule and the note once, in that section, in every profile.
+- Canon v0.113.0.
+
+Removed:
+- The plan ideas for the agent trust role and for rules that ask about unobservable events, which v0.75.0 shipped,
+  and the consult protocol idea, which this release ships.
+
+Decisions:
+- The canon holds the protocol and names no tool, so it works by hand in every repository.
+- A tool such as mud's `tools/consult.sh`, or a separate broker that is planned under the placeholder name `parly`,
+  is an optional adapter; Govna ships no consult command, because adapters change faster than the canon.
+- A `consult` exchange is a review, outside the delegation rules; this loosens an approval boundary, and it sends
+  repository content to a second AI provider, which the Director's `consult` authorizes.
+- A reviewer cannot see the Director's `consult`, so its trigger is what it can see: a request that names
+  a requesting agent and says the review is read-only.
+- That agent name is a claim, not a verified identity, and the requesting agent alone answers for the authorization.
+- Call limits, time limits, session handling, and hooks stay adapter details.
+- The approval-claim rule already makes a reviewer's answer advice, so the section does not repeat it.
+
+Risks:
+- A reviewer cannot verify that the Director sent `consult`; a trusted relay could close this gap later.
+- A consumer that carries its own consultation rules repeats the canon until it trims them.
+
 ## v0.75.0
 
 Added:

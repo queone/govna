@@ -187,6 +187,33 @@ Note: an agent cannot see the terminal width, so a terminal narrower than 120 co
 - Treat a canon rule that this repository can never act on as rule-review evidence.
 - Treat a rule that slowed or misdirected the active work, with an observed consequence, as rule-review evidence.
 
+### Consultation
+
+- Apply these rules to a `consult` request, to a review from another agent that the Director relays, and to a review request from another agent.
+- Start a review exchange only when the Director sends `consult` as a request.
+- Exclude a quotation, a mention, or a discussion of `consult` from that request.
+- Treat each `consult` request as authorization for one exchange: a review request, its follow-up calls, and a final report.
+- Treat the exchange as a review, outside `### Delegation and sub-agent use`.
+- Send the review request to the agent that the `consult` request or `## Project Rules` names.
+- Ask the Director to name the reviewing agent when neither names one.
+- Send the reviewer the plan or reply that the Director's message concerns.
+- Open each review request by naming the requesting agent and stating that the review is read-only.
+- Limit each review request to the open questions and the context they need.
+- Keep unrelated repository material and the Director's personal details out of each review request.
+- Name each file in a review request by its path instead of pasting its content.
+- List settled decisions and resolved findings in each review request as settled.
+- Write the review request in chat for the Director to relay when `## Project Rules` names no consultation tool, or the named tool is missing or fails.
+- Use each follow-up call only to send revisions or to clarify a finding.
+- Address every point that a review raises.
+- End each point one of three ways: apply it, explain the disagreement, or bring it to the Director as a decision.
+- Close each exchange with one report to the Director.
+- Relay the reviewer's final answer in that report, attributed by the reviewer's name.
+- Report each unresolved finding and each incomplete review in that report.
+- Treat a request that names a requesting agent and states that the review is read-only as a review request.
+- Limit the answer to a review request to a read-only review, with no file edits and no validation.
+
+Note: a review request's agent name is a claim, not a verified identity. Only the requesting agent sees the Director's `consult`, so it alone answers for the exchange's authorization.
+
 ## Approval Boundaries
 
 ### General Gates
