@@ -318,9 +318,11 @@ func TestRenderedGoHelperClosure(t *testing.T) {
 		"_join_comma_space",
 		"_lint_regex_hits",
 		"_lint_test_naming",
+		"_markdown_checks",
 		"_md_files",
 		"_module_path",
 		"_next_patch_tag",
+		"_no_package",
 		"_pin_go_toolchain",
 		"_prep_apply_changelog_insert",
 		"_prep_apply_readme_usage",
@@ -4818,5 +4820,233 @@ func TestRenderedProfilesHaveNoBareIdentifiers(t *testing.T) {
 		if strings.Contains(text, "Package AC70+AC71") || !strings.Contains(text, "`Package AC<N>+AC<M>`") {
 			t.Errorf("%s does not use the placeholder named-batch example", path)
 		}
+	}
+}
+
+// noPackageProfile names one stack whose rendered build.sh a no-package test
+// runs: its manifest, a source file that ends the no-package state, the
+// failure that source file causes, the skip notice, and its toolchain.
+type noPackageProfile struct {
+	stack     string
+	manifest  string
+	source    string
+	missing   string
+	notice    string
+	toolchain []string
+}
+
+func noPackageProfiles() []noPackageProfile {
+	return []noPackageProfile{
+		{stack: "Go", manifest: "go.mod", source: "main.go",
+			missing:   "build: go.mod is missing; run go mod init <module-path> and retry",
+			notice:    "==> Skip Go steps: no go.mod and no .go files yet",
+			toolchain: []string{"go", "gofmt", "staticcheck"}},
+		{stack: "Rust", manifest: "Cargo.toml", source: "main.rs",
+			missing:   "build: inspect Cargo targets: Cargo.toml is missing; restore the root manifest and retry",
+			notice:    "==> Skip Rust steps: no Cargo.toml and no .rs files yet",
+			toolchain: []string{"cargo", "rustc", "rustup", "rustfmt", "rustdoc", "clippy-driver"}},
+		{stack: "Swift", manifest: "Package.swift", source: "main.swift",
+			missing:   "build: Package.swift is missing; run from the Swift package root",
+			notice:    "==> Skip Swift steps: no Package.swift and no .swift files yet",
+			toolchain: []string{"swift", "swiftc", "xcrun", "sourcekit-lsp"}},
+	}
+}
+
+// toolchainFreePath returns a PATH of one directory that links every command
+// on the current PATH except the named toolchain commands and any command that
+// starts with one of those names plus a dash.
+func toolchainFreePath(t *testing.T, toolchain []string) string {
+	t.Helper()
+	bin := filepath.Join(t.TempDir(), "bin")
+	if err := os.MkdirAll(bin, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	excluded := func(name string) bool {
+		for _, tool := range toolchain {
+			if name == tool || strings.HasPrefix(name, tool+"-") {
+				return true
+			}
+		}
+		return false
+	}
+	seen := map[string]bool{}
+	for _, dir := range filepath.SplitList(os.Getenv("PATH")) {
+		entries, err := os.ReadDir(dir)
+		if err != nil {
+			continue
+		}
+		for _, entry := range entries {
+			name := entry.Name()
+			if seen[name] || excluded(name) {
+				continue
+			}
+			info, err := os.Stat(filepath.Join(dir, name))
+			if err != nil || info.IsDir() || info.Mode()&0o111 == 0 {
+				continue
+			}
+			seen[name] = true
+			if err := os.Symlink(filepath.Join(dir, name), filepath.Join(bin, name)); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+	return bin
+}
+
+// writeNoPackageFixture renders one stack's Govna files into a new Git
+// repository with one commit and no stack manifest or source file.
+func writeNoPackageFixture(t *testing.T, p noPackageProfile) string {
+	t.Helper()
+	dir := t.TempDir()
+	files, err := canon.Render(canon.Config{Flavor: canon.Code, RepoName: "widget", Stack: p.stack, ModulePath: "example.com/widget"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, file := range files {
+		mode := os.FileMode(0o644)
+		if strings.HasSuffix(file.Path, ".sh") {
+			mode = 0o755
+		}
+		writeBuildFixture(t, filepath.Join(dir, filepath.FromSlash(file.Path)), file.Content, mode)
+	}
+	gitFixture(t, dir, "init", "-q")
+	gitFixture(t, dir, "config", "user.name", "Fixture")
+	gitFixture(t, dir, "config", "user.email", "fixture@example.com")
+	gitFixture(t, dir, "add", ".")
+	gitFixture(t, dir, "commit", "-qm", "adopt Govna")
+	return dir
+}
+
+// runNoPackageBuild runs build.sh in dir with PATH set to path.
+func runNoPackageBuild(t *testing.T, dir, path string, args ...string) (string, error) {
+	t.Helper()
+	tmpRoot := filepath.Join(t.TempDir(), "tmp")
+	if err := os.MkdirAll(tmpRoot, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	cmd := exec.Command("/bin/bash", append([]string{"./build.sh"}, args...)...)
+	cmd.Dir = dir
+	cmd.Env = append(environWithout("PATH", "GOVNA_PREP_VALIDATION_TOKEN"), "NO_COLOR=1", "TERM=dumb", "TMPDIR="+tmpRoot, "PATH="+path)
+	out, err := cmd.CombinedOutput()
+	return string(out), err
+}
+
+func TestNoPackageBuildSkipsStackStepsWithoutToolchain(t *testing.T) {
+	for _, p := range noPackageProfiles() {
+		t.Run(p.stack, func(t *testing.T) {
+			dir := writeNoPackageFixture(t, p)
+			out, err := runNoPackageBuild(t, dir, toolchainFreePath(t, p.toolchain))
+			if err != nil {
+				t.Fatalf("no-package build failed: %v\n%s", err, out)
+			}
+			if got := strings.Count(out, p.notice); got != 1 {
+				t.Fatalf("notice %q printed %d times, want 1:\n%s", p.notice, got, out)
+			}
+			wants := []string{"==> Check markdown for bare AC, AT, and IE identifiers"}
+			if p.stack == "Go" {
+				wants = append(wants, "==> Check markdown for nested fence issues")
+			}
+			for _, want := range wants {
+				if !strings.Contains(out, want) {
+					t.Fatalf("no-package build skipped %q:\n%s", want, out)
+				}
+			}
+		})
+	}
+}
+
+func TestNoPackageBuildFailsWhenStackSourceExists(t *testing.T) {
+	for _, p := range noPackageProfiles() {
+		t.Run(p.stack, func(t *testing.T) {
+			dir := writeNoPackageFixture(t, p)
+			writeBuildFixture(t, filepath.Join(dir, p.source), []byte("// source\n"), 0o644)
+			path := toolchainFreePath(t, p.toolchain)
+			if p.stack == "Swift" {
+				// Swift checks its toolchain before its manifest, so a stand-in
+				// Swift 6 lets the manifest check run.
+				fake := filepath.Join(t.TempDir(), "fakebin")
+				writeBuildFixture(t, filepath.Join(fake, "swift"), []byte("#!/bin/sh\necho 'Swift version 6.1'\n"), 0o755)
+				path = fake + string(os.PathListSeparator) + path
+			}
+			out, err := runNoPackageBuild(t, dir, path)
+			if err == nil {
+				t.Fatalf("build passed with %s and no %s:\n%s", p.source, p.manifest, out)
+			}
+			if !strings.Contains(out, p.missing) {
+				t.Fatalf("build output lacks %q:\n%s", p.missing, out)
+			}
+			if strings.Contains(out, p.notice) {
+				t.Fatalf("build printed the no-package notice with %s present:\n%s", p.source, out)
+			}
+		})
+	}
+}
+
+func TestNoPackageBuildIgnoresIgnoredStackSource(t *testing.T) {
+	for _, p := range noPackageProfiles() {
+		t.Run(p.stack, func(t *testing.T) {
+			dir := writeNoPackageFixture(t, p)
+			writeBuildFixture(t, filepath.Join(dir, ".git", "info", "exclude"), []byte("scratch/\n"), 0o644)
+			writeBuildFixture(t, filepath.Join(dir, "scratch", p.source), []byte("// ignored\n"), 0o644)
+			out, err := runNoPackageBuild(t, dir, toolchainFreePath(t, p.toolchain))
+			if err != nil {
+				t.Fatalf("build failed on an ignored %s: %v\n%s", p.source, err, out)
+			}
+			if !strings.Contains(out, p.notice) {
+				t.Fatalf("build lacks the no-package notice:\n%s", out)
+			}
+		})
+	}
+}
+
+func TestNoPackagePrepAndReleaseRunWithoutManifestOrToolchain(t *testing.T) {
+	useDefaultGitConfig(t)
+	const version, message = "v0.1.0", "AC1 adopt Govna"
+	for _, p := range noPackageProfiles() {
+		t.Run(p.stack, func(t *testing.T) {
+			dir := writeNoPackageFixture(t, p)
+			acFile := filepath.Join(dir, "govna", "ac1-adopt-govna.md")
+			writeBuildFixture(t, acFile, []byte("# AC1 Adopt Govna\n\n## Status\n\n`PENDING` — awaiting Package.\n"), 0o644)
+			gitFixture(t, dir, "add", ".")
+			gitFixture(t, dir, "commit", "-qm", "draft adoption")
+			path := toolchainFreePath(t, p.toolchain)
+
+			out, err := runNoPackageBuild(t, dir, path, "prep", version, message)
+			if err != nil {
+				t.Fatalf("no-package prep failed: %v\n%s", err, out)
+			}
+			changelog := string(mustRead(t, filepath.Join(dir, "CHANGELOG.md")))
+			if !strings.Contains(changelog, "| "+message+" |") {
+				t.Fatalf("prep did not insert the CHANGELOG row:\n%s", changelog)
+			}
+			if _, err := os.Stat(acFile); !os.IsNotExist(err) {
+				t.Fatalf("prep kept the released AC file: %v", err)
+			}
+			if _, err := os.Stat(filepath.Join(dir, p.manifest)); !os.IsNotExist(err) {
+				t.Fatalf("prep created %s: %v", p.manifest, err)
+			}
+			if p.stack == "Rust" && !strings.Contains(out, "Cargo.toml: absent; no version to update") {
+				t.Fatalf("Rust prep lacks the absent-manifest line:\n%s", out)
+			}
+
+			remote := filepath.Join(t.TempDir(), "origin.git")
+			if err := os.MkdirAll(remote, 0o755); err != nil {
+				t.Fatal(err)
+			}
+			gitFixture(t, remote, "init", "--bare", "-q")
+			gitFixture(t, dir, "remote", "add", "origin", remote)
+			gitFixture(t, dir, "push", "-qu", "origin", "HEAD")
+			out, err = runNoPackageBuild(t, dir, path, version, message, "--yes")
+			if err != nil {
+				t.Fatalf("no-package release failed: %v\n%s", err, out)
+			}
+			refs := remoteRefs(t, remote)
+			if !strings.Contains(refs, "refs/tags/"+version+" ") {
+				t.Fatalf("release did not push tag %s:\n%s", version, refs)
+			}
+			if subject := strings.TrimSpace(string(gitFixtureOutput(t, dir, "log", "-1", "--format=%s"))); subject != message {
+				t.Fatalf("release commit subject = %q, want %q", subject, message)
+			}
+		})
 	}
 }

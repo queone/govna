@@ -2,6 +2,37 @@
 
 One section per release, newest first: what the release added, changed, removed, or deferred in the product, its design, and its code, and why. Governance, toolchain, and release mechanics stay in `CHANGELOG.md` and git. Settled design is in `arch.md`. Search it to learn why a release changed the product.
 
+## v0.74.0
+
+Added:
+- A no-package state for Go, Rust, and Swift: no root manifest, and no stack source file that Git lists.
+- In that state, build, prep, and release skip the stack steps and the toolchain check,
+  print one notice, and run every other check.
+- In that state, Rust prep prints `Cargo.toml: absent; no version to update`,
+  and Rust release skips the `Cargo.toml` version check.
+- Four regression tests run each stack's no-package build, prep, and release without its toolchain on `PATH`.
+- A plan idea to explore an enforcement layer beside the agent-neutral canon, linked to the larger trim idea.
+
+Changed:
+- A Go build with `.go` files and no `go.mod` stops with
+  `build: go.mod is missing; run go mod init <module-path> and retry`.
+- Naming a product or target in the no-package state fails with exit status 2, because none exists yet.
+- The Go build runs its Markdown checks through one `_markdown_checks` helper, in the template and the root `build.sh`.
+- Canon v0.111.0.
+
+Decisions:
+- The nod repository found the gap: its adoption change could not be packaged alone, because `./build.sh` failed.
+- The Director chose to let the build pass before the manifest exists, instead of making `govna apply` refuse or warn.
+- The fix covers Go, Rust, and Swift together.
+- Terraform has no gap, because its `.tf` files are its manifest and its sources.
+- The Director chose to skip the toolchain check in that state, because no remaining step uses the toolchain.
+- Stack source files without the manifest still fail, so a deleted manifest cannot pass unnoticed.
+
+Risks:
+- Swift `prep --dry-run` prints `Package.swift: unchanged` when the file is absent.
+- Swift and Rust prep print the bare-identifier step twice.
+- The live check of `govna apply --stack swift` in an empty repository waits for this release.
+
 ## v0.73.0
 
 Added:

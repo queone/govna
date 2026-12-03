@@ -3,6 +3,7 @@
 | Version | Summary |
 |---------|---------|
 | Unreleased | |
+| 0.74.0 | AC99 New repos build and release before a manifest; plan idea; canon 0.111 |
 | 0.73.0 | Seven reminder rules retired; build audits 12 profiles; plan idea; canon 0.110 |
 | 0.72.0 | AC98 Session line names the repository canon version; canon 0.109 |
 | 0.71.1 | AC97 Machine tool preferences leave Govna own rules; canon unchanged |
