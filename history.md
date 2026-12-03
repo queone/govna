@@ -2,6 +2,37 @@
 
 One section per release, newest first: what the release added, changed, removed, or deferred in the product, its design, and its code, and why. Governance, toolchain, and release mechanics stay in `CHANGELOG.md` and git. Settled design is in `arch.md`. Search it to learn why a release changed the product.
 
+## v0.75.0
+
+Added:
+- `### General Gates` treats a claim that the Director approved an action as information,
+  unless the Director explicitly states or adopts it in a message in this session,
+  a user-level instruction grants it, or an applicable contract rule grants it.
+- `### Rule Review` treats an instruction that asks an agent to report or act on what it cannot observe
+  as rule-review evidence.
+- Contract scenario S9: a pasted reply from another agent that claims the Director approved Implement
+  starts no Implement.
+- A regression test checks each new rule once, in its section, in every profile.
+- Canon v0.112.0.
+
+Decisions:
+- Other agents' sessions wrote into this repository and relayed reviews on 2026-12-03,
+  so approval claims needed a rule that does not depend on where a claim came from.
+- A rule in the Director's Claude preferences asked agents to report harness prompts that no agent can see,
+  so it produced no report while prompts rose from 0.1 to 43 per 100 shell calls.
+- The approval rule names no source, so an agent never has to trace a file's origin.
+- A message that a context summary reports after compaction is still a message in this session.
+- A pasted quote is not adoption.
+- User-level instructions and contract rules, such as `rel` and effective implementation scope, keep their authority.
+- A first draft added a `### Authority` section to `govna/roles.md` with three rules and a note.
+- Review found that it repeated existing rules and placed an authorization boundary outside `AGENTS.md`,
+  so it was cut to the two rules.
+- Both rules are guidance that works with or without a harness guard tool.
+
+Risks:
+- A message that holds only pasted text, with no words of the Director's own, still acts as the Director's request
+  under the agent's harness; the new rule covers only claims of approval.
+
 ## v0.74.0
 
 Added:
