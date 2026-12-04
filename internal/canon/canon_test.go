@@ -3405,7 +3405,7 @@ func TestConsultationSectionRendersOnce(t *testing.T) {
 // rules they replace, and that the DOC profile keeps its Ratify rules.
 func TestMarkdownBuildRulesRenderInCodeProfiles(t *testing.T) {
 	rules := []struct{ section, rule string }{
-		{"### Build Verification", "- Run `./build.sh --markdown` as the validation cycle for any other change pass that edits only Markdown files.\n"},
+		{"### Build Verification", "- Run `./build.sh --markdown` in place of the full `./build.sh`, as the first and final validation command, for any other change pass that edits only Markdown files.\n"},
 		{"### Build Verification", "- Treat a `./build.sh --markdown` run as no full `./build.sh` for Implement completion or Package evidence.\n"},
 		{"### Four-Phase Workflow", "- Run `./build.sh --markdown` in that revalidation when the correction edits only Markdown files other than the active AC document.\n"},
 	}

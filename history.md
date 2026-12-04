@@ -2,6 +2,36 @@
 
 One section per release, newest first: what the release added, changed, removed, or deferred in the product, its design, and its code, and why. Governance, toolchain, and release mechanics stay in `CHANGELOG.md` and git. Settled design is in `arch.md`. Search it to learn why a release changed the product.
 
+## v0.78.0
+
+Changed:
+- `./build.sh --markdown` compares the work tree with the tree that the last passing full build validated,
+  else with the tree of `HEAD`, else with the empty tree, with rename detection off.
+- A passing full build with no targets saves its tree in `govna/full-build-tree` under the worktree's Git dir,
+  only when the work tree did not change during the build; a failed, targeted, or Markdown-only run saves nothing.
+- A saved tree that Git cannot read makes the mode fail with exit 1.
+- `### Build Verification`: a Markdown-only pass runs the mode in place of the full `./build.sh`,
+  as its first and final validation command.
+- An unsupported build option in every stack names `-m, --markdown` beside `-v, --verbose`.
+- Canon v0.115.0.
+
+Fixed:
+- During Implement and Ratify, work stays uncommitted, so the mode compared with `HEAD` and refused almost always,
+  although the canon told the agent to run it; mud's review found this.
+- Swift refusals that meant exit 2 exited 1, because `_fail` returned 1 under `set -e` before `return 2` ran.
+- The Terraform full build with no targets failed on Bash 3.2 with `targets[@]: unbound variable`.
+
+Decisions:
+- The base is the last validated tree, not `HEAD`, so a Markdown-only Ratify correction after uncommitted code
+  needs no full build; narrowing the rule to "every uncommitted change is Markdown" would have kept the full build.
+- The build saves the tree only when its start and end snapshots match, so the saved tree is the validated tree.
+- Rename detection stays off, so a rename of a source file to a `.md` name names the old path and refuses.
+- Only `.md` files qualify: no stack-neutral rule tells a document from a build input.
+
+Risks:
+- Each full build takes two work-tree snapshots that write Git objects; the cost in a large repository is not measured.
+- Git-ignored files stay outside the check.
+
 ## v0.77.0
 
 Added:

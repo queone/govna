@@ -306,6 +306,9 @@ func TestRenderedGoHelperClosure(t *testing.T) {
 		"_extract_program_version",
 		"_extract_template_version",
 		"_failure",
+		"_full_build_begin",
+		"_full_build_save",
+		"_full_build_tree_path",
 		"_go_quote",
 		"_go_workspace_child",
 		"_go_workspace_file",
@@ -321,6 +324,7 @@ func TestRenderedGoHelperClosure(t *testing.T) {
 		"_markdown_change_set",
 		"_markdown_checks",
 		"_markdown_only_check",
+		"_markdown_tree_capture",
 		"_md_files",
 		"_module_path",
 		"_next_patch_tag",
@@ -5208,6 +5212,177 @@ func TestMarkdownBuildRunsInNoPackageState(t *testing.T) {
 			out, err := runNoPackageBuild(t, dir, toolchainFreePath(t, p.toolchain), "-m")
 			if code := buildExitCode(t, err); code != 0 || !strings.Contains(out, markdownModeNotice) {
 				t.Fatalf("no-package Markdown build exited %d:\n%s", code, out)
+			}
+		})
+	}
+}
+
+// savedFullBuildTree returns the absolute path of the tree file that a passing
+// full build saves in the fixture's worktree.
+func savedFullBuildTree(t *testing.T, dir string) string {
+	t.Helper()
+	cmd := exec.Command("git", "rev-parse", "--git-path", "govna/full-build-tree")
+	cmd.Dir = dir
+	out, err := cmd.Output()
+	if err != nil {
+		t.Fatalf("git rev-parse --git-path: %v", err)
+	}
+	path := strings.TrimSpace(string(out))
+	if !filepath.IsAbs(path) {
+		path = filepath.Join(dir, path)
+	}
+	return path
+}
+
+// fakeTerraformPath returns a PATH whose terraform exits 0 without the real
+// toolchain; when edit names a file, terraform validate appends a line to it.
+func fakeTerraformPath(t *testing.T, p noPackageProfile, edit string) string {
+	t.Helper()
+	fake := filepath.Join(t.TempDir(), "fakebin")
+	script := "#!/bin/sh\nexit 0\n"
+	if edit != "" {
+		script = "#!/bin/sh\nif [ \"$1\" = validate ]; then printf '# changed\\n' >> '" + edit + "'; fi\nexit 0\n"
+	}
+	writeBuildFixture(t, filepath.Join(fake, "terraform"), []byte(script), 0o755)
+	return fake + string(os.PathListSeparator) + toolchainFreePath(t, p.toolchain)
+}
+
+// fullBuildBaselineFixture returns a fixture whose passing full build saved a
+// tree that holds one uncommitted non-Markdown change, the PATH it used, and
+// the changed file's name.
+func fullBuildBaselineFixture(t *testing.T, p noPackageProfile) (dir, path, changed string) {
+	t.Helper()
+	if p.stack == "Terraform" {
+		dir = writeMarkdownModeFixture(t, p)
+		changed = p.source
+		path = fakeTerraformPath(t, p, "")
+	} else {
+		dir = writeNoPackageFixture(t, p)
+		changed = "notes.txt"
+		path = toolchainFreePath(t, p.toolchain)
+	}
+	appendFixtureLine(t, filepath.Join(dir, changed), "# uncommitted")
+	out, err := runNoPackageBuild(t, dir, path)
+	if code := buildExitCode(t, err); code != 0 {
+		t.Fatalf("full build exited %d:\n%s", code, out)
+	}
+	if _, err := os.Stat(savedFullBuildTree(t, dir)); err != nil {
+		t.Fatalf("full build saved no tree: %v\n%s", err, out)
+	}
+	return dir, path, changed
+}
+
+func TestMarkdownBuildPassesAfterFullBuildWithUncommittedChange(t *testing.T) {
+	for _, p := range markdownModeProfiles() {
+		t.Run(p.stack, func(t *testing.T) {
+			dir, path, _ := fullBuildBaselineFixture(t, p)
+			appendFixtureLine(t, filepath.Join(dir, "README.md"), "One more line.")
+			out, err := runNoPackageBuild(t, dir, path, "--markdown")
+			if code := buildExitCode(t, err); code != 0 || !strings.Contains(out, markdownModeNotice) {
+				t.Fatalf("Markdown build after a full build exited %d:\n%s", code, out)
+			}
+		})
+	}
+}
+
+func TestMarkdownBuildRefusesChangeSinceFullBuild(t *testing.T) {
+	for _, p := range markdownModeProfiles() {
+		t.Run(p.stack, func(t *testing.T) {
+			dir, path, changed := fullBuildBaselineFixture(t, p)
+			appendFixtureLine(t, filepath.Join(dir, changed), "# later edit")
+			out, err := runNoPackageBuild(t, dir, path, "--markdown")
+			want := "build: --markdown covers Markdown-only changes; " + changed + " changed; run ./build.sh"
+			if code := buildExitCode(t, err); code != 1 || !strings.Contains(out, want) {
+				t.Fatalf("later edit: exited %d, want 1 and %q:\n%s", code, want, out)
+			}
+
+			dir, path, changed = fullBuildBaselineFixture(t, p)
+			if err := os.Rename(filepath.Join(dir, changed), filepath.Join(dir, "renamed.md")); err != nil {
+				t.Fatal(err)
+			}
+			out, err = runNoPackageBuild(t, dir, path, "--markdown")
+			want = "build: --markdown covers Markdown-only changes; " + changed + " changed; run ./build.sh"
+			if code := buildExitCode(t, err); code != 1 || !strings.Contains(out, want) {
+				t.Fatalf("rename to .md: exited %d, want 1 and %q:\n%s", code, want, out)
+			}
+		})
+	}
+}
+
+func TestFullBuildSavesNoTreeUnlessItPassesUnchanged(t *testing.T) {
+	for _, p := range noPackageProfiles() {
+		t.Run(p.stack, func(t *testing.T) {
+			path := toolchainFreePath(t, p.toolchain)
+			runs := []struct {
+				name string
+				edit string
+				args []string
+				code int
+			}{
+				{"failed build", "- See AC12 for the change.", nil, 1},
+				{"targeted build", "", []string{"widget"}, 2},
+				{"Markdown build", "", []string{"--markdown"}, 0},
+			}
+			for _, r := range runs {
+				dir := writeNoPackageFixture(t, p)
+				if r.edit != "" {
+					appendFixtureLine(t, filepath.Join(dir, "plan.md"), r.edit)
+				}
+				out, err := runNoPackageBuild(t, dir, path, r.args...)
+				if code := buildExitCode(t, err); code != r.code {
+					t.Fatalf("%s: exited %d, want %d:\n%s", r.name, code, r.code, out)
+				}
+				if _, err := os.Stat(savedFullBuildTree(t, dir)); !os.IsNotExist(err) {
+					t.Fatalf("%s: saved a tree (stat err %v):\n%s", r.name, err, out)
+				}
+			}
+		})
+	}
+	t.Run("Terraform tree changed during build", func(t *testing.T) {
+		var p noPackageProfile
+		for _, candidate := range markdownModeProfiles() {
+			if candidate.stack == "Terraform" {
+				p = candidate
+			}
+		}
+		dir := writeMarkdownModeFixture(t, p)
+		out, err := runNoPackageBuild(t, dir, fakeTerraformPath(t, p, filepath.Join(dir, p.source)))
+		if code := buildExitCode(t, err); code != 0 {
+			t.Fatalf("full build exited %d:\n%s", code, out)
+		}
+		if _, err := os.Stat(savedFullBuildTree(t, dir)); !os.IsNotExist(err) {
+			t.Fatalf("saved a tree although the build changed %s (stat err %v):\n%s", p.source, err, out)
+		}
+	})
+}
+
+func TestMarkdownBuildFailsOnUnreadableSavedTree(t *testing.T) {
+	for _, p := range markdownModeProfiles() {
+		t.Run(p.stack, func(t *testing.T) {
+			dir := writeMarkdownModeFixture(t, p)
+			writeBuildFixture(t, savedFullBuildTree(t, dir), []byte("not-a-tree\n"), 0o644)
+			appendFixtureLine(t, filepath.Join(dir, "README.md"), "One more line.")
+			out, err := runNoPackageBuild(t, dir, toolchainFreePath(t, p.toolchain), "--markdown")
+			want := "build: --markdown cannot read the saved full-build tree; run ./build.sh"
+			if code := buildExitCode(t, err); code != 1 || !strings.Contains(out, want) {
+				t.Fatalf("exited %d, want 1 and %q:\n%s", code, want, out)
+			}
+		})
+	}
+}
+
+func TestBuildRefusesUnsupportedOptionNamingEveryBuildFlag(t *testing.T) {
+	for _, p := range markdownModeProfiles() {
+		t.Run(p.stack, func(t *testing.T) {
+			dir := writeMarkdownModeFixture(t, p)
+			out, err := runNoPackageBuild(t, dir, toolchainFreePath(t, p.toolchain), "--bogus")
+			if code := buildExitCode(t, err); code != 2 {
+				t.Fatalf("exited %d, want 2:\n%s", code, out)
+			}
+			for _, want := range []string{"unsupported option", "--verbose", "-m, --markdown"} {
+				if !strings.Contains(out, want) {
+					t.Fatalf("output lacks %q:\n%s", want, out)
+				}
 			}
 		})
 	}

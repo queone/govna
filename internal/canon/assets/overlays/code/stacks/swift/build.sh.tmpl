@@ -410,7 +410,7 @@ _normalize_selection() {
 $seen
 " in *"
 $item
-"*) _fail "duplicate product $(_quote "$item"); list each product once"; return 2 ;; esac
+"*) _fail "duplicate product $(_quote "$item"); list each product once" || return 2 ;; esac
     seen="${seen}${seen:+
 }$item"
     found=0
@@ -710,15 +710,95 @@ build_usage() {
 With products, keep formatting and tests package-wide, build and install only those products.'
 }
 
-# _markdown_change_set lists every changed and untracked path, or every listed
-# path when HEAD does not exist yet.
-_markdown_change_set() {
-  if git rev-parse --verify -q HEAD >/dev/null 2>&1; then
-    git -c core.quotePath=false diff --name-only HEAD -- || return 1
-    git -c core.quotePath=false ls-files -o --exclude-standard || return 1
-  else
-    git -c core.quotePath=false ls-files -co --exclude-standard || return 1
+# _head_is_unborn reports whether HEAD names a branch with no commit yet.
+_head_is_unborn() {
+  local ref
+  ref=$(git symbolic-ref -q HEAD 2>/dev/null) || return 1
+  ! git rev-parse -q --verify "$ref" >/dev/null 2>&1
+}
+
+# _capture_worktree_tree writes the work tree, with Git's ignore rules, to a
+# tree through a temporary index and prints its id.
+_capture_worktree_tree() { # $1=temporary index path $2=error prefix (optional)
+  local index="$1" prefix="${2:-build}" tree
+  rm -f -- "$index"
+  if ! _head_is_unborn; then
+    GIT_INDEX_FILE="$index" git read-tree HEAD >/dev/null 2>&1 || {
+      printf '%s: initialize temporary candidate index failed\n' "$prefix" >&2
+      return 1
+    }
   fi
+  GIT_INDEX_FILE="$index" git add -A -- . >/dev/null 2>&1 || {
+    printf '%s: capture candidate files in temporary index failed\n' "$prefix" >&2
+    return 1
+  }
+  tree=$(GIT_INDEX_FILE="$index" git write-tree 2>/dev/null) || {
+    printf '%s: write candidate tree failed\n' "$prefix" >&2
+    return 1
+  }
+  printf '%s' "$tree"
+}
+
+# _full_build_tree_path prints the per-worktree path of the tree that the last
+# passing full build validated.
+_full_build_tree_path() {
+  git rev-parse --git-path govna/full-build-tree 2>/dev/null
+}
+
+# _markdown_tree_capture prints the tree id of the current work tree.
+_markdown_tree_capture() {
+  local index tree rc=0
+  index=$(git rev-parse --git-path "govna/tree-$$.index" 2>/dev/null) || return 1
+  [ -n "$index" ] || return 1
+  case "$index" in /*) ;; *) index="$PWD/$index" ;; esac
+  mkdir -p -- "${index%/*}" 2>/dev/null || return 1
+  tree=$(_capture_worktree_tree "$index" build 2>/dev/null) || rc=$?
+  rm -f -- "$index"
+  [ "$rc" -eq 0 ] || return 1
+  printf '%s' "$tree"
+}
+
+# _full_build_begin captures the work tree before a full build.
+_full_build_begin() {
+  _full_build_start_tree=$(_markdown_tree_capture) || _full_build_start_tree=''
+}
+
+# _full_build_save records the tree a passing full build validated, only when
+# the work tree did not change during the build.
+_full_build_save() {
+  local end path tmp
+  [ -n "${_full_build_start_tree:-}" ] || return 0
+  end=$(_markdown_tree_capture) || return 0
+  [ "$end" = "$_full_build_start_tree" ] || return 0
+  path=$(_full_build_tree_path) || return 0
+  [ -n "$path" ] || return 0
+  mkdir -p -- "$(dirname -- "$path")" 2>/dev/null || return 0
+  tmp="$path.$$"
+  if printf '%s\n' "$end" >"$tmp" 2>/dev/null; then
+    mv -f -- "$tmp" "$path" 2>/dev/null || rm -f -- "$tmp"
+  fi
+  return 0
+}
+
+# _markdown_change_set lists every path that differs between the tree of the
+# last passing full build, else HEAD, else the empty tree, and the work tree.
+# It returns 2 when a saved tree exists but Git cannot read it.
+_markdown_change_set() {
+  local saved base='' current
+  saved=$(_full_build_tree_path) || return 1
+  if [ -n "$saved" ] && [ -e "$saved" ]; then
+    IFS= read -r base <"$saved" 2>/dev/null || true
+    if [ -z "$base" ] || [ "$(git cat-file -t "$base" 2>/dev/null)" != tree ]; then
+      printf 'build: --markdown cannot read the saved full-build tree; run ./build.sh\n' >&2
+      return 2
+    fi
+  elif git rev-parse -q --verify 'HEAD^{tree}' >/dev/null 2>&1; then
+    base=$(git rev-parse 'HEAD^{tree}') || return 1
+  else
+    base=$(git hash-object -t tree /dev/null) || return 1
+  fi
+  current=$(_markdown_tree_capture) || return 1
+  git -c core.quotePath=false diff-tree -r --no-renames --name-only "$base" "$current"
 }
 
 # _markdown_only_check refuses --markdown unless every changed path is Markdown.
@@ -726,8 +806,13 @@ _markdown_only_check() {
   local changes path
   git rev-parse --is-inside-work-tree >/dev/null 2>&1 ||
     { printf 'build: --markdown needs a Git work tree; run ./build.sh\n' >&2; return 1; }
-  changes=$(_markdown_change_set) ||
-    { printf 'build: --markdown could not list the changed files; run ./build.sh\n' >&2; return 1; }
+  local rc=0
+  changes=$(_markdown_change_set) || rc=$?
+  case "$rc" in
+  0) ;;
+  2) return 1 ;;
+  *) printf 'build: --markdown could not list the changed files; run ./build.sh\n' >&2; return 1 ;;
+  esac
   while IFS= read -r path; do
     [ -n "$path" ] || continue
     case "$path" in
@@ -770,38 +855,39 @@ build_main() {
     case "$arg" in
     -v | --verbose) verbose=1 ;;
     -m | --markdown) markdown=1 ;;
-    -h | -\? | --help) _fail 'help flags must be used by themselves'; return 2 ;;
+    -h | -\? | --help) _fail 'help flags must be used by themselves' || return 2 ;;
     --) end_options=1; saw_delimiter=1 ;;
-    -*) _fail "unsupported option $(_quote "$arg"); use -v, --verbose, --, or --help"; return 2 ;;
-    '') _fail 'malformed empty product; use a declared executable-product name'; return 2 ;;
-    *','*) _fail "malformed product $(_quote "$arg"); use space-separated product names"; return 2 ;;
+    -*) _fail "unsupported option $(_quote "$arg"); use -v, --verbose, -m, --markdown, --, or --help" || return 2 ;;
+    '') _fail 'malformed empty product; use a declared executable-product name' || return 2 ;;
+    *','*) _fail "malformed product $(_quote "$arg"); use space-separated product names" || return 2 ;;
     *) requested+=("$arg"); requested_count=$((requested_count + 1)) ;;
     esac
   done
   if [ "$saw_delimiter" -eq 1 ] && [ "$end_options" -eq 1 ] && [ "$requested_count" -eq 0 ]; then
-    _fail 'end-of-options delimiter requires at least one following product name'
-    return 2
+    _fail 'end-of-options delimiter requires at least one following product name' || return 2
   fi
   local item
   if [ "$requested_count" -gt 0 ]; then
     for item in "${requested[@]}"; do
-      [ -n "$item" ] || { _fail 'malformed empty product; use a declared executable-product name'; return 2; }
-      case "$item" in *','*) _fail "malformed product $(_quote "$item"); use space-separated product names"; return 2 ;; esac
+      [ -n "$item" ] || { _fail 'malformed empty product; use a declared executable-product name' || return 2; }
+      case "$item" in *','*) _fail "malformed product $(_quote "$item"); use space-separated product names" || return 2 ;; esac
     done
   fi
   if [ "$markdown" -eq 1 ]; then
     markdown_run ${requested[@]+"${requested[@]}"} || return $?
     return 0
   fi
+  [ "$requested_count" -gt 0 ] || _full_build_begin
   local child_scoped=0
   [ "$requested_count" -eq 0 ] || child_scoped=1
   _build_children "$child_scoped" build.sh || return 1
   if _no_package; then
     [ "$requested_count" -eq 0 ] ||
-      { _fail 'build: no Swift package exists yet; run build without product names'; return 2; }
+      { _fail 'build: no Swift package exists yet; run build without product names' || return 2; }
     _no_package_notice
     _bare_id_check || return 1
     _emit_release_hint
+    _full_build_save
     return 0
   fi
   _require_swift
@@ -811,6 +897,9 @@ build_main() {
     _run_isolated _build_pipeline "$verbose" "$install" "${requested[@]}"
   else
     _run_isolated _build_pipeline "$verbose" "$install"
+    local build_rc=$?
+    [ "$build_rc" -eq 0 ] || return "$build_rc"
+    _full_build_save
   fi
 }
 

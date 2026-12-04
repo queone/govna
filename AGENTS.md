@@ -592,7 +592,7 @@ Note: the Director triggers those actions; Ratify names what is pending.
 
 - Treat a change pass that creates or edits only an active AC document as outside a canonical validation cycle.
 - Validate an AC-document-only change pass with the document checks in `### Session Entry`.
-- Run `./build.sh --markdown` as the validation cycle for any other change pass that edits only Markdown files.
+- Run `./build.sh --markdown` in place of the full `./build.sh`, as the first and final validation command, for any other change pass that edits only Markdown files.
 - Treat a `./build.sh --markdown` run as no full `./build.sh` for Implement completion or Package evidence.
 - Start a validation cycle when an authorized change pass is ready for validation.
 - Run `./build.sh` as the first validation command in every validation cycle.
