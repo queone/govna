@@ -701,19 +701,62 @@ _run_isolated() {
 }
 
 build_usage() {
-  printf '%s %s\n' "$(bold "$(whi5 'Usage:')")" 'build [product ...] [-v|--verbose]'
+  printf '%s %s\n' "$(bold "$(whi5 'Usage:')")" 'build [product ...] [-v|--verbose] [-m|--markdown]'
   _emit_usage_line '-v, --verbose' 'show verbose SwiftPM output'
+  _emit_usage_line '-m, --markdown' 'run only the Markdown checks for a Markdown-only change'
   _emit_usage_line '-h, -?, --help' 'show this help'
   _emit_usage_line '--' 'treat every following argument as a product name'
   printf '\n%s\n' 'With no products, validate the full package and install every executable product.
 With products, keep formatting and tests package-wide, build and install only those products.'
 }
 
+# _markdown_change_set lists every changed and untracked path, or every listed
+# path when HEAD does not exist yet.
+_markdown_change_set() {
+  if git rev-parse --verify -q HEAD >/dev/null 2>&1; then
+    git -c core.quotePath=false diff --name-only HEAD -- || return 1
+    git -c core.quotePath=false ls-files -o --exclude-standard || return 1
+  else
+    git -c core.quotePath=false ls-files -co --exclude-standard || return 1
+  fi
+}
+
+# _markdown_only_check refuses --markdown unless every changed path is Markdown.
+_markdown_only_check() {
+  local changes path
+  git rev-parse --is-inside-work-tree >/dev/null 2>&1 ||
+    { printf 'build: --markdown needs a Git work tree; run ./build.sh\n' >&2; return 1; }
+  changes=$(_markdown_change_set) ||
+    { printf 'build: --markdown could not list the changed files; run ./build.sh\n' >&2; return 1; }
+  while IFS= read -r path; do
+    [ -n "$path" ] || continue
+    case "$path" in
+    *.md) ;;
+    *)
+      printf 'build: --markdown covers Markdown-only changes; %s changed; run ./build.sh\n' "$path" >&2
+      return 1
+      ;;
+    esac
+  done <<EOF_CHANGES
+$changes
+EOF_CHANGES
+}
+
+# markdown_run TARGETS... runs only the Markdown checks for a Markdown-only
+# change set; it is never Package evidence.
+markdown_run() {
+  [ "$#" -eq 0 ] ||
+    { printf 'build: --markdown checks the whole repository; run it without target names\n' >&2; return 2; }
+  _markdown_only_check || return 1
+  printf '\n%s\n\n' "$(yel7 '==> Markdown checks only; run ./build.sh before Package')"
+  _bare_id_check || return 1
+}
+
 build_main() {
   if [ "$#" -eq 1 ]; then
     case "$1" in -h | -\? | --help) build_usage; return 0 ;; esac
   fi
-  local verbose=0 end_options=0 saw_delimiter=0 arg
+  local verbose=0 markdown=0 end_options=0 saw_delimiter=0 arg
   local requested=()
   local requested_count=0
   while [ "$#" -gt 0 ]; do
@@ -726,6 +769,7 @@ build_main() {
     fi
     case "$arg" in
     -v | --verbose) verbose=1 ;;
+    -m | --markdown) markdown=1 ;;
     -h | -\? | --help) _fail 'help flags must be used by themselves'; return 2 ;;
     --) end_options=1; saw_delimiter=1 ;;
     -*) _fail "unsupported option $(_quote "$arg"); use -v, --verbose, --, or --help"; return 2 ;;
@@ -744,6 +788,10 @@ build_main() {
       [ -n "$item" ] || { _fail 'malformed empty product; use a declared executable-product name'; return 2; }
       case "$item" in *','*) _fail "malformed product $(_quote "$item"); use space-separated product names"; return 2 ;; esac
     done
+  fi
+  if [ "$markdown" -eq 1 ]; then
+    markdown_run ${requested[@]+"${requested[@]}"} || return $?
+    return 0
   fi
   local child_scoped=0
   [ "$requested_count" -eq 0 ] || child_scoped=1

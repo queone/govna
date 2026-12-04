@@ -3100,8 +3100,8 @@ func TestContractScenariosStayInThisRepository(t *testing.T) {
 			}
 		}
 	}
-	if rows != 11 {
-		t.Errorf("the scenario set holds %d rows, want 11", rows)
+	if rows != 13 {
+		t.Errorf("the scenario set holds %d rows, want 13", rows)
 	}
 	for _, profile := range dedupProfiles() {
 		files, err := Render(profile.config)
@@ -3396,6 +3396,60 @@ func TestConsultationSectionRendersOnce(t *testing.T) {
 			if !strings.Contains(section, line) {
 				t.Errorf("%s: ### Consultation lacks %q", profile.name, rule)
 			}
+		}
+	}
+}
+
+// TestMarkdownBuildRulesRenderInCodeProfiles checks that every CODE profile
+// renders the Markdown-only build rules once, in their sections, without the
+// rules they replace, and that the DOC profile keeps its Ratify rules.
+func TestMarkdownBuildRulesRenderInCodeProfiles(t *testing.T) {
+	rules := []struct{ section, rule string }{
+		{"### Build Verification", "- Run `./build.sh --markdown` as the validation cycle for any other change pass that edits only Markdown files.\n"},
+		{"### Build Verification", "- Treat a `./build.sh --markdown` run as no full `./build.sh` for Implement completion or Package evidence.\n"},
+		{"### Four-Phase Workflow", "- Run `./build.sh --markdown` in that revalidation when the correction edits only Markdown files other than the active AC document.\n"},
+	}
+	replaced := []string{
+		"- Skip `./build.sh` in that revalidation only when the correction is documentation-only and not covered by this repo's own build validation.\n",
+		"- Run the applicable document, render, or diff check in place of a skipped `./build.sh`.\n",
+	}
+	for _, profile := range dedupProfiles() {
+		files, err := Render(profile.config)
+		if err != nil {
+			t.Fatalf("%s: %v", profile.name, err)
+		}
+		agents := fileText(t, files, "AGENTS.md")
+		if profile.config.Flavor == Doc {
+			if strings.Contains(agents, "--markdown") {
+				t.Errorf("%s: AGENTS.md names --markdown", profile.name)
+			}
+			for _, rule := range replaced {
+				if strings.Count(agents, rule) != 1 {
+					t.Errorf("%s: AGENTS.md lost %q", profile.name, rule)
+				}
+			}
+			continue
+		}
+		for _, r := range rules {
+			if got := strings.Count(agents, r.rule); got != 1 {
+				t.Errorf("%s: AGENTS.md holds %q %d times, want 1", profile.name, r.rule, got)
+			}
+			_, section, ok := strings.Cut(agents, "\n"+r.section+"\n")
+			if !ok {
+				t.Fatalf("%s: AGENTS.md omits %s", profile.name, r.section)
+			}
+			section, _, _ = strings.Cut(section, "\n#")
+			if !strings.Contains(section, r.rule) {
+				t.Errorf("%s: %s lacks %q", profile.name, r.section, r.rule)
+			}
+		}
+		for _, rule := range replaced {
+			if strings.Contains(agents, rule) {
+				t.Errorf("%s: AGENTS.md still holds %q", profile.name, rule)
+			}
+		}
+		if !strings.Contains(fileText(t, files, "govna/build-release.md"), "Run `./build.sh --markdown` (`-m`)") {
+			t.Errorf("%s: govna/build-release.md does not name the Markdown-only build", profile.name)
 		}
 	}
 }

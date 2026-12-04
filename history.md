@@ -2,6 +2,42 @@
 
 One section per release, newest first: what the release added, changed, removed, or deferred in the product, its design, and its code, and why. Governance, toolchain, and release mechanics stay in `CHANGELOG.md` and git. Settled design is in `arch.md`. Search it to learn why a release changed the product.
 
+## v0.77.0
+
+Added:
+- `./build.sh --markdown`, or `-m`, in the Go, Rust, Swift, and Terraform `build.sh`: it runs only the stack's
+  Markdown checks, with no toolchain, compile, test, lint, child build, or release hint.
+- The mode refuses with exit 1 when a changed or untracked path does not end in `.md`, or outside a Git work tree,
+  and with exit 2 when a target is named.
+- The mode works in the no-package state.
+- `### Build Verification`: a change pass that edits only Markdown files, other than an AC-document-only pass,
+  runs the mode; a mode run is never the full build for Implement completion or Package evidence.
+- `govna/build-release.md` names the mode.
+- Contract scenarios S12, "Markdown-only build evidence", and S13, "AC-document-only validation".
+- Build tests for each stack, including a file name that ends in a newline, and a canon render test.
+- Canon v0.114.0.
+
+Changed:
+- A Ratify correction that edits only Markdown files, other than the active AC document, revalidates with the mode,
+  in place of the documentation-only skip.
+
+Removed:
+- The plan idea for a Markdown-only build, which this release ships.
+
+Decisions:
+- `cargo test` and `swift test` rerun every test on every build, and no stack can tell which test reads which file,
+  so the mode keeps no list of exempt files; it refuses any change set that holds another file instead.
+- The full build stays the only Package evidence, so a Markdown edit that breaks a test fails before release.
+- Only `.md` files qualify: a code comment, JSON, or YAML can change behavior or feed a test.
+- The AC-document-only pass keeps its exemption from every build mode.
+- Git quotes a path with a control character, so a name that ends in a newline cannot pass as a `.md` path.
+- DOC repositories are out of scope: their build has no test or compile step.
+
+Risks:
+- The unsupported-option message in each stack still names only `-v, --verbose`.
+- A repository with no commit lists every file as changed, so the mode refuses until the first commit.
+- The time saved in a real Rust or Swift repository is not measured.
+
 ## v0.76.0
 
 Added:

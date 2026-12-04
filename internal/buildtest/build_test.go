@@ -318,7 +318,9 @@ func TestRenderedGoHelperClosure(t *testing.T) {
 		"_join_comma_space",
 		"_lint_regex_hits",
 		"_lint_test_naming",
+		"_markdown_change_set",
 		"_markdown_checks",
+		"_markdown_only_check",
 		"_md_files",
 		"_module_path",
 		"_next_patch_tag",
@@ -5046,6 +5048,166 @@ func TestNoPackagePrepAndReleaseRunWithoutManifestOrToolchain(t *testing.T) {
 			}
 			if subject := strings.TrimSpace(string(gitFixtureOutput(t, dir, "log", "-1", "--format=%s"))); subject != message {
 				t.Fatalf("release commit subject = %q, want %q", subject, message)
+			}
+		})
+	}
+}
+
+// markdownModeNotice is the line that a Markdown-only build prints before its checks.
+const markdownModeNotice = "==> Markdown checks only; run ./build.sh before Package"
+
+// markdownModeProfiles extends the no-package stacks with Terraform, which has
+// no manifest, for the Markdown-only build tests.
+func markdownModeProfiles() []noPackageProfile {
+	return append(noPackageProfiles(), noPackageProfile{stack: "Terraform", source: "main.tf",
+		toolchain: []string{"terraform", "tflint"}})
+}
+
+// writeMarkdownModeFixture renders one stack into a Git repository and commits
+// its manifest, when the stack has one, and one source file.
+func writeMarkdownModeFixture(t *testing.T, p noPackageProfile) string {
+	t.Helper()
+	dir := writeNoPackageFixture(t, p)
+	if p.manifest != "" {
+		writeBuildFixture(t, filepath.Join(dir, p.manifest), []byte("# manifest\n"), 0o644)
+	}
+	writeBuildFixture(t, filepath.Join(dir, p.source), []byte("// source\n"), 0o644)
+	gitFixture(t, dir, "add", ".")
+	gitFixture(t, dir, "commit", "-qm", "add source")
+	return dir
+}
+
+// appendFixtureLine appends one line to a fixture file, creating it when absent.
+func appendFixtureLine(t *testing.T, path, line string) {
+	t.Helper()
+	f, err := os.OpenFile(path, os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o644)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.WriteString(line + "\n"); err != nil {
+		t.Fatal(err)
+	}
+	if err := f.Close(); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// buildExitCode returns the exit status of a finished build command.
+func buildExitCode(t *testing.T, err error) int {
+	t.Helper()
+	if err == nil {
+		return 0
+	}
+	exitErr, ok := err.(*exec.ExitError)
+	if !ok {
+		t.Fatalf("build did not run: %v", err)
+	}
+	return exitErr.ExitCode()
+}
+
+func TestMarkdownBuildRunsOnlyMarkdownChecksWithoutToolchain(t *testing.T) {
+	for _, p := range markdownModeProfiles() {
+		t.Run(p.stack, func(t *testing.T) {
+			dir := writeMarkdownModeFixture(t, p)
+			appendFixtureLine(t, filepath.Join(dir, "README.md"), "One more line.")
+			path := toolchainFreePath(t, p.toolchain)
+			for _, flag := range []string{"--markdown", "-m"} {
+				out, err := runNoPackageBuild(t, dir, path, flag)
+				if code := buildExitCode(t, err); code != 0 {
+					t.Fatalf("%s exited %d:\n%s", flag, code, out)
+				}
+				if got := strings.Count(out, markdownModeNotice); got != 1 {
+					t.Fatalf("%s printed the Markdown notice %d times, want 1:\n%s", flag, got, out)
+				}
+				if !strings.Contains(out, "==> Check markdown for bare AC, AT, and IE identifiers") {
+					t.Fatalf("%s skipped the identifier check:\n%s", flag, out)
+				}
+				for _, unwanted := range []string{"To release, run", "Skip " + p.stack + " steps"} {
+					if strings.Contains(out, unwanted) {
+						t.Fatalf("%s printed %q:\n%s", flag, unwanted, out)
+					}
+				}
+			}
+			out, err := runNoPackageBuild(t, dir, path, "--help")
+			if code := buildExitCode(t, err); code != 0 || !strings.Contains(out, "-m, --markdown") {
+				t.Fatalf("--help exited %d without -m, --markdown:\n%s", code, out)
+			}
+		})
+	}
+}
+
+func TestMarkdownBuildRefusesNonMarkdownChange(t *testing.T) {
+	for _, p := range markdownModeProfiles() {
+		t.Run(p.stack, func(t *testing.T) {
+			path := toolchainFreePath(t, p.toolchain)
+			cases := []struct {
+				name, changed string
+				change        func(dir string)
+			}{
+				{"edited source", p.source, func(dir string) { appendFixtureLine(t, filepath.Join(dir, p.source), "// edit") }},
+				{"untracked file", "notes.txt", func(dir string) { appendFixtureLine(t, filepath.Join(dir, "notes.txt"), "note") }},
+				// Git quotes a name with a control character, so a name that
+				// ends in a newline cannot pass as a .md path.
+				{"name ending in a newline", `"notes.md\n"`, func(dir string) { appendFixtureLine(t, filepath.Join(dir, "notes.md\n"), "note") }},
+			}
+			for _, c := range cases {
+				dir := writeMarkdownModeFixture(t, p)
+				appendFixtureLine(t, filepath.Join(dir, "README.md"), "One more line.")
+				c.change(dir)
+				out, err := runNoPackageBuild(t, dir, path, "--markdown")
+				if code := buildExitCode(t, err); code != 1 {
+					t.Fatalf("%s: exited %d, want 1:\n%s", c.name, code, out)
+				}
+				want := "build: --markdown covers Markdown-only changes; " + c.changed + " changed; run ./build.sh"
+				if !strings.Contains(out, want) {
+					t.Fatalf("%s: output lacks %q:\n%s", c.name, want, out)
+				}
+				if strings.Contains(out, markdownModeNotice) {
+					t.Fatalf("%s: printed the Markdown notice:\n%s", c.name, out)
+				}
+			}
+			dir := writeMarkdownModeFixture(t, p)
+			if err := os.RemoveAll(filepath.Join(dir, ".git")); err != nil {
+				t.Fatal(err)
+			}
+			out, err := runNoPackageBuild(t, dir, path, "--markdown")
+			if code := buildExitCode(t, err); code != 1 || !strings.Contains(out, "build: --markdown needs a Git work tree; run ./build.sh") {
+				t.Fatalf("outside Git: exited %d:\n%s", code, out)
+			}
+		})
+	}
+}
+
+func TestMarkdownBuildFailsOnBareIdentifierAndRefusesTargets(t *testing.T) {
+	for _, p := range markdownModeProfiles() {
+		t.Run(p.stack, func(t *testing.T) {
+			path := toolchainFreePath(t, p.toolchain)
+			dir := writeMarkdownModeFixture(t, p)
+			appendFixtureLine(t, filepath.Join(dir, "plan.md"), "- See AC12 for the change.")
+			out, err := runNoPackageBuild(t, dir, path, "--markdown")
+			if code := buildExitCode(t, err); code != 1 {
+				t.Fatalf("bare identifier: exited %d, want 1:\n%s", code, out)
+			}
+			dir = writeMarkdownModeFixture(t, p)
+			out, err = runNoPackageBuild(t, dir, path, "--markdown", "widget")
+			if code := buildExitCode(t, err); code != 2 {
+				t.Fatalf("target: exited %d, want 2:\n%s", code, out)
+			}
+			if !strings.Contains(out, "build: --markdown checks the whole repository; run it without target names") {
+				t.Fatalf("target: output lacks the refusal:\n%s", out)
+			}
+		})
+	}
+}
+
+func TestMarkdownBuildRunsInNoPackageState(t *testing.T) {
+	for _, p := range noPackageProfiles() {
+		t.Run(p.stack, func(t *testing.T) {
+			dir := writeNoPackageFixture(t, p)
+			appendFixtureLine(t, filepath.Join(dir, "README.md"), "One more line.")
+			out, err := runNoPackageBuild(t, dir, toolchainFreePath(t, p.toolchain), "-m")
+			if code := buildExitCode(t, err); code != 0 || !strings.Contains(out, markdownModeNotice) {
+				t.Fatalf("no-package Markdown build exited %d:\n%s", code, out)
 			}
 		})
 	}
