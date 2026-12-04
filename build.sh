@@ -1660,16 +1660,16 @@ _prep_run_inner() {
   local ielines
   ielines=$(_prep_find_ie_lines "$root" "$acnums")
 
-  # Phase 6: capture the pre-write tree. The dry run captures it too, so a dry
-  # run cannot pass where prep fails at capture.
-  local before_tree after_tree expected_paths actual_paths
-  before_tree=$(_capture_worktree_tree "$_prep_owned_dir/before.index" prep) || return 1
-
   if [ "$dry" -eq 1 ]; then
     _prep_print_dry_run "$vtargets" "$ctargets" "$vstripped" "$message" "$acfiles" "$ielines"
     _prep_emit_release_command "$version" "$message"
     return 0
   fi
+
+  # Phase 6: capture the pre-write tree. The dry run skips it, so a dry run
+  # writes no Git objects; prep still fails here before it edits any file.
+  local before_tree after_tree expected_paths actual_paths
+  before_tree=$(_capture_worktree_tree "$_prep_owned_dir/before.index" prep) || return 1
 
   # Phase 6b: record the exact planned path set.
   expected_paths=$(_prep_expected_paths "$root" "$vtargets" "$ctargets" "$acfiles" "$ielines")

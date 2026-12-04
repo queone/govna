@@ -12,7 +12,7 @@ import (
 	"github.com/queone/govna/internal/usererr"
 )
 
-const Version = "0.116.0"
+const Version = "0.117.0"
 
 const SupportedStackChoices = "Go, Rust, Swift, or Terraform"
 
@@ -345,6 +345,12 @@ func CanHaveUtilities(stack string) bool {
 	return ok && canonical != "Terraform"
 }
 
+// goBlocks render only for a Go repository.
+var goBlocks = []profileBlock{
+	{"{{GO_PREP_LINES}}", "go/build-release-prep.md", false},
+}
+
+// rustBlocks render only for a Rust repository.
 var rustBlocks = []profileBlock{
 	{"{{RUST_AGENTS_RULES}}", "rust/agents.md", false},
 	{"{{RUST_PREP_TOKEN_LINE}}", "rust/build-release-token.md", false},
@@ -393,6 +399,9 @@ func profileValues(values map[string]string, stack string, children, utilities b
 		return err
 	}
 	if err := fill(auditRequestBlocks, capable && !utilities); err != nil {
+		return err
+	}
+	if err := fill(goBlocks, stack == "Go"); err != nil {
 		return err
 	}
 	return fill(rustBlocks, stack == "Rust")

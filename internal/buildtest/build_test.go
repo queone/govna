@@ -9,6 +9,7 @@ import (
 	"path/filepath"
 	"regexp"
 	"runtime"
+	"slices"
 	"sort"
 	"strings"
 	"syscall"
@@ -2045,7 +2046,37 @@ func TestGoReleaseCreatesFirstCommitInRepositoryWithoutCommits(t *testing.T) {
 	}
 }
 
-func TestGoPrepDryRunFailsWherePrepFailsAtCapture(t *testing.T) {
+func TestGoPrepDryRunWritesNoGitObjects(t *testing.T) {
+	for _, flag := range []string{"--dry-run", "-n"} {
+		t.Run(flag, func(t *testing.T) {
+			dir := writeGoPrepBookkeepingFixture(t)
+			// An uncommitted file gives a snapshot content that the object
+			// store lacks, so a capture would have to write a new object.
+			writeBuildFixture(t, filepath.Join(dir, "notes/pending.txt"), []byte("uncommitted "+flag+"\n"), 0o644)
+			gitDir := filepath.Join(dir, ".git")
+			// A normal index refresh may rewrite .git/index; every other path
+			// under .git, objects and refs included, must stay the same.
+			gitBefore := pathSnapshot(t, gitDir, "index")
+			workBefore := pathSnapshot(t, dir, ".git")
+
+			out, err := run(t, dir, "", "./build.sh", "prep", flag, "v1.2.3", "AC29 dry run")
+			if err != nil || !strings.Contains(out, "release command:") {
+				t.Fatalf("prep dry run: %v: %s", err, out)
+			}
+			if got := pathSnapshot(t, gitDir, "index"); got != gitBefore {
+				t.Fatalf("prep dry run changed Git metadata other than the index:\nbefore:\n%s\nafter:\n%s", gitBefore, got)
+			}
+			if got := pathSnapshot(t, dir, ".git"); got != workBefore {
+				t.Fatalf("prep dry run changed the work tree:\nbefore:\n%s\nafter:\n%s", workBefore, got)
+			}
+			if _, err := os.Lstat(filepath.Join(gitDir, "govna")); !os.IsNotExist(err) {
+				t.Fatalf("prep dry run left Govna state under .git: %v", err)
+			}
+		})
+	}
+}
+
+func TestGoPrepFailsAtCaptureBeforeAnyEdit(t *testing.T) {
 	if os.Geteuid() == 0 {
 		t.Skip("the superuser can read the unreadable fixture file")
 	}
@@ -2060,16 +2091,9 @@ func TestGoPrepDryRunFailsWherePrepFailsAtCapture(t *testing.T) {
 	mainBefore, changelogBefore := mustRead(t, mainPath), mustRead(t, changelogPath)
 	const failure = "prep: capture candidate files in temporary index failed"
 
-	dry, dryErr := run(t, dir, "", "./build.sh", "prep", "-n", "v1.2.3", "AC29 capture")
-	real, realErr := run(t, dir, "", "./build.sh", "prep", "v1.2.3", "AC29 capture")
-	if dryErr == nil || !strings.Contains(dry, failure) {
-		t.Fatalf("prep dry run passed a failing capture: %v: %s", dryErr, dry)
-	}
-	if realErr == nil || !strings.Contains(real, failure) {
-		t.Fatalf("prep passed a failing capture: %v: %s", realErr, real)
-	}
-	if dry != real {
-		t.Fatalf("prep dry run and prep report different failures:\ndry run:\n%s\nprep:\n%s", dry, real)
+	out, err := run(t, dir, "", "./build.sh", "prep", "v1.2.3", "AC29 capture")
+	if err == nil || !strings.Contains(out, failure) {
+		t.Fatalf("prep passed a failing capture: %v: %s", err, out)
 	}
 	if !bytes.Equal(mustRead(t, mainPath), mainBefore) || !bytes.Equal(mustRead(t, changelogPath), changelogBefore) {
 		t.Fatal("failed capture changed the fixture")
@@ -5244,17 +5268,30 @@ func fakeTerraformPath(t *testing.T, p noPackageProfile) string {
 // its file type, mode, symlink target, and file content; it ignores timestamps.
 func gitMetadataSnapshot(t *testing.T, dir string) string {
 	t.Helper()
-	root := filepath.Join(dir, ".git")
+	return pathSnapshot(t, filepath.Join(dir, ".git"))
+}
+
+// pathSnapshot reads every path under root, except the root-relative paths in
+// skip and everything below them, with its file type, mode, symlink target, and
+// file content; it ignores timestamps.
+func pathSnapshot(t *testing.T, root string, skip ...string) string {
+	t.Helper()
 	var b strings.Builder
 	err := filepath.WalkDir(root, func(path string, d os.DirEntry, err error) error {
 		if err != nil {
 			return err
 		}
+		rel, _ := filepath.Rel(root, path)
+		if slices.Contains(skip, rel) {
+			if d.IsDir() {
+				return filepath.SkipDir
+			}
+			return nil
+		}
 		info, err := os.Lstat(path)
 		if err != nil {
 			return err
 		}
-		rel, _ := filepath.Rel(root, path)
 		fmt.Fprintf(&b, "%s %s", rel, info.Mode())
 		switch {
 		case info.Mode()&os.ModeSymlink != 0:

@@ -44,6 +44,7 @@ const (
 
 var rewrittenInstructionPaths = []string{
 	"internal/canon/assets/profile/utilities/build-release.md",
+	"internal/canon/assets/profile/go/build-release-prep.md",
 	"internal/canon/assets/profile/rust/build-release-evidence.md",
 	"arch.md",
 	"AGENTS.md",
@@ -103,6 +104,11 @@ var (
 		"govna/build-release.md",
 		"internal/canon/assets/profile/utilities/build-release.md",
 	}
+	// goPrepPaths holds the checklist lines that render only for Go.
+	goPrepPaths = []string{
+		"govna/build-release.md",
+		"internal/canon/assets/profile/go/build-release-prep.md",
+	}
 	// rustPrepPaths holds the checklist lines that render only for Rust.
 	rustPrepPaths = []string{
 		"internal/canon/assets/profile/rust/build-release-evidence.md",
@@ -133,14 +139,14 @@ var rewrittenInstructionReviews = []rewrittenInstructionReview{
 	{"Require `--version` to print exactly `<utility-id> <MAJOR.MINOR.PATCH>` or `<utility-id> v<MAJOR.MINOR.PATCH>` plus its newline to stdout.", "Require `--version` to print exactly `<utility-id> <MAJOR.MINOR.PATCH>` or `<utility-id> v<MAJOR.MINOR.PATCH>` plus its newline to stdout.", utilityVersionPaths, reviewClean},
 	{"Require `--version` to write nothing to stderr.", "Require `--version` to write nothing to stderr.", utilityVersionPaths, reviewClean},
 	{"Run ordinary canonical pre-change validation for Go prep.", "Run ordinary canonical pre-change validation for Go prep.", buildReleaseRewrittenPaths, reviewClean},
-	{"Run ordinary canonical post-change validation for Go prep.", "Run ordinary canonical post-change validation for Go prep.", buildReleaseRewrittenPaths, reviewClean},
+	{"Run ordinary canonical post-change validation for Go prep.", "Run ordinary canonical post-change validation for Go prep.", goPrepPaths, reviewClean},
 	{"Reserve validation-token evidence for Rust prep.", "Reserve validation-token evidence for Rust prep.", rustPrepPaths, reviewClean},
 	{"Refresh validation-token evidence for Rust prep.", "Refresh validation-token evidence for Rust prep.", rustPrepPaths, reviewClean},
 	{"Rebuild a release from its clean tagged commit before publication.", "Rebuild a release from its clean tagged commit before publication.", codeStacksRewrittenPaths, reviewClean},
 	{"Install the rebuilt release before publication.", "Install the rebuilt release before publication.", codeStacksRewrittenPaths, reviewClean},
 
-	{"Run ordinary canonical pre-change validation during Go release prep.", "Run ordinary canonical pre-change validation during Go release prep.", buildReleaseRewrittenPaths, reviewClean},
-	{"Run ordinary canonical post-change validation during Go release prep.", "Run ordinary canonical post-change validation during Go release prep.", buildReleaseRewrittenPaths, reviewClean},
+	{"Run ordinary canonical pre-change validation during Go release prep.", "Run ordinary canonical pre-change validation during Go release prep.", goPrepPaths, reviewClean},
+	{"Run ordinary canonical post-change validation during Go release prep.", "Run ordinary canonical post-change validation during Go release prep.", goPrepPaths, reviewClean},
 	{"Bump the root package version during release prep.", "Bump the root package version during release prep.", codeStacksRewrittenPaths, reviewClean},
 	{"Refresh `Cargo.lock` during release prep.", "Refresh `Cargo.lock` during release prep.", codeStacksRewrittenPaths, reviewClean},
 	{"Accept declared binary names for scoped builds.", "Accept declared binary names for scoped builds.", codeStacksRewrittenPaths, reviewClean},
@@ -1388,8 +1394,8 @@ func TestRewrittenInstructionManifest(t *testing.T) {
 	if len(rewrittenInstructionReviews) != 45 {
 		t.Fatalf("rewritten instruction manifest has %d entries, want 45", len(rewrittenInstructionReviews))
 	}
-	if len(rewrittenInstructionPaths) != 18 {
-		t.Fatalf("rewritten instruction path inventory has %d entries, want 18", len(rewrittenInstructionPaths))
+	if len(rewrittenInstructionPaths) != 19 {
+		t.Fatalf("rewritten instruction path inventory has %d entries, want 19", len(rewrittenInstructionPaths))
 	}
 
 	expectedPaths := make(map[string]bool, len(rewrittenInstructionPaths))

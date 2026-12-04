@@ -58,8 +58,10 @@ Note: the operator flow has two steps. Prep stops on a bare AC, AT, or IE identi
    - Exclude every AC reference outside the established release batch.
    - Rerun applicable validation before prep when Package evidence is missing or stale.
    - Run the stack-defined `./build.sh prep vX.Y.Z "message"` invocation.
-   - Keep Go prep free of canonical build, Go build, and Go dependency commands.
    - Use `--dry-run` or `-n` to inspect without writes.
+   - Keep Go prep free of canonical build, Go build, and Go dependency commands.
+   - Expect Go prep and release to write Git objects for their work-tree snapshots.
+   - Expect a declined Go release to leave unreachable snapshot objects for Git to prune.
 
    Before running prep, satisfy this repository's declared version-target contract and keep repository/package and independently versioned utility declarations aligned as required by its Project Practices.
 2. **Run the printed release command.**

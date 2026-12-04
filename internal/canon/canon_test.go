@@ -2850,6 +2850,32 @@ func TestRustProfileRendersOnlyForRust(t *testing.T) {
 	}
 }
 
+func TestGoProfileRendersOnlyForGo(t *testing.T) {
+	var blocks []string
+	for _, block := range goBlocks {
+		blocks = append(blocks, block.asset)
+	}
+	lines := profileLines(t, blocks...)
+	if len(lines) != 3 {
+		t.Fatalf("the Go profile holds %d lines, want 3", len(lines))
+	}
+	for _, profile := range dedupProfiles() {
+		files, err := Render(profile.config)
+		if err != nil {
+			t.Fatal(err)
+		}
+		want := 0
+		if profile.config.Stack == "Go" {
+			want = 1
+		}
+		for _, line := range lines {
+			if count := countLine(governanceText(files), line); count != want {
+				t.Errorf("%s holds the Go line %q %d times, want %d", profile.name, line, count, want)
+			}
+		}
+	}
+}
+
 func TestRenderedHeadingReferencesResolve(t *testing.T) {
 	pathRef := regexp.MustCompile("`((?:AGENTS|govna/[a-z-]+)\\.md)` `(#{2,3} [^`]+)`")
 	bareRef := regexp.MustCompile("`(#{2,3} [^`]+)`")

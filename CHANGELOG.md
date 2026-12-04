@@ -3,6 +3,7 @@
 | Version | Summary |
 |---------|---------|
 | Unreleased | |
+| 0.80.0 | AC105 Go prep dry run writes no Git objects; Go-only guide block; canon 0.117 |
 | 0.79.0 | AC104 Builds write nothing to .git; --markdown compares with HEAD; canon 0.116 |
 | 0.78.0 | AC103 Markdown build uses last full build; -m in option errors; Swift exit 2 |
 | 0.77.0 | AC102 Markdown-only build mode, ./build.sh --markdown; canon 0.114 |

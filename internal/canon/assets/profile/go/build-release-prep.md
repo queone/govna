@@ -1,0 +1,3 @@
+   - Keep Go prep free of canonical build, Go build, and Go dependency commands.
+   - Expect Go prep and release to write Git objects for their work-tree snapshots.
+   - Expect a declined Go release to leave unreachable snapshot objects for Git to prune.

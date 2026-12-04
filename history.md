@@ -2,6 +2,37 @@
 
 One section per release, newest first: what the release added, changed, removed, or deferred in the product, its design, and its code, and why. Governance, toolchain, and release mechanics stay in `CHANGELOG.md` and git. Settled design is in `arch.md`. Search it to learn why a release changed the product.
 
+## v0.80.0
+
+Changed:
+- Go `prep --dry-run` and `prep -n` skip the pre-write work-tree snapshot, so a dry run writes no Git objects;
+  real prep still takes it and fails there before it edits any file.
+- `govna/canon-spec.md` `## Git Metadata` states the boundary: Git's own bookkeeping, such as index refreshes, is
+  accepted; no Govna state goes under Git metadata; only real prep and release create Git objects; ordinary builds
+  keep the stronger guarantee of no Git metadata change, with `GIT_OPTIONAL_LOCKS=0`.
+- A Go profile block renders only into Go guides: the `Keep Go prep free...` line moves there from the shared
+  guide, and two bullets say that Go prep and release write snapshot objects and that a declined release leaves
+  unreachable ones.
+- Canon v0.117.0.
+
+Decisions:
+- The Director chose a Go profile block over a shared-guide sentence that names Go: the canon renders profile text
+  only into repositories whose profile needs it.
+- Go alone has exact-tree prep and release checks because Govna added them there first, not because Go needs them;
+  the snapshots prove that the candidate stays the same through staging and commit, and they do not replace build
+  validation.
+- A dry run no longer reads every work-tree file, so it can pass where real prep fails at capture, such as on an
+  unreadable file.
+- The dry-run test adds an uncommitted file: with a work tree equal to `HEAD`, the old snapshot wrote no new
+  object, and the test could not tell the two behaviors apart.
+
+Deferred:
+- Rust, Swift, and Terraform release get Go's exact-tree checks: a plan idea.
+
+Risks:
+- Objects from earlier dry runs and from v0.78.0 stay until Git prunes them.
+- A declined Go release still leaves unreachable snapshot objects.
+
 ## v0.79.0
 
 Changed:

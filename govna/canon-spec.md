@@ -332,9 +332,17 @@ Pass `--json` to print a machine-readable report (`header`: invocation, canon SH
 
 ## Git Metadata
 
-- Keep every full, targeted, and `--markdown` build from writing to the repository's Git metadata or object store.
+- Accept Git's own bookkeeping, such as index refreshes, in prep and release.
+- Keep no Govna state under Git metadata.
+- Create Git objects only in real prep and release.
+- Keep every full, targeted, and `--markdown` build from changing the repository's Git metadata or object store.
 - Export `GIT_OPTIONAL_LOCKS=0` in those builds.
-- Write Git objects only in prep and release.
+- Keep every prep dry run from creating Git objects.
+
+Note: ordinary builds give a stronger guarantee than the boundary needs, so a build leaves `.git` byte-identical.
+Go prep's first snapshot holds content that prep then replaces or deletes, such as old version lines and the AC file.
+Go release captures its candidate before the approval prompt, so a declined release leaves unreachable objects for Git to prune.
+The snapshots prove that the candidate stays the same through staging and commit; they do not replace build validation.
 
 ## Go
 
@@ -366,7 +374,7 @@ Pass `--json` to print a machine-readable report (`header`: invocation, canon SH
 - Derive the primary utility name from the `go.mod` module path without its major-version suffix.
 - Reject a release tag at v2 or later when the `go.mod` module path lacks the matching `/v<major>` suffix.
 - Accept a repository with no commits during release prep.
-- Capture the candidate Git tree during a release-prep dry run.
+- Skip the pre-write Git tree capture during a release-prep dry run.
 - Accept command names for scoped builds while retaining package-wide shared validation.
 - Capture the complete candidate Git tree without changing the repository index.
 - Create the first commit during release in a repository with no commits.
