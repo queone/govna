@@ -2806,66 +2806,15 @@ main() {
   build_main "$@"
 }
 
-# _full_build_tree_path prints the per-worktree path of the tree that the last
-# passing full build validated.
-_full_build_tree_path() {
-  git rev-parse --git-path govna/full-build-tree 2>/dev/null
-}
-
-# _markdown_tree_capture prints the tree id of the current work tree.
-_markdown_tree_capture() {
-  local index tree rc=0
-  index=$(git rev-parse --git-path "govna/tree-$$.index" 2>/dev/null) || return 1
-  [ -n "$index" ] || return 1
-  case "$index" in /*) ;; *) index="$PWD/$index" ;; esac
-  mkdir -p -- "${index%/*}" 2>/dev/null || return 1
-  tree=$(_capture_worktree_tree "$index" build 2>/dev/null) || rc=$?
-  rm -f -- "$index"
-  [ "$rc" -eq 0 ] || return 1
-  printf '%s' "$tree"
-}
-
-# _full_build_begin captures the work tree before a full build.
-_full_build_begin() {
-  _full_build_start_tree=$(_markdown_tree_capture) || _full_build_start_tree=''
-}
-
-# _full_build_save records the tree a passing full build validated, only when
-# the work tree did not change during the build.
-_full_build_save() {
-  local end path tmp
-  [ -n "${_full_build_start_tree:-}" ] || return 0
-  end=$(_markdown_tree_capture) || return 0
-  [ "$end" = "$_full_build_start_tree" ] || return 0
-  path=$(_full_build_tree_path) || return 0
-  [ -n "$path" ] || return 0
-  mkdir -p -- "$(dirname -- "$path")" 2>/dev/null || return 0
-  tmp="$path.$$"
-  if printf '%s\n' "$end" >"$tmp" 2>/dev/null; then
-    mv -f -- "$tmp" "$path" 2>/dev/null || rm -f -- "$tmp"
-  fi
-  return 0
-}
-
-# _markdown_change_set lists every path that differs between the tree of the
-# last passing full build, else HEAD, else the empty tree, and the work tree.
-# It returns 2 when a saved tree exists but Git cannot read it.
+# _markdown_change_set lists every path that differs from HEAD, plus every
+# untracked path, or every listed path when HEAD does not exist yet.
 _markdown_change_set() {
-  local saved base='' current
-  saved=$(_full_build_tree_path) || return 1
-  if [ -n "$saved" ] && [ -e "$saved" ]; then
-    IFS= read -r base <"$saved" 2>/dev/null || true
-    if [ -z "$base" ] || [ "$(git cat-file -t "$base" 2>/dev/null)" != tree ]; then
-      printf 'build: --markdown cannot read the saved full-build tree; run ./build.sh\n' >&2
-      return 2
-    fi
-  elif git rev-parse -q --verify 'HEAD^{tree}' >/dev/null 2>&1; then
-    base=$(git rev-parse 'HEAD^{tree}') || return 1
+  if git rev-parse -q --verify HEAD >/dev/null 2>&1; then
+    git -c core.quotePath=false diff --name-only --no-renames HEAD -- || return 1
+    git -c core.quotePath=false ls-files -o --exclude-standard || return 1
   else
-    base=$(git hash-object -t tree /dev/null) || return 1
+    git -c core.quotePath=false ls-files -co --exclude-standard || return 1
   fi
-  current=$(_markdown_tree_capture) || return 1
-  git -c core.quotePath=false diff-tree -r --no-renames --name-only "$base" "$current"
 }
 
 # _markdown_only_check refuses --markdown unless every changed path is Markdown.
@@ -2873,13 +2822,8 @@ _markdown_only_check() {
   local changes path
   git rev-parse --is-inside-work-tree >/dev/null 2>&1 ||
     { printf 'build: --markdown needs a Git work tree; run ./build.sh\n' >&2; return 1; }
-  local rc=0
-  changes=$(_markdown_change_set) || rc=$?
-  case "$rc" in
-  0) ;;
-  2) return 1 ;;
-  *) printf 'build: --markdown could not list the changed files; run ./build.sh\n' >&2; return 1 ;;
-  esac
+  changes=$(_markdown_change_set) ||
+    { printf 'build: --markdown could not list the changed files; run ./build.sh\n' >&2; return 1; }
   while IFS= read -r path; do
     [ -n "$path" ] || continue
     case "$path" in
@@ -2905,6 +2849,8 @@ markdown_run() {
 }
 
 build_main() {
+  # Skip optional index refreshes, so an ordinary build writes nothing to Git metadata.
+  export GIT_OPTIONAL_LOCKS=0
   # Help only when it is the sole argument (mirrors buildtool.ParseArgs); a help
   # flag mixed with other args is an error.
   if [ "$#" -eq 1 ]; then
@@ -2932,11 +2878,7 @@ build_main() {
     markdown_run ${targets[@]+"${targets[@]}"} || return $?
     return 0
   fi
-  [ "${#targets[@]}" -gt 0 ] || _full_build_begin
   build_run "$verbose" ${targets[@]+"${targets[@]}"}
-  local build_rc=$?
-  [ "$build_rc" -eq 0 ] || return "$build_rc"
-  [ "${#targets[@]}" -gt 0 ] || _full_build_save
 }
 
 rel_main() {

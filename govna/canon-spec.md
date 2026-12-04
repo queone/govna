@@ -330,6 +330,12 @@ Pass `--json` to print a machine-readable report (`header`: invocation, canon SH
 - Name the file, line, identifier, and a placeholder fix such as `AC<N>` in each finding.
 - Keep the scan in one helper block that is identical in every CODE build script.
 
+## Git Metadata
+
+- Keep every full, targeted, and `--markdown` build from writing to the repository's Git metadata or object store.
+- Export `GIT_OPTIONAL_LOCKS=0` in those builds.
+- Write Git objects only in prep and release.
+
 ## Go
 
 - Discover utilities from regular `cmd/<target>/main.go` files in byte order.

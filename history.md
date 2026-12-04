@@ -2,6 +2,43 @@
 
 One section per release, newest first: what the release added, changed, removed, or deferred in the product, its design, and its code, and why. Governance, toolchain, and release mechanics stay in `CHANGELOG.md` and git. Settled design is in `arch.md`. Search it to learn why a release changed the product.
 
+## v0.79.0
+
+Changed:
+- Full, targeted, and `--markdown` builds write nothing to the repository's Git metadata or object store.
+- `./build.sh --markdown` compares the work tree with `HEAD` again, with rename detection off, and lists untracked
+  files; a full build saves no tree.
+- `build_main` in every stack exports `GIT_OPTIONAL_LOCKS=0`, so Git, Go's VCS stamping, and child builds skip
+  optional index refreshes.
+- `### Build Verification` and the Ratify rule run the mode only when every change since the last commit is in a
+  Markdown file.
+- `govna/canon-spec.md` gains `## Git Metadata`; only prep and release write Git objects.
+- Canon v0.116.0.
+
+Removed:
+- The saved full-build tree from v0.78.0 and its helpers.
+
+Fixed:
+- v0.78.0 copied the work tree, with every untracked file that is not ignored, into `.git/objects` on every full
+  build and `--markdown` run, and saved state under `.git/govna/`; under Codex's sandbox, which keeps `.git/`
+  read-only, the mode always refused.
+
+Decisions:
+- The Director chose the stateless design over a raw-content manifest: the manifest needed many edge cases,
+  such as filters, file modes, symlinks, submodules, and private temporary storage, in four templates.
+- This reopens the v0.78.0 baseline decision: a Markdown-only Ratify correction with uncommitted code runs the
+  full build again, and the canon rule now says so, so the canon and the tool agree.
+- A test reads every path, type, mode, link target, and file content under `.git/` before and after each ordinary
+  build, so a write there fails the build.
+
+Deferred:
+- Prep, dry-run prep, and release still write Git objects, and release writes them before its approval prompt:
+  a plan idea.
+
+Risks:
+- `.git/govna/` and unreachable objects from v0.78.0 stay until someone removes the folder and Git prunes them.
+- `git diff` runs clean filters, so a change that cleans to the same content stays invisible.
+
 ## v0.78.0
 
 Changed:
