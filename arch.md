@@ -183,6 +183,8 @@ Note: the canon stays guidance for these reasons.
 - Baseline hashes detect drift rather than authorship.
 - Hard boundaries such as commits, GitHub writes, and governed-path edits hold only through controls outside the model.
 
+Note: gard, a separate tool, holds those controls. gard enforces harness gates for coding agents, Claude Code first and Codex next. Govna never requires, reads, installs, or configures gard, and each tool works without the other. gard keeps its own map of canon gates for each canon version, chosen by `canon_version` in `govna/metadata.txt`, and parses no `AGENTS.md` prose; its coverage report never changes a gate, and `govna audit` reads nothing from gard.
+
 ### Canon Delivery
 
 - Deliver canon to each adopted repository as committed files rendered by the executable.
