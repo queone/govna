@@ -2,6 +2,44 @@
 
 One section per release, newest first: what the release added, changed, removed, or deferred in the product, its design, and its code, and why. Governance, toolchain, and release mechanics stay in `CHANGELOG.md` and git. Settled design is in `arch.md`. Search it to learn why a release changed the product.
 
+## v0.81.0
+
+Added:
+- Contract scenario S14, "Review depth": four observed review misses, each with a finding as its expected outcome.
+- `## Project Rules` names `parle` as this repository's consultation tool, with three calls and ten minutes
+  per exchange.
+- `arch.md` records the 2026-12 review-depth trial: its cases, each reviewer's result, what it supports,
+  and its limits.
+
+Changed:
+- Audit challenges every path the AC needs and each durable side effect, in place of "repository behavior".
+- Implement includes adversarial verification of each Summary promise.
+- The closure audit runs after validation and defect correction.
+- Ratify performs an adversarial final review, side effects included.
+- Review Style prioritizes broken Summary promises as findings, in the CODE and DOC contracts.
+- The AC template asks for an exact check that fails without any fix it proves.
+- The Two-Role Caveat in `arch.md` states that its delegated-review condition is met.
+- Canon v0.118.0.
+
+Removed:
+- The Review Style rule against compressing facts with commas or semicolons, which repeated the separate-bullets rule.
+- The plan idea to name `parle` as the consultation tool, which this release ships.
+- The review-depth measurement and the two contract pressures from the plan ideas for an agent comparison
+  and a canon trim.
+
+Decisions:
+- The Director required surgical word changes and no canon growth: the four touched templates shrank by 4 bytes.
+- The trial found reproducible review misses but did not show that the contract caused them.
+- The Director dropped the done-state and form-rule concerns, because the trial gave no evidence for them.
+- The two-role model stays in force until the Director decides whether to add a reviewer role.
+- A general gate such as `./build.sh` proves no fix, so it needs no failing state.
+- Three read-only Codex reviews through `parle` shaped and checked the wording.
+
+Risks:
+- The new wording is semantic coverage; no live agent run shows that it changes behavior.
+- A reviewer may still accept a durable side effect that the AC intends, as in the `.git` case.
+- No trial compared the same task with and without the contract.
+
 ## v0.80.0
 
 Changed:

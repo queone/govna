@@ -1293,7 +1293,7 @@ func TestGovernanceScenarios(t *testing.T) {
 		"- Prohibit a new scratch directory, canon render, build, or test solely to repeat current evidence.",
 		"- Rerun applicable validation when Ratify evidence is missing or stale.",
 		"- Rerun applicable validation after an inline Ratify correction.",
-		"- Perform the final review during the same Ratify turn.",
+		"- Perform an adversarial final review, side effects included, during the same Ratify turn.",
 		"- Recheck only new or unresolved contract-integrity findings during Audit completion, Implement completion, closure audit, and Ratify.",
 		"- Skip requests for a second acceptance signal after a clean Ratify review.",
 		"- Use the complete primary-repository state as the default dependency boundary.",
@@ -3126,8 +3126,8 @@ func TestContractScenariosStayInThisRepository(t *testing.T) {
 			}
 		}
 	}
-	if rows != 13 {
-		t.Errorf("the scenario set holds %d rows, want 13", rows)
+	if rows != 14 {
+		t.Errorf("the scenario set holds %d rows, want 14", rows)
 	}
 	for _, profile := range dedupProfiles() {
 		files, err := Render(profile.config)
@@ -3324,9 +3324,12 @@ func TestConsumersHoldNoDesignNotesOrMachineTools(t *testing.T) {
 			}
 		}
 	}
+	// The Director recorded first-class delegated review as met; the caveat
+	// now names the decision that keeps the two-role model in force.
+	const reviewerRole = "The two-role model stays in force until the Director decides whether to add a reviewer role;"
 	arch := repoFile(t, "arch.md")
 	rationale := headingSection(t, arch, "### Contract Rationale")
-	for _, note := range []string{caveat, roadmap} {
+	for _, note := range []string{caveat, reviewerRole} {
 		if strings.Count(arch, note) != 1 || !strings.Contains(rationale, note) {
 			t.Errorf("arch.md ### Contract Rationale needs %q once", note)
 		}
@@ -3477,5 +3480,58 @@ func TestMarkdownBuildRulesRenderInCodeProfiles(t *testing.T) {
 		if !strings.Contains(fileText(t, files, "govna/build-release.md"), "Run `./build.sh --markdown` (`-m`)") {
 			t.Errorf("%s: govna/build-release.md does not name the Markdown-only build", profile.name)
 		}
+	}
+}
+
+// TestReviewWordingChecksSideEffectsAndSummaryPromises checks that every
+// profile renders the review wording that asks Audit, Implement, and Ratify to
+// check durable side effects and Summary promises, that the replaced and
+// retired lines are gone, and that the AC template asks each test of a fix to
+// fail without that fix.
+func TestReviewWordingChecksSideEffectsAndSummaryPromises(t *testing.T) {
+	shared := []string{
+		"- Challenge the AC, every path it needs, each durable side effect, referenced documentation, scope, edge cases, omissions, testability, and restated or oversized AC text during Audit.\n",
+		"- Include tests, adversarial verification of each Summary promise, and defect correction in Implement.\n",
+		"- Run one exhaustive, non-mutating closure audit after validation and defect correction.\n",
+		"- Perform an adversarial final review, side effects included, during the same Ratify turn.\n",
+	}
+	gone := []string{
+		"Challenge the AC, repository behavior,",
+		"- Include tests, adversarial verification, and defect correction in Implement.",
+		"closure audit after Implement, validation, adversarial verification, and defect correction.",
+		"- Perform the final review during the same Ratify turn.",
+		"and drift from documented behavior.",
+		"- Avoid compressing independently useful facts with commas or semicolons.",
+	}
+	const templateLine = "Write one test per pass/fail behavior, with an exact check that fails without any fix it proves.\n"
+	for _, profile := range dedupProfiles() {
+		t.Run(profile.name, func(t *testing.T) {
+			files, err := Render(profile.config)
+			if err != nil {
+				t.Fatal(err)
+			}
+			agents := fileText(t, files, "AGENTS.md")
+			priority := "- Prioritize bugs, regressions, missing tests, drift from documented behavior, and broken Summary promises as findings.\n"
+			if profile.config.Flavor == Doc {
+				priority = "- Prioritize regressions, broken links, missing cross-references, drift from documented behavior, and broken Summary promises as findings.\n"
+			}
+			for _, line := range append(append([]string{}, shared...), priority) {
+				if strings.Count(agents, line) != 1 {
+					t.Errorf("AGENTS.md does not hold exactly one %q", line)
+				}
+			}
+			for _, old := range gone {
+				if strings.Contains(agents, old) {
+					t.Errorf("AGENTS.md still holds %q", old)
+				}
+			}
+			template := fileText(t, files, "govna/ac-template.md")
+			if !strings.Contains(template, templateLine) {
+				t.Errorf("govna/ac-template.md does not hold %q", templateLine)
+			}
+			if strings.Contains(template, "each with its exact check:") {
+				t.Error("govna/ac-template.md still holds the old acceptance-test line")
+			}
+		})
 	}
 }
