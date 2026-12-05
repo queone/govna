@@ -2,6 +2,29 @@
 
 One section per release, newest first: what the release added, changed, removed, or deferred in the product, its design, and its code, and why. Governance, toolchain, and release mechanics stay in `CHANGELOG.md` and git. Settled design is in `arch.md`. Search it to learn why a release changed the product.
 
+## v0.82.0
+
+Added:
+- `### Consultation` recommends naming a consultation tool in `## Project Rules` when none is named and no chat-relay
+  choice is recorded.
+- Plan ideas: the adoption AC asks whether to name a consultation tool; audit flags an `AGENTS.override.md`.
+
+Changed:
+- `### Agent Release` runs the printed release command with `--yes` as the whole shell command.
+- Contract scenario S10 expects the consultation-tool recommendation with the relayed request.
+- Canon v0.119.0.
+
+Decisions:
+- A harness gate that matches exact release forms prompted when the agent wrapped the release in a redirect and `tail`.
+- The recommendation triggers on a state that a session can see: no named tool and no recorded relay choice.
+- A recorded relay choice in `## Project Rules` makes a declined recommendation visible to later sessions.
+- Govna names no tool, so `govna audit` does not offer a prefilled `parle` section.
+- Command-shape guidance for gard's gates belongs in gard, which runs for every repository and agent.
+
+Risks:
+- The release rule names no tool, so an agent learns gard's other accepted shapes only from gard.
+- A Codex session can still read an `AGENTS.override.md` in place of the governed `AGENTS.md`.
+
 ## v0.81.0
 
 Added:

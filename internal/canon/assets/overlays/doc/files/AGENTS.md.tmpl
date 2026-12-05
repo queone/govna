@@ -202,6 +202,7 @@ Note: an agent cannot see the terminal width, so a terminal narrower than 120 co
 - Name each file in a review request by its path instead of pasting its content.
 - List settled decisions and resolved findings in each review request as settled.
 - Write the review request in chat for the Director to relay when `## Project Rules` names no consultation tool, or the named tool is missing or fails.
+- Recommend naming a consultation tool in `## Project Rules` when it names none and records no chat-relay choice.
 - Use each follow-up call only to send revisions or to clarify a finding.
 - Address every point that a review raises.
 - End each point one of three ways: apply it, explain the disagreement, or bring it to the Director as a decision.
@@ -448,7 +449,7 @@ Note: this rule does not prohibit batching independent commands.
 - Apply standalone `release` or `rel` to the same release batch as standalone Package.
 - Treat `release` or `rel` followed by a named batch as Package of that batch plus one agent-run release.
 - Stop before the release when Package fails or needs a Director decision.
-- Run the printed release command with `--yes` appended.
+- Run the printed release command with `--yes` appended as the whole shell command.
 - Run no other git or GitHub write under the keyword.
 - Retry nothing after a release failure.
 - Report the failure output and the printed recovery command to the Director.

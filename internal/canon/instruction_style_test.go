@@ -1896,7 +1896,7 @@ var agentReleaseRules = map[string][]string{
 		"Apply standalone `release` or `rel` to the same release batch as standalone Package.",
 		"Treat `release` or `rel` followed by a named batch as Package of that batch plus one agent-run release.",
 		"Stop before the release when Package fails or needs a Director decision.",
-		"Run the printed release command with `--yes` appended.",
+		"Run the printed release command with `--yes` appended as the whole shell command.",
 		"Retry nothing after a release failure.",
 		"Report the failure output and the printed recovery command to the Director.",
 		"Report Package and the release result in one completion report.",

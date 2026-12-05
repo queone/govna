@@ -561,7 +561,7 @@ func TestAgentReleaseContract(t *testing.T) {
 		"- Apply standalone `release` or `rel` to the same release batch as standalone Package.\n" +
 		"- Treat `release` or `rel` followed by a named batch as Package of that batch plus one agent-run release.\n" +
 		"- Stop before the release when Package fails or needs a Director decision.\n" +
-		"- Run the printed release command with `--yes` appended.\n" +
+		"- Run the printed release command with `--yes` appended as the whole shell command.\n" +
 		"- Run no other git or GitHub write under the keyword.\n" +
 		"- Retry nothing after a release failure.\n" +
 		"- Report the failure output and the printed recovery command to the Director.\n" +
@@ -3388,6 +3388,7 @@ func TestConsultationSectionRendersOnce(t *testing.T) {
 		"- Name each file in a review request by its path instead of pasting its content.",
 		"- List settled decisions and resolved findings in each review request as settled.",
 		"- Write the review request in chat for the Director to relay when `## Project Rules` names no consultation tool, or the named tool is missing or fails.",
+		"- Recommend naming a consultation tool in `## Project Rules` when it names none and records no chat-relay choice.",
 		"- Use each follow-up call only to send revisions or to clarify a finding.",
 		"- Address every point that a review raises.",
 		"- End each point one of three ways: apply it, explain the disagreement, or bring it to the Director as a decision.",
