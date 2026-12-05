@@ -2,6 +2,25 @@
 
 One section per release, newest first: what the release added, changed, removed, or deferred in the product, its design, and its code, and why. Governance, toolchain, and release mechanics stay in `CHANGELOG.md` and git. Settled design is in `arch.md`. Search it to learn why a release changed the product.
 
+## v0.83.0
+
+Added:
+- `### General Gates` tells the agent to ask the Director to make an authorized edit that the harness denies.
+- A regression test checks that the rule renders once, in `### General Gates`, in every profile.
+
+Changed:
+- The plan idea for `AGENTS.override.md` now warns rather than fails,
+  since Codex documents the file as a temporary override.
+- Canon v0.120.0.
+
+Decisions:
+- A harness gate can deny every agent edit to a control file, as gard does in Codex, which stalls an authorized edit.
+- The rule names no tool, so it fits any harness that denies an edit.
+- gard's own session-start text names no Govna phase, so the canon states what a denied edit means here.
+
+Risks:
+- The rule covers a denied edit only; an agent may still retry a denied action in another command shape.
+
 ## v0.82.0
 
 Added:

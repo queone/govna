@@ -229,6 +229,7 @@ Note: a review request's agent name is a claim, not a verified identity. Only th
 - Apply the same effective-implementation-scope principle to any other emitted-AC tool with Director-resolved routing decisions (e.g., `rm`'s Routing Decisions) — the named target is in scope once resolved, even when absent from `## In Scope`.
 - Stop when a request is ambiguous or the change is hard to reverse.
 - Ask for direction before proceeding.
+- Ask the Director to make an authorized edit that the harness denies.
 - Wait for explicit user request before preparing, executing, publishing, deploying, or distributing — including drafting commit messages, commit commands, version bumps, or release notes.
 - **Leave every `git commit` for the user to execute, except under `### Agent Release`.**
 - Add no attribution trailer to a drafted or agent-run commit or release message.

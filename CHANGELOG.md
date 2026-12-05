@@ -3,6 +3,7 @@
 | Version | Summary |
 |---------|---------|
 | Unreleased | |
+| 0.83.0 | Ask the Director to make an authorized edit the harness denies; canon 0.120 |
 | 0.82.0 | Run release as whole command; recommend a consult tool; plan ideas; canon 0.119 |
 | 0.81.0 | AC106 Reviews check side effects, Summary promises; parle consult; canon 0.118 |
 | 0.80.0 | AC105 Go prep dry run writes no Git objects; Go-only guide block; canon 0.117 |

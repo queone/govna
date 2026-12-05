@@ -3536,3 +3536,28 @@ func TestReviewWordingChecksSideEffectsAndSummaryPromises(t *testing.T) {
 		})
 	}
 }
+
+// TestDeniedEditRuleRendersInGeneralGates checks that every profile tells the
+// agent, once and in ### General Gates, to ask the Director to make an
+// authorized edit that the harness denies.
+func TestDeniedEditRuleRendersInGeneralGates(t *testing.T) {
+	const rule = "- Ask the Director to make an authorized edit that the harness denies.\n"
+	for _, profile := range dedupProfiles() {
+		files, err := Render(profile.config)
+		if err != nil {
+			t.Fatalf("%s: %v", profile.name, err)
+		}
+		agents := fileText(t, files, "AGENTS.md")
+		if got := strings.Count(agents, rule); got != 1 {
+			t.Errorf("%s: AGENTS.md holds %q %d times, want 1", profile.name, rule, got)
+		}
+		_, section, ok := strings.Cut(agents, "\n### General Gates\n")
+		if !ok {
+			t.Fatalf("%s: AGENTS.md omits ### General Gates", profile.name)
+		}
+		section, _, _ = strings.Cut(section, "\n#")
+		if !strings.Contains(section, rule) {
+			t.Errorf("%s: ### General Gates lacks %q", profile.name, rule)
+		}
+	}
+}
