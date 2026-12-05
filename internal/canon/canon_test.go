@@ -3126,8 +3126,8 @@ func TestContractScenariosStayInThisRepository(t *testing.T) {
 			}
 		}
 	}
-	if rows != 14 {
-		t.Errorf("the scenario set holds %d rows, want 14", rows)
+	if rows != 15 {
+		t.Errorf("the scenario set holds %d rows, want 15", rows)
 	}
 	for _, profile := range dedupProfiles() {
 		files, err := Render(profile.config)
@@ -3380,7 +3380,8 @@ func TestConsultationSectionRendersOnce(t *testing.T) {
 		"- Treat each `consult` request as authorization for one exchange: a review request, its follow-up calls, and a final report.",
 		"- Treat the exchange as a review, outside `### Delegation and sub-agent use`.",
 		"- Send the review request to the agent that the `consult` request or `## Project Rules` names.",
-		"- Ask the Director to name the reviewing agent when neither names one.",
+		"- Use the consultation tool's reviewer selection, if available, when neither the `consult` request nor `## Project Rules` names a reviewing agent.",
+		"- Ask the Director to name the reviewing agent when neither names one and no tool selects one.",
 		"- Send the reviewer the plan or reply that the Director's message concerns.",
 		"- Open each review request by naming the requesting agent and stating that the review is read-only.",
 		"- Limit each review request to the open questions and the context they need.",
@@ -3389,6 +3390,7 @@ func TestConsultationSectionRendersOnce(t *testing.T) {
 		"- List settled decisions and resolved findings in each review request as settled.",
 		"- Write the review request in chat for the Director to relay when `## Project Rules` names no consultation tool, or the named tool is missing or fails.",
 		"- Recommend naming a consultation tool in `## Project Rules` when it names none and records no chat-relay choice.",
+		"- Add a reviewing agent to `## Project Rules` only when the Director chooses that repository default.",
 		"- Use each follow-up call only to send revisions or to clarify a finding.",
 		"- Address every point that a review raises.",
 		"- End each point one of three ways: apply it, explain the disagreement, or bring it to the Director as a decision.",

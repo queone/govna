@@ -3,6 +3,7 @@
 | Version | Summary |
 |---------|---------|
 | Unreleased | |
+| 0.85.0 | Consult uses the tool's reviewer pick; no invented reviewer rules; canon 0.122 |
 | 0.84.0 | AC107 Go build passes after go mod init, no .go file yet; trim plan; canon 0.121 |
 | 0.83.0 | Ask the Director to make an authorized edit the harness denies; canon 0.120 |
 | 0.82.0 | Run release as whole command; recommend a consult tool; plan ideas; canon 0.119 |

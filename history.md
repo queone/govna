@@ -2,6 +2,29 @@
 
 One section per release, newest first: what the release added, changed, removed, or deferred in the product, its design, and its code, and why. Governance, toolchain, and release mechanics stay in `CHANGELOG.md` and git. Settled design is in `arch.md`. Search it to learn why a release changed the product.
 
+## v0.85.0
+
+Added:
+- `### Consultation` adds a reviewing agent to `## Project Rules` only when the Director chooses
+  that repository default.
+- Contract scenario S15, "Consult reviewer selection", covers tool selection, a named reviewer, and a missing tool.
+- The consultation regression test checks the new rules once, in `### Consultation`, in every profile.
+
+Changed:
+- `### Consultation` uses the consultation tool's reviewer selection when neither the `consult` request
+  nor `## Project Rules` names a reviewing agent.
+- The agent asks the Director to name a reviewing agent only when no tool selects one.
+- Canon v0.122.0.
+
+Decisions:
+- `parle` selects the other agent type and falls back to the caller's own type; a named reviewer never falls back.
+- Consumer rules that always name Codex disable that fallback, so the canon now blocks agent-invented reviewer defaults.
+- `govna audit` compares `AGENTS.md` only above `## Project Rules`, so each consumer session removes such a rule itself.
+- The Director chose direct handling, without an AC.
+
+Risks:
+- A consumer keeps a fixed-reviewer Project Rule until its own session removes it.
+
 ## v0.84.0
 
 Changed:
