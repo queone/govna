@@ -2,6 +2,34 @@
 
 One section per release, newest first: what the release added, changed, removed, or deferred in the product, its design, and its code, and why. Governance, toolchain, and release mechanics stay in `CHANGELOG.md` and git. Settled design is in `arch.md`. Search it to learn why a release changed the product.
 
+## v0.84.0
+
+Changed:
+- The Go no-package state is now no `.go` file that Git lists, with or without `go.mod`.
+- A Go repository after `go mod init` and before its first `.go` file passes build, prep, and release,
+  and keeps `go.mod`, so `govna render` still infers the stack and module path.
+- The Go skip notice reads `==> Skip Go steps: no .go files yet`.
+- The Go target-name refusal reads `build: no Go package exists yet; run build without target names`.
+- Canon v0.121.0.
+
+Added:
+- Regression tests run the rendered and the root Go `build.sh` with `go.mod` and no `.go` file:
+  the build passes, a target name exits 2, a `.go` file ends the skip, and prep and release pass.
+
+Removed:
+- Plan ideas for dated release tags, a `force-sync` label rule, and a consultation-tool question in the adoption AC.
+
+Decisions:
+- The parle repository found the gap: `go fmt ./...` matched no packages, and the build reported a false format failure.
+- Rust and Swift keep their rule, since `cargo init` and `swift package init` create a source file by default.
+- Dated tags break Go module, Cargo, and Swift Package Manager versioning.
+- `### Contract Integrity` already covers a repeated `force-sync` pause.
+- The `### Consultation` recommendation from v0.82.0 already reaches each repository at its first `consult`.
+- The `AGENTS.override.md` audit check, when built, covers every directory, not only the root.
+
+Risks:
+- With no `.go` file, the Go build no longer runs `go mod tidy`, so unused `require` lines stay until the first code.
+
 ## v0.83.0
 
 Added:

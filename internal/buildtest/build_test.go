@@ -4866,7 +4866,7 @@ func noPackageProfiles() []noPackageProfile {
 	return []noPackageProfile{
 		{stack: "Go", manifest: "go.mod", source: "main.go",
 			missing:   "build: go.mod is missing; run go mod init <module-path> and retry",
-			notice:    "==> Skip Go steps: no go.mod and no .go files yet",
+			notice:    "==> Skip Go steps: no .go files yet",
 			toolchain: []string{"go", "gofmt", "staticcheck"}},
 		{stack: "Rust", manifest: "Cargo.toml", source: "main.rs",
 			missing:   "build: inspect Cargo targets: Cargo.toml is missing; restore the root manifest and retry",
@@ -5075,6 +5075,132 @@ func TestNoPackagePrepAndReleaseRunWithoutManifestOrToolchain(t *testing.T) {
 				t.Fatalf("release commit subject = %q, want %q", subject, message)
 			}
 		})
+	}
+}
+
+// goModOnlyContent is the go.mod that go mod init writes before any Go code.
+const goModOnlyContent = "module example.com/widget\n\ngo 1.24\n"
+
+// goModOnlyScripts names the Go build scripts that a go.mod-only test runs:
+// the rendered template and the self-hosted root copy.
+func goModOnlyScripts(t *testing.T) map[string][]byte {
+	t.Helper()
+	return map[string][]byte{
+		"rendered": nil,
+		"root":     mustRead(t, filepath.Join(repoRoot(t), "build.sh")),
+	}
+}
+
+// writeGoModOnlyFixture renders the Go profile into a Git repository, swaps in
+// script when it is not nil, and commits a go.mod with no .go file.
+func writeGoModOnlyFixture(t *testing.T, script []byte) (string, noPackageProfile) {
+	t.Helper()
+	p := noPackageProfiles()[0]
+	dir := writeNoPackageFixture(t, p)
+	if script != nil {
+		writeBuildFixture(t, filepath.Join(dir, "build.sh"), script, 0o755)
+	}
+	writeBuildFixture(t, filepath.Join(dir, "go.mod"), []byte(goModOnlyContent), 0o644)
+	gitFixture(t, dir, "add", ".")
+	gitFixture(t, dir, "commit", "-qm", "go mod init")
+	return dir, p
+}
+
+func TestGoBuildSkipsGoStepsWithGoModAndNoGoFile(t *testing.T) {
+	for name, script := range goModOnlyScripts(t) {
+		t.Run(name, func(t *testing.T) {
+			dir, p := writeGoModOnlyFixture(t, script)
+			out, err := runNoPackageBuild(t, dir, toolchainFreePath(t, p.toolchain))
+			if err != nil {
+				t.Fatalf("build with go.mod and no .go file failed: %v\n%s", err, out)
+			}
+			if got := strings.Count(out, p.notice); got != 1 {
+				t.Fatalf("notice %q printed %d times, want 1:\n%s", p.notice, got, out)
+			}
+			for _, want := range []string{
+				"==> Check markdown for nested fence issues",
+				"==> Check markdown for bare AC, AT, and IE identifiers",
+			} {
+				if !strings.Contains(out, want) {
+					t.Fatalf("build skipped %q:\n%s", want, out)
+				}
+			}
+		})
+	}
+}
+
+func TestGoBuildRefusesTargetWithGoModAndNoGoFile(t *testing.T) {
+	const refusal = "build: no Go package exists yet; run build without target names"
+	for name, script := range goModOnlyScripts(t) {
+		t.Run(name, func(t *testing.T) {
+			dir, p := writeGoModOnlyFixture(t, script)
+			out, err := runNoPackageBuild(t, dir, toolchainFreePath(t, p.toolchain), "widget")
+			if code := buildExitCode(t, err); code != 2 {
+				t.Fatalf("build widget exit = %d, want 2:\n%s", code, out)
+			}
+			if !strings.Contains(out, refusal) {
+				t.Fatalf("build output lacks %q:\n%s", refusal, out)
+			}
+		})
+	}
+}
+
+func TestGoBuildRunsGoStepsWithGoModAndGoFile(t *testing.T) {
+	for name, script := range goModOnlyScripts(t) {
+		t.Run(name, func(t *testing.T) {
+			dir, p := writeGoModOnlyFixture(t, script)
+			writeBuildFixture(t, filepath.Join(dir, p.source), []byte("package main\n\nfunc main() {}\n"), 0o644)
+			out, err := runNoPackageBuild(t, dir, toolchainFreePath(t, p.toolchain))
+			if err == nil {
+				t.Fatalf("build passed with %s and no Go toolchain:\n%s", p.source, out)
+			}
+			if strings.Contains(out, p.notice) {
+				t.Fatalf("build printed the no-package notice with %s present:\n%s", p.source, out)
+			}
+		})
+	}
+}
+
+func TestGoPrepAndReleaseRunWithGoModAndNoGoFile(t *testing.T) {
+	useDefaultGitConfig(t)
+	const version, message = "v0.1.0", "AC1 adopt Govna"
+	dir, p := writeGoModOnlyFixture(t, nil)
+	acFile := filepath.Join(dir, "govna", "ac1-adopt-govna.md")
+	writeBuildFixture(t, acFile, []byte("# AC1 Adopt Govna\n\n## Status\n\n`PENDING` — awaiting Package.\n"), 0o644)
+	gitFixture(t, dir, "add", ".")
+	gitFixture(t, dir, "commit", "-qm", "draft adoption")
+	path := toolchainFreePath(t, p.toolchain)
+
+	out, err := runNoPackageBuild(t, dir, path, "prep", version, message)
+	if err != nil {
+		t.Fatalf("prep with go.mod and no .go file failed: %v\n%s", err, out)
+	}
+	if changelog := string(mustRead(t, filepath.Join(dir, "CHANGELOG.md"))); !strings.Contains(changelog, "| "+message+" |") {
+		t.Fatalf("prep did not insert the CHANGELOG row:\n%s", changelog)
+	}
+	if _, err := os.Stat(acFile); !os.IsNotExist(err) {
+		t.Fatalf("prep kept the released AC file: %v", err)
+	}
+	if got := string(mustRead(t, filepath.Join(dir, "go.mod"))); got != goModOnlyContent {
+		t.Fatalf("prep changed go.mod:\n%s", got)
+	}
+
+	remote := filepath.Join(t.TempDir(), "origin.git")
+	if err := os.MkdirAll(remote, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	gitFixture(t, remote, "init", "--bare", "-q")
+	gitFixture(t, dir, "remote", "add", "origin", remote)
+	gitFixture(t, dir, "push", "-qu", "origin", "HEAD")
+	out, err = runNoPackageBuild(t, dir, path, version, message, "--yes")
+	if err != nil {
+		t.Fatalf("release with go.mod and no .go file failed: %v\n%s", err, out)
+	}
+	if refs := remoteRefs(t, remote); !strings.Contains(refs, "refs/tags/"+version+" ") {
+		t.Fatalf("release did not push tag %s:\n%s", version, refs)
+	}
+	if subject := strings.TrimSpace(string(gitFixtureOutput(t, dir, "log", "-1", "--format=%s"))); subject != message {
+		t.Fatalf("release commit subject = %q, want %q", subject, message)
 	}
 }
 
