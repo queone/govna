@@ -2,6 +2,44 @@
 
 One section per release, newest first: what the release added, changed, removed, or deferred in the product, its design, and its code, and why. Governance, toolchain, and release mechanics stay in `CHANGELOG.md` and git. Settled design is in `arch.md`. Search it to learn why a release changed the product.
 
+## v0.86.0
+
+Added:
+- `### Consultation` names `parle` v0.5.1 or later as the default consultation tool;
+  `## Project Rules` can name another.
+- The agent follows the tool's guide and call output, relays in chat when the tool is missing, too old, or fails,
+  and states why in one line.
+- A relayed request names the requesting agent, states that the review is read-only, and leaves the reviewer choice
+  to the Director.
+- A limit refusal ends the exchange and is not a failure, so the agent does not continue the review by relay.
+- The agent asks the Director for a reviewer only when a named tool needs one and none is named.
+- Contract scenario S16, "Consult tool compatibility": an older `parle`, a failed call, a tool that needs a reviewer,
+  and a limit refusal.
+- `arch.md` records the split: Govna sets the consultation policy, and `parle` runs the exchange.
+
+Changed:
+- The request to the reviewer marks settled decisions and resolved findings as settled, for `parle` and relay alike.
+- Contract scenarios S10, S11, and S15 assume `parle` as the default tool.
+- Canon v0.123.0.
+
+Removed:
+- Canon rules for the call form, request framing and content, follow-up use, and the final report;
+  `parle help`, `parle guide`, and call output now carry them.
+- The recommendation to name a consultation tool, and the reviewer question when no tool selects one.
+- This repository's `### Consultation Tool` Project Rules.
+
+Decisions:
+- This reverses the v0.76.0 and v0.82.0 decisions that Govna ships no consult command and names no consultation tool.
+- `parle` stays independent of Govna; Govna requires no `parle` installation and adds no code dependency on it.
+- The minimum is v0.5.1, not v0.5.0, because v0.5.1 cleans up after a killed stdin-form ask.
+- An older `parle` leads to relay with the installed and required versions, and the agent upgrades nothing.
+- A relayed exchange has no final-report rules, since the Director carries the relayed answer.
+- Codex reviews through `parle` and Director relay shaped the limit-refusal, framing, and settled-context rules.
+
+Risks:
+- A relayed request has no canon rule against the Director's personal details; the Director reads it before pasting.
+- `gard` and `nod` keep fixed-Codex Project Rules until their own sessions remove them.
+
 ## v0.85.0
 
 Added:

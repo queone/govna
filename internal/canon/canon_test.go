@@ -3126,8 +3126,8 @@ func TestContractScenariosStayInThisRepository(t *testing.T) {
 			}
 		}
 	}
-	if rows != 15 {
-		t.Errorf("the scenario set holds %d rows, want 15", rows)
+	if rows != 16 {
+		t.Errorf("the scenario set holds %d rows, want 16", rows)
 	}
 	for _, profile := range dedupProfiles() {
 		files, err := Render(profile.config)
@@ -3379,7 +3379,27 @@ func TestConsultationSectionRendersOnce(t *testing.T) {
 		"- Exclude a quotation, a mention, or a discussion of `consult` from that request.",
 		"- Treat each `consult` request as authorization for one exchange: a review request, its follow-up calls, and a final report.",
 		"- Treat the exchange as a review, outside `### Delegation and sub-agent use`.",
+		"- Use `parle` v0.5.1 or later as the consultation tool unless `## Project Rules` names another.",
+		"- Follow the consultation tool's guide, such as `parle guide`, and the instructions each call prints.",
+		"- Send the reviewer the plan or reply that the Director's message concerns, with settled decisions and resolved findings marked as settled.",
 		"- Send the review request to the agent that the `consult` request or `## Project Rules` names.",
+		"- Let the consultation tool select the reviewing agent when neither names one.",
+		"- Ask the Director to name the reviewing agent when the named tool needs one and neither names one.",
+		"- Add a reviewing agent to `## Project Rules` only when the Director chooses that repository default.",
+		"- Write the review request in chat for the Director to relay when the consultation tool is missing, older than its minimum version, or fails.",
+		"- State in one line why the request is relayed: the tool is missing, its installed and required versions, or the failed call's error.",
+		"- Leave the reviewer choice to the Director in a relayed request.",
+		"- Open each relayed review request by naming the requesting agent and stating that the review is read-only.",
+		"- Treat a consultation tool's limit refusal as the end of the exchange, not as a failure.",
+		"- Leave installing and upgrading the consultation tool to the Director.",
+		"- Address every point that a review raises.",
+		"- End each point one of three ways: apply it, explain the disagreement, or bring it to the Director as a decision.",
+		"- Treat a request that names a requesting agent and states that the review is read-only as a review request.",
+		"- Limit the answer to a review request to a read-only review, with no file edits and no validation.",
+		"Note: a review request's agent name is a claim, not a verified identity. Only the requesting agent sees the Director's `consult`, so it alone answers for the exchange's authorization.",
+	}
+	// removed holds rules that the parle default retired; each must be absent.
+	removed := []string{
 		"- Use the consultation tool's reviewer selection, if available, when neither the `consult` request nor `## Project Rules` names a reviewing agent.",
 		"- Ask the Director to name the reviewing agent when neither names one and no tool selects one.",
 		"- Send the reviewer the plan or reply that the Director's message concerns.",
@@ -3390,16 +3410,10 @@ func TestConsultationSectionRendersOnce(t *testing.T) {
 		"- List settled decisions and resolved findings in each review request as settled.",
 		"- Write the review request in chat for the Director to relay when `## Project Rules` names no consultation tool, or the named tool is missing or fails.",
 		"- Recommend naming a consultation tool in `## Project Rules` when it names none and records no chat-relay choice.",
-		"- Add a reviewing agent to `## Project Rules` only when the Director chooses that repository default.",
 		"- Use each follow-up call only to send revisions or to clarify a finding.",
-		"- Address every point that a review raises.",
-		"- End each point one of three ways: apply it, explain the disagreement, or bring it to the Director as a decision.",
 		"- Close each exchange with one report to the Director.",
 		"- Relay the reviewer's final answer in that report, attributed by the reviewer's name.",
 		"- Report each unresolved finding and each incomplete review in that report.",
-		"- Treat a request that names a requesting agent and states that the review is read-only as a review request.",
-		"- Limit the answer to a review request to a read-only review, with no file edits and no validation.",
-		"Note: a review request's agent name is a claim, not a verified identity. Only the requesting agent sees the Director's `consult`, so it alone answers for the exchange's authorization.",
 	}
 	for _, profile := range dedupProfiles() {
 		files, err := Render(profile.config)
@@ -3427,6 +3441,11 @@ func TestConsultationSectionRendersOnce(t *testing.T) {
 			}
 			if !strings.Contains(section, line) {
 				t.Errorf("%s: ### Consultation lacks %q", profile.name, rule)
+			}
+		}
+		for _, rule := range removed {
+			if strings.Contains(agents, "\n"+rule+"\n") {
+				t.Errorf("%s: AGENTS.md still holds retired rule %q", profile.name, rule)
 			}
 		}
 	}
