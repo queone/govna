@@ -2,6 +2,21 @@
 
 One section per release, newest first: what the release added, changed, removed, or deferred in the product, its design, and its code, and why. Governance, toolchain, and release mechanics stay in `CHANGELOG.md` and git. Settled design is in `arch.md`. Search it to learn why a release changed the product.
 
+## v0.86.1
+
+Added:
+- `arch.md` "Guardrail Tool": Govna sets the authorization policy,
+  and `gard` enforces the command boundaries it supports.
+
+Changed:
+- The `### Guidance, Not Enforcement` note on `gard` now points to "Guardrail Tool", so each `gard` fact has one place.
+
+Decisions:
+- `gard` is the recommended companion, not required; the canon gains no `gard` bullet,
+  because the agent never calls `gard` and Govna must hold its boundaries without it.
+- `gard` cannot see the release keyword, so a `gard` release exemption is a standing grant from the Director.
+- The `gard` release exemption for Govna checkouts belongs to `gard`; `arch.md` describes it only after it ships.
+
 ## v0.86.0
 
 Added:
