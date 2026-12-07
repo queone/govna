@@ -498,9 +498,10 @@ The snapshots prove that the candidate stays the same through staging and commit
    - Reject missing, malformed, duplicate, or unsafe targets before any write.
    - Reject a bumped utility's README whose `### Usage` block cannot match the help probe.
 5. **Guard CHANGELOG shape and idempotency.**
-   - Detect the root `CHANGELOG.md` target.
+   - Fail prep when the root `CHANGELOG.md` target is missing.
    - Require the canonical heading and two-column table.
-   - Reject an existing row for the target version before any write.
+   - Reject an existing row whose first cell equals the target version before any write.
+   - Keep these checks and the row insert in one fragment that every build script renders.
 6. **Parse AC refs.** Scan the release message for `AC[0-9]+`; require one matching AC file for every unique reference after the Operator verifies exact release-batch equality. Accept a message without AC references.
 7. **Apply writes.**
    - Apply idempotent version bumps.

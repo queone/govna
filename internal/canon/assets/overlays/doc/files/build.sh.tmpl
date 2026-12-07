@@ -18,7 +18,6 @@ _git_err=''
 _rel_tag_for_recovery=''
 _rel_assume_yes=0
 _rel_push_branch_args=(push origin)
-_prep_cl_err=''
 _prep_ie_err=''
 _prep_ctargets=''
 
@@ -191,25 +190,6 @@ _release_refuse() { # $1=condition $2=tag $3=message
   return 1
 }
 
-_validate_changelog_shape() { # $1=path
-  LC_ALL=C awk '
-    NR == 1 && $0 != "# Changelog" { bad=1 }
-    NR == 2 && $0 != "" { bad=1 }
-    NR == 3 && $0 != "| Version | Summary |" { bad=1 }
-    NR == 4 && $0 != "|---------|---------|" { bad=1 }
-    NR == 5 && $0 != "| Unreleased | |" { bad=1 }
-    NR >= 5 && $0 !~ /^\| [^|]+ \|(\\\||[^|])*\|$/ { bad=1 }
-    END { if (NR < 5 || bad) exit 1 }
-  ' "$1"
-}
-
-_validate_changelog_release_row() { # $1=path $2=version $3=message
-  LC_ALL=C awk -v row="| $2 | $3 |" '
-    $0 == row { count++; if (NR == 6) immediate=1 }
-    END { if (count != 1 || !immediate) exit 1 }
-  ' "$1"
-}
-
 # Refuse a release that prep did not prepare in this repository: strict tag,
 # message shape, no existing tag, and the exact CHANGELOG row after Unreleased.
 _release_validate_prepared() { # $1=tag $2=message
@@ -347,20 +327,12 @@ _prep_validate_git_state() {
   fi
 }
 
-_prep_detect_changelog_targets() {
-  local root="$1" version="$2" vstripped="${2#v}" marker p out=''
-  marker="| $vstripped |"
+_prep_detect_changelog_targets() { # $1=root $2=version -> sets _prep_ctargets/_prep_cl_err
+  local root="$1" vstripped="${2#v}"
   _prep_cl_err=''
   _prep_ctargets=''
-  for p in "$root/CHANGELOG.md"; do
-    [ -f "$p" ] || continue
-    if grep -Fq "$marker" "$p"; then
-      _prep_cl_err="$p already has a row for $vstripped (prep is not idempotent on CHANGELOG)"
-      return 1
-    fi
-    out="$p"
-  done
-  _prep_ctargets="$out"
+  _changelog_prep_check "$root/CHANGELOG.md" "$vstripped" || return 1
+  _prep_ctargets="$root/CHANGELOG.md"
 }
 
 _prep_parse_ac_refs() {
@@ -401,25 +373,6 @@ _prep_find_ie_lines() {
     }
     END { flush() }
   ' "$root/plan.md"
-}
-
-_prep_apply_changelog_insert() {
-  local path="$1" version="$2" message="$3" tmp row
-  if ! grep -Eq '^\| Unreleased \|' "$path"; then
-    _prep_cl_err="$path has no | Unreleased | row"
-    return 1
-  fi
-  tmp=$(mktemp "${TMPDIR:-/tmp}/prep-cl.XXXXXX")
-  row="| $version | $message |"
-  if ! row="$row" awk '
-    BEGIN { row = ENVIRON["row"] }
-    { print }
-    !done && /^\| Unreleased \|/ { print row; done = 1 }
-  ' "$path" >"$tmp"; then
-    rm -f "$tmp"; _prep_cl_err="awk failed on $path"; return 1
-  fi
-  if ! cat "$tmp" >"$path"; then rm -f "$tmp"; _prep_cl_err="write failed: $path"; return 1; fi
-  rm -f "$tmp"
 }
 
 # Drops each listed plan.md line. When a blank line (or nothing) precedes the
@@ -532,6 +485,8 @@ EOF
 {{BARE_ID_SCAN}}
 
 {{PLAN_CHECK}}
+
+{{CHANGELOG_CHECKS}}
 
 # ── dispatch ────────────────────────────────────────────────────────────────
 

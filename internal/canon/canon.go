@@ -12,7 +12,7 @@ import (
 	"github.com/queone/govna/internal/usererr"
 )
 
-const Version = "0.125.0"
+const Version = "0.126.0"
 
 const SupportedStackChoices = "Go, Rust, Swift, or Terraform"
 
@@ -151,6 +151,11 @@ func Render(cfg Config) ([]File, error) {
 		return nil, err
 	}
 	values[planCheckKey] = planCheck
+	changelog, err := fs.ReadFile(assets, "assets/build-scan/changelog.sh")
+	if err != nil {
+		return nil, usererr.Errorf("Govna could not load the CHANGELOG checks: %w", err)
+	}
+	values[changelogChecksKey] = strings.TrimSuffix(string(changelog), "\n")
 	out := map[string][]byte{}
 	base, err := renderAsset("assets/base/AGENTS.md.tmpl", values)
 	if err != nil {
@@ -232,6 +237,10 @@ func scanBlock(flavor Flavor) (string, error) {
 	).Replace(string(raw))
 	return strings.TrimSuffix(text, "\n"), nil
 }
+
+// changelogChecksKey is the placeholder that every build script template
+// carries in place of the shared CHANGELOG checks and row insert.
+const changelogChecksKey = "{{CHANGELOG_CHECKS}}"
 
 // planCheckKey is the placeholder that every build script template carries in
 // place of the plan.md width and layout check.

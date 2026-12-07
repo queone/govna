@@ -2,6 +2,35 @@
 
 One section per release, newest first: what the release added, changed, removed, or deferred in the product, its design, and its code, and why. Governance, toolchain, and release mechanics stay in `CHANGELOG.md` and git. Settled design is in `arch.md`. Search it to learn why a release changed the product.
 
+## v0.89.0
+
+Added:
+- `internal/canon/assets/build-scan/changelog.sh`: one CHANGELOG block that every canon `build.sh` and govna's own
+  render, holding the shape check, the existing-row check, the row insert, and the release-row check.
+
+Changed:
+- Prep in every stack fails before any write when the root `CHANGELOG.md` is missing, breaks the canonical heading
+  and two-column table, or already has a row whose first cell is the version.
+- Rust and Swift run that check before any write and before a `--dry-run` report, and use Go's messages.
+- Terraform, like Go, requires the root `CHANGELOG.md` even when `internal/templates/CHANGELOG.md` exists.
+- The release-row check reads the row through the environment, so a message with a backslash such as `\n` passes
+  prep and release in every stack; before, release refused it in Go, Terraform, and DOC.
+- `govna/canon-spec.md` `## What prep does` states the missing-file stop, the first-cell match, and the shared block.
+- Canon v0.126.0.
+
+Removed:
+- Each template's own copies of the CHANGELOG functions, including the Rust `_insert_changelog_row`.
+
+Decisions:
+- Every stack moves to Go's behavior: full shape check at prep, exact first-cell match, a missing file fails, and
+  Go's messages; the Director approved each difference.
+- The CHANGELOG checks are the first step of the shared bash core; the other release steps move one per AC.
+- The second target, `internal/templates/CHANGELOG.md`, stays with Go and Terraform.
+
+Risks:
+- A Rust, Swift, or DOC repository with a non-canonical `CHANGELOG.md` now fails prep until it adopts the canonical
+  shape.
+
 ## v0.88.0
 
 Added:

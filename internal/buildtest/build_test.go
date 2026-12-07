@@ -170,6 +170,9 @@ func TestSupportedProfileCommandParity(t *testing.T) {
 				binding{claim: "Keep the scan in one helper block that differs from the CODE block only in its file list.", implementation: strings.TrimSuffix(bareIdentifierDocBlockStart, "\n"), regression: "TestBareIdentifierScanIsSharedByEveryScript"},
 				binding{claim: "Stop prep on each identifier that the `AGENTS.md` bare-identifier rules do not allow.", implementation: "bare identifier scan found %s issue(s)", regression: scanTest},
 				binding{claim: "Require Bash 5.0 or later in the self-contained build script, through a version check that runs under any Bash.", implementation: bashGateLine, regression: "TestBuildScriptsStopOnOldBash"},
+				binding{claim: "Fail prep when the root `CHANGELOG.md` target is missing.", implementation: "no canonical CHANGELOG.md target was found", regression: "TestPrepChangelogChecksPerStack"},
+				binding{claim: "Reject an existing row whose first cell equals the target version before any write.", implementation: "if (value == version) count++", regression: "TestPrepChangelogChecksPerStack"},
+				binding{claim: "Keep these checks and the row insert in one fragment that every build script renders.", implementation: strings.TrimSuffix(changelogBlockStart, "\n"), regression: "TestChangelogFragmentIsSharedByEveryScript"},
 				binding{claim: "Prep runs two automated checks: the Markdown identifier scan of governed Markdown and the `plan.md` check.", implementation: "_bare_id_check || return 1", regression: "TestPrepStopsOnBareIdentifierBeforeAnyWrite"},
 				binding{claim: "Run the `plan.md` check in `## plan.md Check` right after the Markdown identifier scan at the start of every prep.", implementation: "_plan_check || return 1", regression: "TestRenderedPlanCheckPerStack"},
 				binding{claim: "Sweep each `plan.md` IE item whose AC pointer, on any of its lines, matches: its first line through its indented later lines.", implementation: "isitem = ($0 ~ /^- IE[0-9]+: /)", regression: "TestRenderedSweepRemovesWrappedPointerItems"},
@@ -191,12 +194,15 @@ func TestSupportedProfileCommandParity(t *testing.T) {
 			binding{claim: "Fail on each line over 120 characters outside a fenced code block.", implementation: "wrap it at a space within 120 characters", regression: "TestRenderedPlanCheckPerStack"},
 			binding{claim: "Fail on a `## Product Direction` heading in a CODE `plan.md`.", implementation: "## Product Direction belongs in arch.md", regression: "TestRenderedPlanCheckPerStack"},
 			binding{claim: "Require Bash 5.0 or later in self-contained build scripts, through a version check that runs under any Bash.", implementation: bashGateLine, regression: "TestBuildScriptsStopOnOldBash"},
+			binding{claim: "Fail prep when the root `CHANGELOG.md` target is missing.", implementation: "no canonical CHANGELOG.md target was found", regression: "TestPrepChangelogChecksPerStack"},
+			binding{claim: "Reject an existing row whose first cell equals the target version before any write.", implementation: "if (value == version) count++", regression: "TestPrepChangelogChecksPerStack"},
+			binding{claim: "Keep these checks and the row insert in one fragment that every build script renders.", implementation: strings.TrimSuffix(changelogBlockStart, "\n"), regression: "TestChangelogFragmentIsSharedByEveryScript"},
 			binding{claim: "Sweep each `plan.md` IE item whose AC pointer, on any of its lines, matches: its first line through its indented later lines.", implementation: "isitem = ($0 ~ /^- IE[0-9]+: /)", regression: "TestRenderedSweepRemovesWrappedPointerItems"},
 		)
 	}
 
 	root := repoRoot(t)
-	goRegressions := string(mustRead(t, filepath.Join(root, "internal/buildtest/build_test.go"))) + string(mustRead(t, filepath.Join(root, "internal/buildtest/plan_check_test.go")))
+	goRegressions := string(mustRead(t, filepath.Join(root, "internal/buildtest/build_test.go"))) + string(mustRead(t, filepath.Join(root, "internal/buildtest/plan_check_test.go"))) + string(mustRead(t, filepath.Join(root, "internal/buildtest/changelog_test.go")))
 	rustRegressions := string(mustRead(t, filepath.Join(root, "internal/buildtest/testdata/rust-build-cli.sh")))
 	spec := string(mustRead(t, filepath.Join(root, "govna/canon-spec.md")))
 	for _, profile := range profiles {
@@ -329,6 +335,7 @@ func TestRenderedGoHelperClosure(t *testing.T) {
 		"_build_children",
 		"_byte_len",
 		"_capture_worktree_tree",
+		"_changelog_prep_check",
 		"_child_override_candidates",
 		"_child_override_recovery",
 		"_children_check_overrides",
@@ -1377,7 +1384,7 @@ _prep_validate_ac_selection "$PWD" "" "" && printf 'accepted\n'
 	t.Run("Swift", func(t *testing.T) {
 		dir := t.TempDir()
 		writeBuildFixture(t, filepath.Join(dir, "build.sh"), mustRead(t, filepath.Join(root, "internal/canon/assets/overlays/code/stacks/swift/build.sh.tmpl")), 0o755)
-		writeBuildFixture(t, filepath.Join(dir, "CHANGELOG.md"), []byte("# Changelog\n\n| Version | Summary |\n|---|---|\n| Unreleased | |\n"), 0o644)
+		writeBuildFixture(t, filepath.Join(dir, "CHANGELOG.md"), []byte("# Changelog\n\n| Version | Summary |\n|---------|---------|\n| Unreleased | |\n"), 0o644)
 		writeBuildFixture(t, filepath.Join(dir, "govna", "ac70-first.md"), []byte("fixture\n"), 0o644)
 		command := `source ./build.sh
 refs=$(_prep_refs 'fix help typo')
@@ -1674,7 +1681,7 @@ printf 'refs:\n%%s\nfiles:\n' "$refs"
 	t.Run("Swift", func(t *testing.T) {
 		dir := t.TempDir()
 		writeBuildFixture(t, filepath.Join(dir, "build.sh"), mustRead(t, filepath.Join(root, "internal/canon/assets/overlays/code/stacks/swift/build.sh.tmpl")), 0o755)
-		writeBuildFixture(t, filepath.Join(dir, "CHANGELOG.md"), []byte("# Changelog\n\n| Version | Summary |\n|---|---|\n| Unreleased | |\n"), 0o644)
+		writeBuildFixture(t, filepath.Join(dir, "CHANGELOG.md"), []byte("# Changelog\n\n| Version | Summary |\n|---------|---------|\n| Unreleased | |\n"), 0o644)
 		for _, name := range []string{"ac70-first.md", "ac71-second.md", "ac72-unrelated.md"} {
 			writeBuildFixture(t, filepath.Join(dir, "govna", name), []byte("fixture\n"), 0o644)
 		}

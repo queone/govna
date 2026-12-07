@@ -899,16 +899,8 @@ _prep_remove_plan_pointers() { # $1=AC<number>
 
 _prep_apply() {
   local version="$1" message="$2" stripped="${1#v}" refs ref file tmp
-  [ -f CHANGELOG.md ] || { _fail 'prep: CHANGELOG.md is missing'; return 1; }
-  ! grep -Eq "^[|][[:space:]]*$stripped[[:space:]]*[|]" CHANGELOG.md ||
-    { _fail "prep: CHANGELOG.md already contains $stripped"; return 1; }
-  tmp=$(mktemp "${TMPDIR:-/tmp}/swift-changelog.XXXXXX")
-  awk -v row="| $stripped | $message |" '
-    { print }
-    /^\| Unreleased \|/ && !done { print row; done=1 }
-    END { if (!done) exit 1 }' CHANGELOG.md >"$tmp" ||
-    { rm -f "$tmp"; _fail 'prep: CHANGELOG.md must contain the Unreleased row'; return 1; }
-  mv "$tmp" CHANGELOG.md
+  _changelog_prep_check CHANGELOG.md "$stripped" || { _fail "prep: $_prep_cl_err"; return 1; }
+  _prep_apply_changelog_insert CHANGELOG.md "$stripped" "$message" || { _fail "prep: $_prep_cl_err"; return 1; }
   refs=$(_prep_refs "$message")
   while IFS= read -r ref; do
     [ -n "$ref" ] || continue
@@ -942,6 +934,7 @@ prep_main() {
   _validate_git_state prep "$version"
   _children_check_overrides prep || return 1
   _bare_id_check || return 1
+  _changelog_prep_check CHANGELOG.md "${version#v}" || { _fail "prep: $_prep_cl_err"; return 1; }
   if ! _no_package; then
     _require_swift
     _require_package
@@ -992,25 +985,6 @@ _is_strict_stable_semver() { # $1=version -> success when MAJOR.MINOR.PATCH
 _release_refuse() { # $1=condition $2=tag $3=message
   _fail "$(printf 'release: %s in %s; run ./build.sh prep %s %s in the intended repository' \
     "$1" "$PWD" "$2" "$(_quote "$3")")"
-}
-
-_validate_changelog_shape() { # $1=path
-  LC_ALL=C awk '
-    NR == 1 && $0 != "# Changelog" { bad=1 }
-    NR == 2 && $0 != "" { bad=1 }
-    NR == 3 && $0 != "| Version | Summary |" { bad=1 }
-    NR == 4 && $0 != "|---------|---------|" { bad=1 }
-    NR == 5 && $0 != "| Unreleased | |" { bad=1 }
-    NR >= 5 && $0 !~ /^\| [^|]+ \|(\\\||[^|])*\|$/ { bad=1 }
-    END { if (NR < 5 || bad) exit 1 }
-  ' "$1"
-}
-
-_validate_changelog_release_row() { # $1=path $2=version $3=message
-  LC_ALL=C awk -v row="| $2 | $3 |" '
-    $0 == row { count++; if (NR == 6) immediate=1 }
-    END { if (count != 1 || !immediate) exit 1 }
-  ' "$1"
 }
 
 # Refuse a release that prep did not prepare in this repository: strict tag,
@@ -1320,6 +1294,8 @@ EOF
 {{BARE_ID_SCAN}}
 
 {{PLAN_CHECK}}
+
+{{CHANGELOG_CHECKS}}
 
 main() {
   _color_init

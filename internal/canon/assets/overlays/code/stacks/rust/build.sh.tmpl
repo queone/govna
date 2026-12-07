@@ -1265,26 +1265,6 @@ _replace_cargo_version() {
   rm -f "$tmp"
 }
 
-_insert_changelog_row() {
-  local file="$1" version="$2" message="$3" tmp
-  [ -f "$file" ] || return 0
-  if ! rg -q '^\| Unreleased \|' "$file" 2>/dev/null &&
-     ! grep -Eq '^\| Unreleased \|' "$file"; then
-    _failure "$(printf 'prep: %s has no Unreleased row' "$file")"
-    return 1
-  fi
-  if grep -Fq "| $version |" "$file"; then
-    _failure "$(printf 'prep: %s already contains version %s' "$file" "$version")"
-    return 1
-  fi
-  tmp=$(mktemp "${TMPDIR:-/tmp}/changelog.XXXXXX")
-  awk -v row="| $version | $message |" '
-    { print }
-    !done && /^\| Unreleased \|/ { print row; done=1 }' "$file" >"$tmp"
-  cat "$tmp" >"$file"
-  rm -f "$tmp"
-}
-
 _ac_refs() {
   printf '%s' "$1" | grep -oE 'AC[0-9]+' | sed 's/^AC//' | LC_ALL=C sort -n -u || true
 }
@@ -1403,7 +1383,7 @@ _prep_apply() {
     _prep_phase 'refresh Cargo.lock' _refresh_cargo_lock || return 1
   fi
 
-  _insert_changelog_row CHANGELOG.md "$stripped" "$message" || return 1
+  _prep_apply_changelog_insert CHANGELOG.md "$stripped" "$message" || { _failure "prep: $_prep_cl_err"; return 1; }
   while IFS= read -r file; do
     [ -n "$file" ] || continue
     rm -- "$file"
@@ -1425,6 +1405,7 @@ prep_run() {
   _validate_git_state prep "$version" || return 1
   _children_check_overrides prep || return 1
   _bare_id_check || return 1
+  _changelog_prep_check CHANGELOG.md "$stripped" || { _failure "prep: $_prep_cl_err"; return 1; }
   local no_package=0
   if _no_package; then
     no_package=1
@@ -1582,25 +1563,6 @@ _release_refuse() { # $1=condition $2=tag $3=message
   _failure "$(printf 'release: %s in %s; run ./build.sh prep %s %s in the intended repository' \
     "$1" "$PWD" "$2" "$(_quote "$3")")"
   return 1
-}
-
-_validate_changelog_shape() { # $1=path
-  LC_ALL=C awk '
-    NR == 1 && $0 != "# Changelog" { bad=1 }
-    NR == 2 && $0 != "" { bad=1 }
-    NR == 3 && $0 != "| Version | Summary |" { bad=1 }
-    NR == 4 && $0 != "|---------|---------|" { bad=1 }
-    NR == 5 && $0 != "| Unreleased | |" { bad=1 }
-    NR >= 5 && $0 !~ /^\| [^|]+ \|(\\\||[^|])*\|$/ { bad=1 }
-    END { if (NR < 5 || bad) exit 1 }
-  ' "$1"
-}
-
-_validate_changelog_release_row() { # $1=path $2=version $3=message
-  LC_ALL=C awk -v row="| $2 | $3 |" '
-    $0 == row { count++; if (NR == 6) immediate=1 }
-    END { if (count != 1 || !immediate) exit 1 }
-  ' "$1"
 }
 
 # Refuse a release that prep did not prepare in this repository: strict tag,
@@ -1948,6 +1910,8 @@ EOF
 {{BARE_ID_SCAN}}
 
 {{PLAN_CHECK}}
+
+{{CHANGELOG_CHECKS}}
 
 main() {
   _color_init

@@ -20,7 +20,6 @@ _rel_assume_yes=0
 _rel_push_branch_args=(push origin)
 _git_err=''
 _prep_warning=''
-_prep_cl_err=''
 _prep_bump_err=''
 _prep_ie_err=''
 _prep_build_err=''
@@ -304,25 +303,6 @@ _release_refuse() { # $1=condition $2=tag $3=message
   printf 'release: %s in %s; run ./build.sh prep %s %s in the intended repository\n' \
     "$1" "$PWD" "$2" "$(_go_quote "$3")" >&2
   return 1
-}
-
-_validate_changelog_shape() { # $1=path
-  LC_ALL=C awk '
-    NR == 1 && $0 != "# Changelog" { bad=1 }
-    NR == 2 && $0 != "" { bad=1 }
-    NR == 3 && $0 != "| Version | Summary |" { bad=1 }
-    NR == 4 && $0 != "|---------|---------|" { bad=1 }
-    NR == 5 && $0 != "| Unreleased | |" { bad=1 }
-    NR >= 5 && $0 !~ /^\| [^|]+ \|(\\\||[^|])*\|$/ { bad=1 }
-    END { if (NR < 5 || bad) exit 1 }
-  ' "$1"
-}
-
-_validate_changelog_release_row() { # $1=path $2=version $3=message
-  LC_ALL=C awk -v row="| $2 | $3 |" '
-    $0 == row { count++; if (NR == 6) immediate=1 }
-    END { if (count != 1 || !immediate) exit 1 }
-  ' "$1"
 }
 
 # Refuse a release that prep did not prepare in this repository: strict tag,
@@ -764,19 +744,17 @@ _join_comma_space() {
 }
 
 _prep_detect_changelog_targets() { # $1=root $2=version -> sets _prep_ctargets/_prep_cl_err
-  local root="$1" version="$2" vstripped="${2#v}"
+  local root="$1" vstripped="${2#v}" p out
   _prep_cl_err=''
   _prep_ctargets=''
-  local marker="| $vstripped |" p out=''
-  for p in "$root/CHANGELOG.md" "$root/internal/templates/CHANGELOG.md"; do
-    [ -f "$p" ] || continue
-    if grep -Fq "$marker" "$p"; then
-      _prep_cl_err="$p already has a row for $vstripped (prep is not idempotent on CHANGELOG)"
-      return 1
-    fi
-    if [ -z "$out" ]; then out="$p"; else out="$out
-$p"; fi
-  done
+  _changelog_prep_check "$root/CHANGELOG.md" "$vstripped" || return 1
+  out="$root/CHANGELOG.md"
+  p="$root/internal/templates/CHANGELOG.md"
+  if [ -f "$p" ]; then
+    _changelog_prep_check "$p" "$vstripped" || return 1
+    out="$out
+$p"
+  fi
   _prep_ctargets="$out"
 }
 
@@ -871,26 +849,6 @@ _prep_apply_version_bump() { # $1=path $2=kind $3=vstripped
     rm -f "$tmp"; _prep_bump_err="sed failed on $path"; return 1
   fi
   if ! cat "$tmp" 2>/dev/null >"$path"; then rm -f "$tmp"; _prep_bump_err="write failed: $path"; return 1; fi
-  rm -f "$tmp"
-}
-
-_prep_apply_changelog_insert() { # $1=path $2=vstripped $3=message
-  local path="$1" v="$2" msg="$3"
-  if ! grep -Eq '^\| Unreleased \|' "$path"; then
-    _prep_cl_err="$path has no | Unreleased | row"
-    return 1
-  fi
-  local tmp row
-  tmp=$(mktemp "${TMPDIR:-/tmp}/prep-cl.XXXXXX")
-  row="| $v | $msg |"
-  if ! row="$row" awk '
-    BEGIN { row = ENVIRON["row"] }
-    { print }
-    !done && /^\| Unreleased \|/ { print row; done = 1 }
-  ' "$path" >"$tmp"; then
-    rm -f "$tmp"; _prep_cl_err="awk failed on $path"; return 1
-  fi
-  if ! cat "$tmp" 2>/dev/null >"$path"; then rm -f "$tmp"; _prep_cl_err="write failed: $path"; return 1; fi
   rm -f "$tmp"
 }
 
@@ -1156,6 +1114,8 @@ EOF
 {{BARE_ID_SCAN}}
 
 {{PLAN_CHECK}}
+
+{{CHANGELOG_CHECKS}}
 
 main() {
   _color_init
