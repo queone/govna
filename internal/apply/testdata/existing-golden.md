@@ -26,7 +26,6 @@ Files Govna processed:
 - `govna/metadata.txt` (written)
 - `govna/roles.md` (written)
 - `plan.md` (kept existing file)
-- `tests/build_cli.sh` (written)
 - `CLAUDE.md` (existing file kept — Claude Code reads it instead of AGENTS.md; see the apply hint)
 
 ## Out Of Scope

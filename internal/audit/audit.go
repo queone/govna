@@ -50,15 +50,18 @@ type FileResult struct {
 	CompareCommand          string   `json:"compare_command,omitempty"`
 	Boundary                string   `json:"boundary,omitempty"`
 	IdeaSpacing             bool     `json:"ie_spacing,omitempty"`
-	protectedHash           string
-	forceSync               bool
-	legacyOnly              bool
-	canonPresent            bool
-	targetHash              string
-	targetPresent           bool
-	targetInspected         bool
-	childEntry              string
-	childPath               string
+	// PlanLayout marks a plan.md that fails the build scripts' plan.md check,
+	// which the adoption AC brings to the canon layout.
+	PlanLayout      bool `json:"plan_layout,omitempty"`
+	protectedHash   string
+	forceSync       bool
+	legacyOnly      bool
+	canonPresent    bool
+	targetHash      string
+	targetPresent   bool
+	targetInspected bool
+	childEntry      string
+	childPath       string
 }
 
 type Header struct {
@@ -312,7 +315,7 @@ func versionOnly(files []FileResult, recordedVersion string, recorded, rendered 
 	}
 	stamps := 0
 	for _, file := range files {
-		if file.IdeaSpacing {
+		if file.IdeaSpacing || file.PlanLayout {
 			return false
 		}
 		if !actionable(file.Classification) && !file.forceSync {
@@ -536,6 +539,9 @@ func inspect(cfg Config, root string) (Report, bool, error) {
 				return report, false, inspectError(path, err)
 			}
 			_, fr.IdeaSpacing = canon.SpaceIdeas(plan)
+			fr.PlanLayout = len(canon.PlanProblems(flavor, plan)) > 0
+			// Conforming the layout also spaces the IE items, so one step owns both.
+			fr.IdeaSpacing = fr.IdeaSpacing && !fr.PlanLayout
 		}
 		formatNeedsSync := (path == "AGENTS.md" || path == "govna/ac-template.md") && fr.Classification != "match" && fr.Classification != "expected-divergence"
 		if markers := legacy[path]; len(markers) > 0 {
@@ -645,7 +651,7 @@ func inspect(cfg Config, root string) (Report, bool, error) {
 	sort.Slice(report.Files, func(i, j int) bool { return report.Files[i].Path < report.Files[j].Path })
 	clean := true
 	for _, file := range report.Files {
-		if actionable(file.Classification) || file.forceSync || file.IdeaSpacing {
+		if actionable(file.Classification) || file.forceSync || file.IdeaSpacing || file.PlanLayout {
 			clean = false
 		}
 	}
@@ -1303,6 +1309,9 @@ func plainTally(files []FileResult) string {
 		if file.IdeaSpacing {
 			parts = append(parts, "IE items to space in "+file.Path)
 		}
+		if file.PlanLayout {
+			parts = append(parts, file.Path+" to conform to the canon layout")
+		}
 	}
 	if len(parts) == 0 {
 		return "0 files"
@@ -1410,10 +1419,14 @@ func buildAC(report Report, path string, validation validationOutcome) string {
 	if m := regexp.MustCompile(`^ac([0-9]+)-`).FindStringSubmatch(base); m != nil {
 		number = m[1]
 	}
-	var sync, migrate, preserve, review, retired, retiredFiles, manual, spacing []FileResult
+	var sync, migrate, preserve, review, retired, retiredFiles, manual, spacing, layout []FileResult
 	for _, f := range report.Files {
 		if f.IdeaSpacing {
 			spacing = append(spacing, f)
+			continue
+		}
+		if f.PlanLayout {
+			layout = append(layout, f)
 			continue
 		}
 		if f.forceSync {
@@ -1458,6 +1471,9 @@ func buildAC(report Report, path string, validation validationOutcome) string {
 	}
 	for _, f := range spacing {
 		fmt.Fprintf(&b, "Govna also found IE items to space in `%s`.\n\n", f.Path)
+	}
+	for _, f := range layout {
+		fmt.Fprintf(&b, "Govna also found `%s` to conform to the canon plan.md layout.\n\n", f.Path)
 	}
 	b.WriteString("## In Scope\n\n")
 	writeGroup := func(title string, files []FileResult) {
@@ -1517,6 +1533,13 @@ func buildAC(report Report, path string, validation validationOutcome) string {
 		}
 		b.WriteString("\n")
 	}
+	if len(layout) > 0 {
+		b.WriteString("### plan.md layout to conform\n\n")
+		for _, f := range layout {
+			fmt.Fprintf(&b, "- `%s` — bring it to the layout in the cycle document's `## Notes`: lines within 120 characters, IE items under `### Deferred` or `### Open`, one blank line between items%s; keep every word and each item's order. The file otherwise stays the repository's own (`%s`).\n", f.Path, layoutDirection(report), f.Classification)
+		}
+		b.WriteString("\n")
+	}
 	writeAuditReview(&b, report.selectedStack, report.withChildren, report.forcedUtilities, sync, migrate, review, retiredFiles)
 	renderCommand := "govna render"
 	if report.withChildren {
@@ -1545,6 +1568,9 @@ func buildAC(report Report, path string, validation validationOutcome) string {
 	b.WriteString("- Do not re-run `govna audit` as an implementation gate for the emitted AC.\n")
 	for _, f := range spacing {
 		fmt.Fprintf(&b, "- Space the IE items in `%s` as listed under `### IE items to space`.\n", f.Path)
+	}
+	for _, f := range layout {
+		fmt.Fprintf(&b, "- Conform `%s` as listed under `### plan.md layout to conform`, after syncing `build.sh`.\n", f.Path)
 	}
 	for _, f := range review {
 		if boundaryless(report, f) {
@@ -1664,6 +1690,9 @@ func buildAC(report Report, path string, validation validationOutcome) string {
 	for _, f := range spacing {
 		writeAT(&b, &at, "Verify `%s` keeps every non-blank line in order (`diff <(git show HEAD:%s | tr -d '\\r' | grep -v '^$') <(tr -d '\\r' <%s | grep -v '^$')` prints nothing) and has exactly one blank line between each pair of adjacent IE items (`%s %s` exits `0`).", f.Path, f.Path, f.Path, ideaSpacingCheck, f.Path)
 	}
+	for _, f := range layout {
+		writeAT(&b, &at, "Verify `%s` keeps every word of `git show HEAD:%s` in order%s, passes the plan.md check (the repository command's `==> Check plan.md line width and layout` step prints `plan.md lines fit and its IE items sit under ### Deferred or ### Open.`), and has exactly one blank line between each pair of adjacent IE items (`%s %s` exits `0`).", f.Path, f.Path, layoutWordsNote(report), ideaSpacingCheck, f.Path)
+	}
 	for _, f := range retiredFiles {
 		writeAT(&b, &at, "Verify `%s` no longer exists.", f.Path)
 	}
@@ -1704,6 +1733,22 @@ func buildAC(report Report, path string, validation validationOutcome) string {
 // registered boundary, which the adoption AC migrates as a reviewed update.
 func boundaryless(report Report, f FileResult) bool {
 	return report.Header.Flavor == "code" && f.Path == "govna/build-release.md" && f.Classification == "ambiguity" && f.targetPresent && f.Boundary == "" && !f.legacyOnly
+}
+
+// layoutDirection names the CODE direction move in the layout listing.
+func layoutDirection(report Report) string {
+	if report.Header.Flavor == "code" {
+		return ", and `## Product Direction` moved to the end of that section in `arch.md`, created right before `## Conventions` when absent, in place of its stub line"
+	}
+	return ""
+}
+
+// layoutWordsNote names where a CODE plan's direction words go.
+func layoutWordsNote(report Report) string {
+	if report.Header.Flavor == "code" {
+		return ", the `## Product Direction` words now in `arch.md`"
+	}
+	return ""
 }
 
 // ideaSpacingCheck is the awk program that exits 0 only when exactly one

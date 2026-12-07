@@ -7,6 +7,7 @@ import (
 	"os/exec"
 	"path"
 	"path/filepath"
+	"strconv"
 	"strings"
 
 	"github.com/queone/govna/internal/canon"
@@ -25,6 +26,78 @@ const labelWritten = "written"
 
 // labelSpacedIdeas marks an existing plan.md whose IE items apply spaced.
 const labelSpacedIdeas = "spaced IE items in existing file"
+
+// labelConformedPlan marks an existing plan.md that apply brought to the canon
+// layout: width, ### Deferred and ### Open, and for CODE the direction section
+// moved to arch.md.
+const labelConformedPlan = "conformed existing file to the canon plan.md layout"
+
+// labelConformedArch marks an arch.md that took the ## Product Direction
+// section from an existing plan.md.
+const labelConformedArch = "took ## Product Direction from the existing plan.md"
+
+// planConform holds an existing plan.md brought to the canon layout and the
+// arch.md that takes its CODE direction section.
+type planConform struct {
+	original, plan, arch           []byte
+	spaced, conformed, archChanged bool
+}
+
+// originalPlanLine renumbers a "plan.md:<line>: ..." finding on the conformed
+// plan to the same line in the original file, which apply leaves unwritten.
+// Conforming leaves every line it cannot fix unchanged, so the text matches.
+func originalPlanLine(problem string, original, conformed []byte) string {
+	rest, ok := strings.CutPrefix(problem, "plan.md:")
+	if !ok {
+		return problem
+	}
+	number, text, ok := strings.Cut(rest, ": ")
+	n, err := strconv.Atoi(number)
+	conformedLines := strings.Split(strings.ReplaceAll(string(conformed), "\r\n", "\n"), "\n")
+	if !ok || err != nil || n < 1 || n > len(conformedLines) {
+		return problem
+	}
+	for i, line := range strings.Split(strings.ReplaceAll(string(original), "\r\n", "\n"), "\n") {
+		if line == conformedLines[n-1] {
+			return fmt.Sprintf("plan.md:%d: %s", i+1, text)
+		}
+	}
+	return problem
+}
+
+// conformPlanFiles conforms an existing plan.md before apply writes any file,
+// so arch.md, which renders first, can take the plan's direction section. It
+// conforms against the rendered arch.md when the repository has none.
+func conformPlanFiles(access *repository.Access, files []canon.File, flavor canon.Flavor) (planConform, error) {
+	var result planConform
+	if !present(access, "plan.md") {
+		return result, nil
+	}
+	old, err := access.ReadFile("plan.md")
+	if err != nil {
+		return result, fmt.Errorf("read plan.md: %w", err)
+	}
+	var arch []byte
+	if flavor == canon.Code {
+		if present(access, "arch.md") {
+			if arch, err = access.ReadFile("arch.md"); err != nil {
+				return result, fmt.Errorf("read arch.md: %w", err)
+			}
+		} else {
+			for _, file := range files {
+				if file.Path == "arch.md" {
+					arch = file.Content
+				}
+			}
+		}
+	}
+	spaced, spacedChanged := canon.SpaceIdeas(old)
+	conformed, newArch, conformedChanged := canon.ConformPlan(flavor, spaced, arch)
+	result.original, result.plan, result.arch = old, conformed, newArch
+	result.spaced, result.conformed = spacedChanged, conformedChanged
+	result.archChanged = arch != nil && string(newArch) != string(arch)
+	return result, nil
+}
 
 type Command func(string, ...string) ([]byte, error)
 type assessment struct {
@@ -117,10 +190,44 @@ func Run(args []string, stdout, stderr io.Writer, cwd, programVersion string, co
 			return 1
 		}
 	}
+	plan, err := conformPlanFiles(access, files, flavor)
+	if err != nil {
+		fmt.Fprintf(stderr, "apply: %v\n", err)
+		return 1
+	}
+	// A line conforming cannot fix, such as a long heading or table row,
+	// stops apply before it writes any file.
+	if plan.plan != nil {
+		if problems := canon.PlanProblems(flavor, plan.plan); len(problems) > 0 {
+			fmt.Fprintf(stderr, "apply: plan.md has %d line(s) that Govna cannot bring to the canon plan.md layout; wrote no file:\n", len(problems))
+			for _, problem := range problems {
+				fmt.Fprintf(stderr, "    %s\n", originalPlanLine(problem, plan.original, plan.plan))
+			}
+			fmt.Fprintln(stderr, "Fix each line in plan.md, then rerun govna apply.")
+			return 1
+		}
+	}
 	outcomes := []Outcome{}
 	for _, file := range files {
 		label := labelWritten
+		if file.Path == "arch.md" && plan.archChanged {
+			file.Content = plan.arch
+		}
 		if present(access, file.Path) {
+			if file.Path == "arch.md" && plan.archChanged {
+				info, err := access.Lstat(file.Path)
+				if err != nil {
+					fmt.Fprintf(stderr, "apply: inspect %s: %v\n", file.Path, err)
+					return 1
+				}
+				if err := access.WriteFile(file.Path, plan.arch, info.Mode().Perm()); err != nil {
+					fmt.Fprintf(stderr, "apply: write %s: %v\n", file.Path, err)
+					return 1
+				}
+				fmt.Fprintf(stdout, "conformed %s (existing file; took ## Product Direction from plan.md, every word kept)\n", file.Path)
+				outcomes = append(outcomes, Outcome{file.Path, labelConformedArch})
+				continue
+			}
 			if file.Path == "AGENTS.md" {
 				old, e := access.ReadFile(file.Path)
 				if e != nil {
@@ -137,26 +244,24 @@ func Run(args []string, stdout, stderr io.Writer, cwd, programVersion string, co
 					continue
 				}
 			}
-			if file.Path == "plan.md" {
-				old, e := access.ReadFile(file.Path)
-				if e != nil {
-					fmt.Fprintf(stderr, "apply: read %s: %v\n", file.Path, e)
+			if file.Path == "plan.md" && (plan.spaced || plan.conformed) {
+				info, err := access.Lstat(file.Path)
+				if err != nil {
+					fmt.Fprintf(stderr, "apply: inspect %s: %v\n", file.Path, err)
 					return 1
 				}
-				if spaced, changed := canon.SpaceIdeas(old); changed {
-					info, err := access.Lstat(file.Path)
-					if err != nil {
-						fmt.Fprintf(stderr, "apply: inspect %s: %v\n", file.Path, err)
-						return 1
-					}
-					if err := access.WriteFile(file.Path, spaced, info.Mode().Perm()); err != nil {
-						fmt.Fprintf(stderr, "apply: write %s: %v\n", file.Path, err)
-						return 1
-					}
+				if err := access.WriteFile(file.Path, plan.plan, info.Mode().Perm()); err != nil {
+					fmt.Fprintf(stderr, "apply: write %s: %v\n", file.Path, err)
+					return 1
+				}
+				if !plan.conformed {
 					fmt.Fprintf(stdout, "spaced %s (existing file; one blank line between IE items)\n", file.Path)
 					outcomes = append(outcomes, Outcome{file.Path, labelSpacedIdeas})
 					continue
 				}
+				fmt.Fprintf(stdout, "conformed %s (existing file; canon plan.md layout, every word kept)\n", file.Path)
+				outcomes = append(outcomes, Outcome{file.Path, labelConformedPlan})
+				continue
 			}
 			switch file.Path {
 			case "README.md", "CHANGELOG.md", "arch.md", "plan.md":

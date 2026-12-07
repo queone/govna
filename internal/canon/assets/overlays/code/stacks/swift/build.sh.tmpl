@@ -602,6 +602,7 @@ _build_pipeline() {
     printf '%s %s\n' "$(yel7 'selected products:')" "$(grn3 "$display")"
   fi
   _bare_id_check || return 1
+  _plan_check || return 1
   printf '\n'
   printf '%s\n' "$(yel7 '==> Check Swift formatting')"
   _format || return $?
@@ -750,6 +751,7 @@ markdown_run() {
   _markdown_only_check || return 1
   printf '\n%s\n\n' "$(yel7 '==> Markdown checks only; run ./build.sh before Package')"
   _bare_id_check || return 1
+  _plan_check || return 1
 }
 
 build_main() {
@@ -802,6 +804,7 @@ build_main() {
       { _fail 'build: no Swift package exists yet; run build without product names' || return 2; }
     _no_package_notice
     _bare_id_check || return 1
+    _plan_check || return 1
     _emit_release_hint
     return 0
   fi
@@ -856,14 +859,35 @@ _prep_validate_resolution() {
 # (or nothing) precedes the removed line, the blank line after it goes too, so
 # a list with one blank line between items keeps exactly one.
 _prep_remove_plan_pointers() { # $1=AC<number>
-  local tmp
+  local tmp items
   [ -f plan.md ] || return 0
+  items=$(acnums="${1#AC}" LC_ALL=C awk '
+    # Prints the first line of each IE item, or any other line, whose AC
+    # pointer, on any line of the item, names a listed AC number.
+    BEGIN { n = split(ENVIRON["acnums"], a, "\n"); for (i = 1; i <= n; i++) if (a[i] != "") want[a[i]] = 1 }
+    function flush() { if (item != "" && hit) print item; item = ""; hit = 0 }
+    {
+      if (!isitem || $0 !~ /^[ \t]+[^ \t]/) { flush(); item = $0; isitem = ($0 ~ /^- IE[0-9]+: /) }
+      rest = $0
+      while (match(rest, /→[ \t]+govna\/ac[0-9]+-/)) {
+        num = substr(rest, RSTART, RLENGTH)
+        sub(/^→[ \t]+govna\/ac/, "", num)
+        sub(/-$/, "", num)
+        if (num in want) hit = 1
+        rest = substr(rest, RSTART + RLENGTH)
+      }
+    }
+    END { flush() }
+  ' plan.md) ||
+    { _fail 'prep: plan.md sweep failed'; return 1; }
+  [ -n "$items" ] || return 0
   tmp=$(mktemp "${TMPDIR:-/tmp}/swift-plan.XXXXXX")
-  pointer="→ govna/$(printf '%s' "$1" | tr '[:upper:]' '[:lower:]')-" awk '
-    BEGIN { blank = 1 }
-    { if (skip && $0 == "") { skip = 0; next }
+  drop="$items" LC_ALL=C awk '
+    BEGIN { n = split(ENVIRON["drop"], arr, "\n"); for (i = 1; i <= n; i++) if (arr[i] != "") d[arr[i]] = 1; blank = 1 }
+    { if (cont) { if ($0 ~ /^[ \t]+[^ \t]/) next; cont = 0 }
+      if (skip && $0 == "") { skip = 0; next }
       skip = 0
-      if (index($0, ENVIRON["pointer"]) > 0) { skip = blank; next }
+      if ($0 in d) { skip = blank; cont = ($0 ~ /^- IE[0-9]+: /); next }
       print; blank = ($0 == "") }
   ' plan.md >"$tmp" || { rm -f "$tmp"; _fail 'prep: plan.md sweep failed'; return 1; }
   mv "$tmp" plan.md
@@ -1290,6 +1314,8 @@ EOF
 # --- end child repositories ---
 
 {{BARE_ID_SCAN}}
+
+{{PLAN_CHECK}}
 
 main() {
   _color_init

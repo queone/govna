@@ -2830,9 +2830,9 @@ var movedPlanRules = []string{
 	"- Separate `plan.md` IE items with one blank line.\n",
 	"- Start each IE item with `- IE<N>: `.\n",
 	"- Number IE items sequentially.\n",
-	"- Write an idea IE as `- IE<N>: <one-liner>`.\n",
+	"- Write an idea IE as `- IE<N>: <text>`.\n",
 	"- Hold an idea IE for Director discussion and the AC-ceremony evaluation in `AGENTS.md` `### AC-First Workflow`.\n",
-	"- Write an AC-pointer IE as `- IE<N>: <one-liner> → govna/ac<N>-<slug>.md`.\n",
+	"- Write an AC-pointer IE as `- IE<N>: <text> → govna/ac<N>-<slug>.md`, ending the item with its pointer.\n",
 	"- Convert an idea IE to an AC-pointer IE when the Director sends it to Draft.\n",
 	"- Keep the IE number through that conversion.\n",
 }
@@ -3653,7 +3653,7 @@ func mustReadAudit(t *testing.T, root, rel string) []byte {
 // the spacing with a check that passes only after spacing, and that an
 // already-spaced list keeps the result clean.
 func TestAuditFlagsCompactPlanIdeas(t *testing.T) {
-	const head = "# widget Plan\n\n## Ideas To Explore\n\nIdeas captured for future reference.\n\n"
+	const head = "# widget Plan\n\n## Ideas To Explore\n\nIdeas captured for future reference.\n\n### Deferred\n\n### Open\n\n"
 	const compact = head + "- IE1: One.\n- IE2: Two.\n- IE3: Three.\n- IE4: Four.\n- IE5: Five.\n"
 	const spaced = head + "- IE1: One.\n\n- IE2: Two.\n\n- IE3: Three.\n\n- IE4: Four.\n\n- IE5: Five.\n"
 	setup := func(t *testing.T, plan string, stale bool) string {

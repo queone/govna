@@ -945,10 +945,8 @@ func TestEfficiencyPurposeSourceCoverage(t *testing.T) {
 			"make programming and publishing ceremonies",
 			"Efficient programming ceremonies depend partly on how quickly an Operator can understand, change, and verify the code. Language and stack choices therefore affect workflow efficiency, not just implementation style.",
 		},
-		"plan.md": {
-			"Make recurring programming and publishing ceremonies more effective and efficient by preserving Director-owned choices and automating settled mechanics.",
-		},
 		"arch.md": {
+			"Make recurring programming and publishing ceremonies more effective and efficient by preserving Director-owned choices and automating settled mechanics.",
 			"Govna automates deterministic mechanics and surfaces decision-bearing choices to the Director.",
 		},
 		"govna/README.md": {

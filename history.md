@@ -2,6 +2,42 @@
 
 One section per release, newest first: what the release added, changed, removed, or deferred in the product, its design, and its code, and why. Governance, toolchain, and release mechanics stay in `CHANGELOG.md` and git. Settled design is in `arch.md`. Search it to learn why a release changed the product.
 
+## v0.87.0
+
+Added:
+- The canon `plan.md` groups IE items under `### Deferred`, then `### Open`, in `## Ideas To Explore`.
+- An IE goes under `### Deferred` only when the Director defers it, and the item states the reason.
+- Each `plan.md` line holds at most 120 characters; a one-word line, a pointer-only line, or fenced code may pass.
+- Every stack's `build.sh` checks `plan.md` width and layout on each full and `--markdown` build;
+  DOC checks it in prep, because DOC has no build step.
+- The check rejects a line that ends with `→`, because prep finds a pointer only with its path on the same line.
+- `govna apply` and `govna audit` bring an existing `plan.md` to the layout and keep every word.
+- `govna audit` reports a non-conforming `plan.md` as `plan_layout` and emits one conform step and one test.
+- `govna apply` stops before it writes any file when a `plan.md` line cannot conform,
+  and lists each line by its number in the original file.
+
+Changed:
+- A CODE `## Product Direction` moves from `plan.md` to `arch.md`, right before `## Conventions`.
+- IE items may wrap with two-space indentation, so prep removes a whole AC-pointer item, all its lines.
+- A fenced block closes only on a bare run of its opening mark, as long or longer, in the check and in conform.
+- `internal/buildtest` runs its tests in parallel, so a full build takes about 20 seconds, not 100.
+- Canon v0.124.0.
+
+Removed:
+- Rust build tooling no longer ships `tests/build_cli.sh`; audit deletes a consumer's unedited copy as a retired file.
+- The Rust `build.sh` no longer runs that suite, which ran twice in each Rust test and took about 37 seconds.
+
+Decisions:
+- One AC holds two parts: the `plan.md` layout and the Rust suite retirement.
+- Adoption keeps IE items already under a heading and puts the rest under `### Open`, in order.
+- The check stays strict for long headings and table rows; apply stops instead of writing a failing `plan.md`.
+- No reference legend for long links: no repository needs it, and it would cost three rule changes.
+- govna's tests keep the Rust suite as test data and run it under `/bin/bash` and a differing `PATH` bash.
+
+Risks:
+- Each consumer's next audit reports `plan.md` as conform work until it adopts the layout.
+- A Rust child repository would keep a stale `tests/build_cli.sh`; no Rust child exists.
+
 ## v0.86.1
 
 Added:

@@ -608,20 +608,6 @@ _validate_compiled_utility() { # $1=utility $2=declared version
   printf '    %s: %s\n' "$(cya4 "$utility")" "$(grn3 "--version = $version")"
 }
 
-_run_build_cli_tests() {
-  printf '\n%s\n' "$(yel7 '==> Test build command routing')"
-  printf '    %s\n' 'bash tests/build_cli.sh'
-  bash tests/build_cli.sh || return $?
-  if [ -x /bin/bash ] &&
-    /bin/bash --version 2>/dev/null | head -n 1 |
-      grep -Eq 'version 3\.2([.]|[[:space:]])'; then
-    printf '    %s\n' '/bin/bash tests/build_cli.sh (Bash 3.2)'
-    /bin/bash tests/build_cli.sh
-  else
-    printf '    %s\n' 'Bash 3.2 compatibility run: skipped (Bash 3.2 unavailable)'
-  fi
-}
-
 _run_cargo_install() { # $1=utility $2=version $3=output $4=verbose; rest=cargo
   local utility="$1" version="$2" output="$3" verbose="$4" state rc=0 log
   shift 4
@@ -664,16 +650,15 @@ _build_all_phases() {
   local verbose="$1" install="$2" index target path version output
   if _no_package; then
     _no_package_notice
-    _run_build_cli_tests || return $?
     _bare_id_check || return 1
+    _plan_check || return 1
     return 0
   fi
   _load_bin_targets || return 1
   _validate_utility_declarations || return 1
 
-  _run_build_cli_tests || return $?
-
   _bare_id_check || return 1
+  _plan_check || return 1
   printf '\n'
   printf '%s\n' "$(yel7 '==> Check Rust formatting')"
   _run_cargo 'cargo fmt --check' rustfmt cargo fmt --check || return $?
@@ -753,7 +738,6 @@ _build_scoped_phases() {
   local cargo_targets=() cargo_tests=() cargo_lib=''
   _load_bin_targets || return 1
   _validate_utility_declarations || return 1
-  _run_build_cli_tests || return $?
   [ "$_has_lib" -eq 1 ] && cargo_lib=--lib
   for target in "${targets[@]}"; do
     cargo_targets+=(--bin "$target")
@@ -761,6 +745,7 @@ _build_scoped_phases() {
   done
 
   _bare_id_check || return 1
+  _plan_check || return 1
   printf '\n'
   printf '%s\n' "$(yel7 '==> Check Rust formatting')"
   _run_cargo 'cargo fmt --check' rustfmt cargo fmt --check || return $?
@@ -1019,7 +1004,7 @@ build_run() {
   local targets=("$@")
   local child_scoped=0
   [ "${#targets[@]}" -eq 0 ] || child_scoped=1
-  _build_children "$child_scoped" build.sh tests/build_cli.sh || return 1
+  _build_children "$child_scoped" build.sh || return 1
   if ! _no_package; then
     _load_bin_targets || return 1
     _require_cargo || return 1
@@ -1098,6 +1083,7 @@ markdown_run() {
   _markdown_only_check || return 1
   printf '\n%s\n\n' "$(yel7 '==> Markdown checks only; run ./build.sh before Package')"
   _bare_id_check || return 1
+  _plan_check || return 1
 }
 
 build_main() {
@@ -1316,28 +1302,44 @@ _matching_ac_files() {
 # nothing) precedes the removed line, the blank line after it goes too, so a
 # list with one blank line between items keeps exactly one.
 _remove_plan_pointers() {
-  local refs="$1" tmp line number blank=1 skip=0
+  local refs="$1" tmp items line
   [ -f plan.md ] || return 0
   [ -n "$refs" ] || return 0
+  items=$(acnums="$refs" LC_ALL=C awk '
+    # Prints the first line of each IE item, or any other line, whose AC
+    # pointer, on any line of the item, names a listed AC number.
+    BEGIN { n = split(ENVIRON["acnums"], a, "\n"); for (i = 1; i <= n; i++) if (a[i] != "") want[a[i]] = 1 }
+    function flush() { if (item != "" && hit) print item; item = ""; hit = 0 }
+    {
+      if (!isitem || $0 !~ /^[ \t]+[^ \t]/) { flush(); item = $0; isitem = ($0 ~ /^- IE[0-9]+: /) }
+      rest = $0
+      while (match(rest, /→[ \t]+govna\/ac[0-9]+-/)) {
+        num = substr(rest, RSTART, RLENGTH)
+        sub(/^→[ \t]+govna\/ac/, "", num)
+        sub(/-$/, "", num)
+        if (num in want) hit = 1
+        rest = substr(rest, RSTART + RLENGTH)
+      }
+    }
+    END { flush() }
+  ' plan.md) || return 1
+  [ -n "$items" ] || return 0
   tmp=$(mktemp "${TMPDIR:-/tmp}/plan.XXXXXX")
-  while IFS= read -r line || [ -n "$line" ]; do
-    if [ "$skip" -eq 1 ] && [ -z "$line" ]; then
-      skip=0
-      continue
-    fi
-    skip=0
-    number=$(printf '%s' "$line" |
-      sed -nE 's/.*→[[:space:]]+govna\/ac([0-9]+)-.*/\1/p')
-    if [ -n "$number" ] && printf '%s\n' "$refs" | grep -qx "$number"; then
-      printf '%s %s\n' "$(yel7 'prep: removed plan.md IE line:')" "$(_trim "$line")"
-      skip="$blank"
-      continue
-    fi
-    printf '%s\n' "$line" >>"$tmp"
-    if [ -z "$line" ]; then blank=1; else blank=0; fi
-  done <plan.md
+  drop="$items" LC_ALL=C awk '
+    BEGIN { n = split(ENVIRON["drop"], arr, "\n"); for (i = 1; i <= n; i++) if (arr[i] != "") d[arr[i]] = 1; blank = 1 }
+    { if (cont) { if ($0 ~ /^[ \t]+[^ \t]/) next; cont = 0 }
+      if (skip && $0 == "") { skip = 0; next }
+      skip = 0
+      if ($0 in d) { skip = blank; cont = ($0 ~ /^- IE[0-9]+: /); next }
+      print; blank = ($0 == "") }
+  ' plan.md >"$tmp" || { rm -f "$tmp"; return 1; }
   cat "$tmp" >plan.md
   rm -f "$tmp"
+  while IFS= read -r line; do
+    [ -n "$line" ] && printf '%s %s\n' "$(yel7 'prep: removed plan.md IE line:')" "$(_trim "$line")"
+  done <<EOF
+$items
+EOF
 }
 
 prep_usage() {
@@ -1940,6 +1942,8 @@ EOF
 # --- end child repositories ---
 
 {{BARE_ID_SCAN}}
+
+{{PLAN_CHECK}}
 
 main() {
   _color_init

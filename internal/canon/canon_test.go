@@ -382,7 +382,16 @@ var profilePlaceholder = regexp.MustCompile(`\{\{(CHILD|RUST|UTILITY|CLI)_[A-Z_]
 // without children and a DOC repository hold the same audit document.
 func docAuditText(t *testing.T, authority string) string {
 	t.Helper()
-	return authority
+	// DOC plan.md keeps its direction section and follows the editing cycle.
+	direction := "- Move its `## Product Direction` section body to the end of that section in `arch.md`, created right before `## Conventions` when absent, and drop the stub line `Describe the product direction.` there.\n"
+	if strings.Count(authority, direction) != 1 {
+		t.Fatal("govna/audit.md lacks the CODE plan.md direction rule")
+	}
+	return strings.NewReplacer(
+		direction, "",
+		"layout in `govna/development-cycle.md` `## Notes`", "layout in `govna/editing-cycle.md` `## Notes`",
+		"- Keep every word of `plan.md` and of the moved direction text,", "- Keep every word of `plan.md`,",
+	).Replace(authority)
 }
 
 // repoFile reads one file of this repository.
@@ -2278,9 +2287,6 @@ func TestChildRenderPerStack(t *testing.T) {
 				t.Fatal(err)
 			}
 			want := []string{".gitignore", "AGENTS.md", "CHANGELOG.md", "build.sh"}
-			if stack == "Rust" {
-				want = append(want, "tests/build_cli.sh")
-			}
 			got := make([]string, 0, len(child))
 			for _, file := range child {
 				got = append(got, file.Path)
@@ -2422,9 +2428,9 @@ var movedPlanRules = []string{
 	"- Separate `plan.md` IE items with one blank line.\n",
 	"- Start each IE item with `- IE<N>: `.\n",
 	"- Number IE items sequentially.\n",
-	"- Write an idea IE as `- IE<N>: <one-liner>`.\n",
+	"- Write an idea IE as `- IE<N>: <text>`.\n",
 	"- Hold an idea IE for Director discussion and the AC-ceremony evaluation in `AGENTS.md` `### AC-First Workflow`.\n",
-	"- Write an AC-pointer IE as `- IE<N>: <one-liner> → govna/ac<N>-<slug>.md`.\n",
+	"- Write an AC-pointer IE as `- IE<N>: <text> → govna/ac<N>-<slug>.md`, ending the item with its pointer.\n",
 	"- Convert an idea IE to an AC-pointer IE when the Director sends it to Draft.\n",
 	"- Keep the IE number through that conversion.\n",
 }
@@ -2471,7 +2477,8 @@ func TestRenderedIESpacingRuleLivesInSyncedFiles(t *testing.T) {
 			}
 		}
 		preamble := "\n## Ideas To Explore\n\nIdeas captured for future reference. [`" + cycle + "`](" + cycle + ") `## Notes` holds the rules for these items.\n"
-		if !strings.Contains(plan, preamble) {
+		// The stub wraps the preamble at 120 characters, so compare words.
+		if !strings.Contains(strings.Join(strings.Fields(plan), " "), strings.Join(strings.Fields(preamble), " ")) {
 			t.Errorf("%v %s plan.md lacks the linked preamble %q", config.Flavor, config.Stack, preamble)
 		}
 		const commitment = "5. **Stub rules.**\n   - Keep rules out of the `plan.md` and `arch.md` stubs.\n   - Place each such rule in a synced canon file.\n"

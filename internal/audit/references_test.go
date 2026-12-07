@@ -10,6 +10,8 @@ import (
 	"sort"
 	"strings"
 	"testing"
+
+	"github.com/queone/govna/internal/canon"
 )
 
 const retiredGuide = "govna/old-guide.md"
@@ -231,4 +233,48 @@ func TestAdoptionACCarriesLegacyStateInstructions(t *testing.T) {
 	if t.Failed() {
 		t.Log(body)
 	}
+}
+
+// TestRetiredRustBuildSuite covers a Rust repository adopted before canon
+// 0.124.0, whose baseline still records tests/build_cli.sh.
+func TestRetiredRustBuildSuite(t *testing.T) {
+	const suitePath = "tests/build_cli.sh"
+	suite, err := os.ReadFile(filepath.Join("..", "buildtest", "testdata", "rust-build-cli.sh"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	adopted := func(t *testing.T, content []byte) string {
+		t.Helper()
+		root := fixtureFor(t, canon.Code, "Rust")
+		baseline := filepath.Join(root, filepath.FromSlash(baselinePath))
+		data, err := os.ReadFile(baseline)
+		if err != nil {
+			t.Fatal(err)
+		}
+		lines := strings.Split(strings.TrimSuffix(string(data), "\n"), "\n")
+		entries := append(lines[2:], fmt.Sprintf("%s\tfull\t%x", suitePath, sha256.Sum256(suite)))
+		sort.Strings(entries)
+		writeAuditFile(t, baseline, []byte(strings.Join(append(lines[:2:2], entries...), "\n")+"\n"))
+		writeAuditFile(t, filepath.Join(root, filepath.FromSlash(suitePath)), content)
+		commitFixture(t, root)
+		return root
+	}
+	t.Run("unedited", func(t *testing.T) {
+		report, body := runAuditFixture(t, adopted(t, suite), []string{"--json"})
+		if file := reportFile(t, report, suitePath); file.Classification != "retired-file" {
+			t.Fatalf("unedited Rust suite classification=%q", file.Classification)
+		}
+		if !strings.Contains(body, "- Delete `tests/build_cli.sh`, as listed under `### Retired Govna files`.\n") {
+			t.Errorf("emitted AC does not delete the unedited Rust suite:\n%s", body)
+		}
+	})
+	t.Run("edited", func(t *testing.T) {
+		report, body := runAuditFixture(t, adopted(t, append(append([]byte{}, suite...), "# local\n"...)), []string{"--json"})
+		if file := reportFile(t, report, suitePath); file.Classification != "target-has-no-canon" {
+			t.Fatalf("edited Rust suite classification=%q", file.Classification)
+		}
+		if strings.Contains(body, "- Delete `tests/build_cli.sh`") {
+			t.Errorf("emitted AC deletes an edited Rust suite:\n%s", body)
+		}
+	})
 }

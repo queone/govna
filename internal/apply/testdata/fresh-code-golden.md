@@ -26,7 +26,6 @@ Files Govna processed:
 - `govna/metadata.txt` (written)
 - `govna/roles.md` (written)
 - `plan.md` (written)
-- `tests/build_cli.sh` (written)
 
 ## Out Of Scope
 

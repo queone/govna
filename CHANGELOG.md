@@ -3,6 +3,7 @@
 | Version | Summary |
 |---------|---------|
 | Unreleased | |
+| 0.87.0 | AC109 plan.md fits 120 chars under Deferred/Open; faster builds; canon 0.124 |
 | 0.86.1 | Record gard as the guardrail companion in arch.md |
 | 0.86.0 | AC108 Consult uses parle by default, relay when it cannot run; canon 0.123 |
 | 0.85.0 | Consult uses the tool's reviewer pick; no invented reviewer rules; canon 0.122 |

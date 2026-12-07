@@ -446,6 +446,15 @@ func TestFirstAdoptionPreservesProjectDocumentsWithoutAgentFiles(t *testing.T) {
 				t.Fatal(err)
 			}
 			for _, doc := range tc.docs {
+				if doc == "plan.md" {
+					// Apply brings an existing plan.md to the canon layout and
+					// keeps its text; the plan.md tests cover the details.
+					got, err := os.ReadFile(filepath.Join(d, doc))
+					if err != nil || !strings.HasPrefix(string(got), "local plan.md\n") || !strings.Contains(out, "conformed plan.md (existing file") {
+						t.Errorf("plan.md=%q err=%v stdout=%s", got, err, out)
+					}
+					continue
+				}
 				assertFile(t, filepath.Join(d, doc), "local "+doc+"\n", 0o600)
 				if !strings.Contains(out, "kept "+doc+" (existing file)\n") {
 					t.Errorf("stdout omits kept %s: %s", doc, out)
@@ -1055,7 +1064,7 @@ func agentsOf(files []canon.File) []byte {
 // IE list in an existing repository, keeping each item's text, order, and the
 // file mode, and keeps an already-spaced plan.md byte-identical.
 func TestApplySpacesCompactPlanIdeas(t *testing.T) {
-	const head = "# Plan\n\n## Ideas To Explore\n\nIdeas captured for future reference.\n\n"
+	const head = "# Plan\n\n## Ideas To Explore\n\nIdeas captured for future reference.\n\n### Deferred\n\n### Open\n\n"
 	const compact = head + "- IE1: One.\n- IE2: Two.\n- IE3: Three.\n- IE4: Four.\n- IE5: Five.\n"
 	const spaced = head + "- IE1: One.\n\n- IE2: Two.\n\n- IE3: Three.\n\n- IE4: Four.\n\n- IE5: Five.\n"
 	for _, tc := range []struct {
@@ -1084,6 +1093,71 @@ func TestApplySpacesCompactPlanIdeas(t *testing.T) {
 			}
 			if !strings.Contains(string(ac), "- `plan.md` ("+tc.label+")\n") {
 				t.Errorf("adoption AC omits plan.md (%s):\n%s", tc.label, ac)
+			}
+		})
+	}
+}
+
+// TestApplyConformsOldLayoutPlan checks that apply brings an old-layout
+// plan.md to the canon layout, moves its direction into arch.md in each arch.md
+// state, keeps every word, and labels the outcome.
+func TestApplyConformsOldLayoutPlan(t *testing.T) {
+	long := "- IE2: " + strings.Repeat("idea ", 30) + "done."
+	plan := "# Plan\n\n## Product Direction\n\nShip it.\n\n## Ideas To Explore\n\n- IE1: One.\n\n" + long + "\n"
+	for _, tc := range []struct {
+		name, arch, want string
+	}{
+		{"no arch.md", "", "## Product Direction\n\nShip it.\n\n## Conventions\n"},
+		{"arch.md without the section", "# A\n\n## Notes\n\n- n\n\n## Conventions\n\n- c\n", "- n\n\n## Product Direction\n\nShip it.\n\n## Conventions\n"},
+		{"arch.md with the stub line only", "# A\n\n## Product Direction\n\nDescribe the product direction.\n\n## Conventions\n", "## Product Direction\n\nShip it.\n\n## Conventions\n"},
+		{"arch.md with its own text", "# A\n\n## Product Direction\n\nStay small.\n\n## Conventions\n", "## Product Direction\n\nStay small.\n\nShip it.\n\n## Conventions\n"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			d := filepath.Join(t.TempDir(), "widget")
+			if err := os.Mkdir(d, 0o755); err != nil {
+				t.Fatal(err)
+			}
+			writeMode(t, filepath.Join(d, "plan.md"), plan, 0o600)
+			if tc.arch != "" {
+				writeMode(t, filepath.Join(d, "arch.md"), tc.arch, 0o644)
+			}
+			out, stderr, code := runAt(t, d, "-f", "code", "-s", "rust")
+			if code != 0 {
+				t.Fatal(stderr)
+			}
+			gotPlan, err := os.ReadFile(filepath.Join(d, "plan.md"))
+			if err != nil {
+				t.Fatal(err)
+			}
+			gotArch, err := os.ReadFile(filepath.Join(d, "arch.md"))
+			if err != nil {
+				t.Fatal(err)
+			}
+			if problems := canon.PlanProblems(canon.Code, gotPlan); len(problems) != 0 {
+				t.Fatalf("conformed plan.md fails the plan check: %v\n%s", problems, gotPlan)
+			}
+			if !strings.Contains(string(gotArch), tc.want) {
+				t.Fatalf("arch.md=\n%s\nwant it to contain\n%s", gotArch, tc.want)
+			}
+			before := strings.Fields(strings.Replace(plan, "## Product Direction\n\nShip it.\n\n", "", 1))
+			after := strings.Fields(strings.NewReplacer("### Deferred\n", "", "### Open\n", "").Replace(string(gotPlan)))
+			if strings.Join(before, " ") != strings.Join(after, " ") {
+				t.Fatalf("apply changed the plan's words:\n%s", gotPlan)
+			}
+			if !strings.Contains(out, "conformed plan.md (existing file; canon plan.md layout, every word kept)\n") {
+				t.Errorf("stdout omits the conform line: %s", out)
+			}
+			// apply reports arch.md as conformed, never as kept, once it takes the direction.
+			archLine := "conformed arch.md (existing file; took ## Product Direction from plan.md, every word kept)\n"
+			if strings.Contains(out, "kept arch.md") || strings.Contains(out, archLine) != (tc.arch != "") {
+				t.Errorf("stdout misreports arch.md: %s", out)
+			}
+			ac, err := os.ReadFile(filepath.Join(d, "govna", "ac1-govna-apply.md"))
+			if err != nil {
+				t.Fatal(err)
+			}
+			if !strings.Contains(string(ac), "- `plan.md` (conformed existing file to the canon plan.md layout)\n") {
+				t.Errorf("adoption AC omits the conform label:\n%s", ac)
 			}
 		})
 	}
@@ -1313,5 +1387,31 @@ func TestApplyFollowsTheRepositoryUtilities(t *testing.T) {
 				t.Errorf("audit-request rule present=%t, want %t", got, !withUtility)
 			}
 		})
+	}
+}
+
+// TestApplyStopsOnPlanLineItCannotConform checks that a plan.md line that
+// conforming cannot fix, here a 124-character heading, stops apply before it
+// writes any file and names the line in the original plan.md.
+func TestApplyStopsOnPlanLineItCannotConform(t *testing.T) {
+	d := filepath.Join(t.TempDir(), "widget")
+	if err := os.Mkdir(d, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	plan := "# Plan\n\n## Product Direction\n\nShip it.\n\n## Ideas To Explore\n\n### " + strings.Repeat("h ", 59) + "hh\n\n- IE1: One.\n"
+	writeMode(t, filepath.Join(d, "plan.md"), plan, 0o644)
+	out, stderr, code := runAt(t, d, "-f", "code", "-s", "rust")
+	if code != 1 || !strings.Contains(stderr, "    plan.md:9: line has 124 characters") || !strings.Contains(stderr, "wrote no file") {
+		t.Fatalf("code=%d stdout=%q stderr=%q", code, out, stderr)
+	}
+	entries, err := os.ReadDir(d)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(entries) != 1 {
+		t.Fatalf("apply wrote files: %v", entries)
+	}
+	if got, err := os.ReadFile(filepath.Join(d, "plan.md")); err != nil || string(got) != plan {
+		t.Fatalf("plan.md changed: %q err=%v", got, err)
 	}
 }

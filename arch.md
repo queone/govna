@@ -34,7 +34,7 @@ One dependency-free Go module handles the complete workflow. It selects the CODE
 
 - `AGENTS.md`: base governance contract
 - `cmd/govna/main.go`: executable entry point and command runner
-- `plan.md`: prioritized roadmap and approved direction
+- `plan.md`: ideas to explore, deferred and open
 - `history.md`: per-release record of product changes, decisions, and risks, written during Package
 - `build.sh`: self-contained build / release-prep / release script (Bash 3.2+, no external tools)
 - `govna/development-cycle.md`: workflow from roadmap through release
@@ -298,6 +298,10 @@ What the trial does not establish: that the contract caused the misses; that aut
 Limits: the Govna-loaded runs were fresh sessions, not the authoring session, so attachment to one's own work was not tested. The arms differed in prompt and permissions. One Ratify run edited the checkout that the independent reviewers read at the same time. An agent that knew each defect rebuilt the four ACs from history. The four cases are one related sequence, not a sample. No run gave the same task with and without the contract files, and no cost comparison holds. Reopen the pressure concerns only with such a controlled trial.
 
 **Canon Versus Local Flexibility.** Canon fixes shared roles, workflow, approvals, discipline, and review behavior. Consumers own non-conflicting `## Project Rules`, additional local governance documents, tooling, build scripts, and CI. Propose disputed canon upstream instead of creating permanent local drift.
+
+## Product Direction
+
+Maintain govna as deterministic, dependency-free governance tooling with package-owned behavior tests and self-contained product tooling. Make recurring programming and publishing ceremonies more effective and efficient by preserving Director-owned choices and automating settled mechanics.
 
 ## Conventions
 

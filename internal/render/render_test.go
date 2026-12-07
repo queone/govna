@@ -387,12 +387,10 @@ func TestRenderChildFilesAndOrphanNote(t *testing.T) {
 				t.Fatal(err)
 			}
 			assertRenderedExactly(t, target, want)
-			rust := false
 			for _, file := range want {
-				rust = rust || file.Path == "tests/build_cli.sh"
-			}
-			if rust != (stack == "Rust") {
-				t.Fatalf("child render includes tests/build_cli.sh=%v for %s", rust, stack)
+				if file.Path == "tests/build_cli.sh" {
+					t.Fatalf("child render for %s ships the retired tests/build_cli.sh", stack)
+				}
 			}
 		})
 	}

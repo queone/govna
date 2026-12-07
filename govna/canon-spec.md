@@ -98,6 +98,21 @@ Note: a repository that keeps its own `build.sh` runs no Markdown identifier sca
 - List the flagged file under `### IE items to space` instead of `## Out Of Scope`.
 - Add one acceptance test that checks the file's line order and IE spacing.
 
+## plan.md layout
+
+- Apply these rules to the root `plan.md` when audit classifies it as an expected local difference.
+- Flag `plan.md` when the build scripts' `plan.md` check would report a finding.
+- Fold IE spacing into that flag, so one conform step owns both.
+- Keep the flagged file's classification unchanged.
+- Treat the flag as work that writes an adoption AC on its own.
+- Exit `3` from check mode for the flag on its own.
+- Set `plan_layout` to `true` on the flagged file in the JSON report.
+- Name the flag in the plain result tally.
+- List the flagged file under `### plan.md layout to conform` instead of `## Out Of Scope`.
+- Add one conform step after the `build.sh` sync.
+- Add one acceptance test that checks the file's words, the `plan.md` check, and IE spacing.
+- Let `govna apply` conform an existing `plan.md`, and for CODE its `arch.md`, with the same shared function.
+
 ## Retired link
 
 Govna used to create `CLAUDE.md` as a symbolic link to `AGENTS.md`. Claude Code v2.1.277 or later reads `AGENTS.md` directly, so audit retires that link.
@@ -256,6 +271,7 @@ Audit writes `govna/ac<N>-audit-<canon-version>.md` only when the repository has
 - **Retired Govna files** — `retired-file`: each unedited retired file that the AC deletes with no Director choice.
 - **References to retired files** — each kept Markdown file that names a retired file.
 - **IE items to space** — a `plan.md` flagged under `## IE spacing`.
+- **plan.md layout to conform** — a `plan.md` flagged under `## plan.md layout`.
 
 The stub carries an edit-detection marker (SHA-256 body hash). Re-running audit against an unedited stub for the same canon version reuses the same AC number. When audit writes an AC, it replaces each unedited stub for an older canon version: the new stub keeps that stub's AC number when no stub for the current canon exists, and audit deletes the older stub after writing and reports the replacement. An edited older stub, or more than one older stub without a current one, stops audit before it writes anything. Re-running it against an edited stub fails and directs the Director to delete or rename that generated file before retrying.
 
@@ -304,7 +320,7 @@ Pass `--json` to print a machine-readable report (`header`: invocation, canon SH
 - Reject a registry without the `govna-children-v1` header, a final newline, or unique, byte-sorted, slash-normalized relative paths.
 - Run each declared child's `build.sh` before the parent's own build steps during a full build.
 - Run a child only when every build tooling file matches the parent's copy byte for byte.
-- Treat `build.sh` as the build tooling in Go, Swift, and Terraform, and `build.sh` plus `tests/build_cli.sh` in Rust.
+- Treat `build.sh` as the build tooling in every CODE stack.
 - Stop the parent build when a child is missing, sits inside the parent, contains the parent, has different build tooling, or fails its build.
 - Name the child and its recovery action in every child-build failure.
 - Skip child builds during a scoped build and print one line saying so.
@@ -329,6 +345,18 @@ Pass `--json` to print a machine-readable report (`header`: invocation, canon SH
 - Skip `tests/fixtures/` and every `testdata/` directory.
 - Name the file, line, identifier, and a placeholder fix such as `AC<N>` in each finding.
 - Keep the scan in one helper block that is identical in every CODE build script.
+
+## plan.md Check
+
+- Check root `plan.md` right after the Markdown identifier scan in every build that runs that scan.
+- Skip the check when `plan.md` is absent.
+- Fail on each line over 120 characters outside a fenced code block.
+- Pass an over-limit line whose text after its indentation, list marker, and IE label is one word or one AC pointer.
+- Count characters as the bytes outside 0x80 to 0xBF.
+- Fail on each line that ends with `→`.
+- Require `## Ideas To Explore` to hold `### Deferred`, then `### Open`, with every IE item under one of them.
+- Fail on a `## Product Direction` heading in a CODE `plan.md`.
+- Keep the check in one fragment that every build script renders.
 
 ## Git Metadata
 
@@ -479,7 +507,7 @@ The snapshots prove that the candidate stays the same through staging and commit
    - Rewrite each bumped utility's README `### Usage` version line.
    - Insert the CHANGELOG row under `| Unreleased | |`.
    - Delete each released AC file whole.
-   - Sweep matching AC-pointer IE lines from `plan.md`.
+   - Sweep each `plan.md` IE item whose AC pointer, on any of its lines, matches: its first line through its indented later lines.
    - Skip writes under `--dry-run` or `-n`.
    - Leave already-swept lines unchanged on rerun.
 8. **Verify and report.** Reject results outside the planned paths, verify every planned transformation, and print one shell-safe two-argument release command.
@@ -508,3 +536,8 @@ The snapshots prove that the candidate stays the same through staging and commit
 - Skip `tests/fixtures/` and every `testdata/` directory.
 - Name the file, line, identifier, and a placeholder fix such as `AC<N>` in each finding.
 - Keep the scan in one helper block that differs from the CODE block only in its file list.
+
+### plan.md Check
+
+- Run the `plan.md` check in `## plan.md Check` right after the Markdown identifier scan at the start of every prep.
+- Keep `## Content Direction` in a DOC `plan.md`, because DOC has no `arch.md`.

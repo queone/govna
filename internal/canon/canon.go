@@ -12,7 +12,7 @@ import (
 	"github.com/queone/govna/internal/usererr"
 )
 
-const Version = "0.123.0"
+const Version = "0.124.0"
 
 const SupportedStackChoices = "Go, Rust, Swift, or Terraform"
 
@@ -146,6 +146,11 @@ func Render(cfg Config) ([]File, error) {
 		return nil, err
 	}
 	values[scanBlockKey] = scan
+	planCheck, err := planCheckBlock(cfg.Flavor)
+	if err != nil {
+		return nil, err
+	}
+	values[planCheckKey] = planCheck
 	out := map[string][]byte{}
 	base, err := renderAsset("assets/base/AGENTS.md.tmpl", values)
 	if err != nil {
@@ -224,6 +229,29 @@ func scanBlock(flavor Flavor) (string, error) {
 		"{{BARE_ID_SCAN_LABEL}}", label,
 		"{{BARE_ID_SCAN_FILE_NAMES}}", names,
 		"{{BARE_ID_SCAN_FILE_PATTERNS}}", strings.Join(files, " | "),
+	).Replace(string(raw))
+	return strings.TrimSuffix(text, "\n"), nil
+}
+
+// planCheckKey is the placeholder that every build script template carries in
+// place of the plan.md width and layout check.
+const planCheckKey = "{{PLAN_CHECK}}"
+
+// planCheckBlock returns the plan.md check for flavor's build script. A CODE
+// check also rejects `## Product Direction`, which CODE keeps in arch.md; DOC
+// has no arch.md and keeps its direction section in plan.md.
+func planCheckBlock(flavor Flavor) (string, error) {
+	raw, err := fs.ReadFile(assets, "assets/build-scan/plan-check.sh")
+	if err != nil {
+		return "", usererr.Errorf("Govna could not load the plan.md check: %w", err)
+	}
+	direction, note := "1", "\n# plan.md also has no `## Product Direction`, which arch.md holds."
+	if flavor == Doc {
+		direction, note = "0", ""
+	}
+	text := strings.NewReplacer(
+		"{{PLAN_CHECK_DIRECTION}}", direction,
+		"{{PLAN_CHECK_DIRECTION_NOTE}}", note,
 	).Replace(string(raw))
 	return strings.TrimSuffix(text, "\n"), nil
 }

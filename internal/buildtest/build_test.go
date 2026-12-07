@@ -20,6 +20,19 @@ import (
 	"github.com/queone/govna/internal/repository"
 )
 
+// TestMain hides global and system Git config from every test, so a release
+// sees default settings such as an unset push.autoSetupRemote. The tests run
+// in parallel, so each cannot set this for itself.
+func TestMain(m *testing.M) {
+	for name, value := range map[string]string{"GIT_CONFIG_GLOBAL": os.DevNull, "GIT_CONFIG_NOSYSTEM": "1"} {
+		if err := os.Setenv(name, value); err != nil {
+			fmt.Fprintf(os.Stderr, "buildtest: set %s: %v\n", name, err)
+			os.Exit(1)
+		}
+	}
+	os.Exit(m.Run())
+}
+
 func repoRoot(t *testing.T) string {
 	t.Helper()
 	_, file, _, _ := runtime.Caller(0)
@@ -37,6 +50,7 @@ func run(t *testing.T, dir string, input string, args ...string) (string, error)
 }
 
 func TestSupportedProfileCommandParity(t *testing.T) {
+	t.Parallel()
 	type binding struct {
 		claim, implementation, regression string
 		shellRegression                   bool
@@ -79,7 +93,7 @@ func TestSupportedProfileCommandParity(t *testing.T) {
 			name: "Rust", claimsPath: "govna/canon-spec.md",
 			config: canon.Config{Flavor: canon.Code, RepoName: "widget", Stack: "Rust", Utilities: true},
 			bindings: []binding{
-				{claim: "Run each declared child's `build.sh` before the parent's own build steps during a full build.", implementation: "_build_children \"$child_scoped\" build.sh tests/build_cli.sh", regression: "TestChildBuildHelperRunsMatchingChildren"},
+				{claim: "Run each declared child's `build.sh` before the parent's own build steps during a full build.", implementation: "_build_children \"$child_scoped\" build.sh", regression: "TestChildBuildHelperRunsMatchingChildren"},
 				{claim: "Reject a registry without the `govna-children-v1` header, a final newline, or unique, byte-sorted, slash-normalized relative paths.", implementation: "_children_validate \"$registry\" || return 1", regression: "TestChildRegistryReadersAgree"},
 				{claim: "Refuse a release from a detached `HEAD` before the approval prompt in every stack.", implementation: "_rel_refuse_detached_head || return 1", regression: "TestDetachedHeadReleaseIsRefused"},
 				{claim: "Push the branch with `git push -u origin HEAD` when it has no upstream.", implementation: "_rel_push_branch_args=(push -u origin HEAD)", regression: "TestFirstReleaseWithoutCommitsSetsUpstream"},
@@ -139,7 +153,9 @@ func TestSupportedProfileCommandParity(t *testing.T) {
 				binding{claim: "Scan only root `AGENTS.md`, `README.md`, `plan.md`, `CHANGELOG.md`, and every Markdown file under `govna/` for bare AC, AT, and IE identifiers.", implementation: "AGENTS.md | README.md | plan.md | CHANGELOG.md | govna/*) ;;", regression: scanTest},
 				binding{claim: "Keep the scan in one helper block that differs from the CODE block only in its file list.", implementation: strings.TrimSuffix(bareIdentifierDocBlockStart, "\n"), regression: "TestBareIdentifierScanIsSharedByEveryScript"},
 				binding{claim: "Stop prep on each identifier that the `AGENTS.md` bare-identifier rules do not allow.", implementation: "bare identifier scan found %s issue(s)", regression: scanTest},
-				binding{claim: "Prep runs one automated check: the Markdown identifier scan of governed Markdown.", implementation: "_bare_id_check || return 1", regression: "TestPrepStopsOnBareIdentifierBeforeAnyWrite"},
+				binding{claim: "Prep runs two automated checks: the Markdown identifier scan of governed Markdown and the `plan.md` check.", implementation: "_bare_id_check || return 1", regression: "TestPrepStopsOnBareIdentifierBeforeAnyWrite"},
+				binding{claim: "Run the `plan.md` check in `## plan.md Check` right after the Markdown identifier scan at the start of every prep.", implementation: "_plan_check || return 1", regression: "TestRenderedPlanCheckPerStack"},
+				binding{claim: "Sweep each `plan.md` IE item whose AC pointer, on any of its lines, matches: its first line through its indented later lines.", implementation: "isitem = ($0 ~ /^- IE[0-9]+: /)", regression: "TestRenderedSweepRemovesWrappedPointerItems"},
 			)
 			continue
 		}
@@ -153,12 +169,17 @@ func TestSupportedProfileCommandParity(t *testing.T) {
 			binding{claim: "Run the scan before the first formatting step of every full and scoped build.", implementation: "_bare_id_check || return 1", regression: formatting},
 			binding{claim: "Fail on each identifier that `AGENTS.md` `### AC Mechanics` and `### Child Repositories` do not allow.", implementation: "bare identifier scan found %s issue(s)", regression: scanTest},
 			binding{claim: "Treat a repository as a child when its `AGENTS.md` has a line that starts with `This repository is a Govna child repository.`.", implementation: "_bare_id_is_child", regression: scanTest},
+			binding{claim: "Check root `plan.md` right after the Markdown identifier scan in every build that runs that scan.", implementation: "_plan_check || return 1", regression: "TestRenderedPlanCheckPerStack"},
+			binding{claim: "Keep the check in one fragment that every build script renders.", implementation: strings.TrimSuffix(planCheckBlockStart, "\n"), regression: "TestPlanCheckIsSharedByEveryScript"},
+			binding{claim: "Fail on each line over 120 characters outside a fenced code block.", implementation: "wrap it at a space within 120 characters", regression: "TestRenderedPlanCheckPerStack"},
+			binding{claim: "Fail on a `## Product Direction` heading in a CODE `plan.md`.", implementation: "## Product Direction belongs in arch.md", regression: "TestRenderedPlanCheckPerStack"},
+			binding{claim: "Sweep each `plan.md` IE item whose AC pointer, on any of its lines, matches: its first line through its indented later lines.", implementation: "isitem = ($0 ~ /^- IE[0-9]+: /)", regression: "TestRenderedSweepRemovesWrappedPointerItems"},
 		)
 	}
 
 	root := repoRoot(t)
-	goRegressions := string(mustRead(t, filepath.Join(root, "internal/buildtest/build_test.go")))
-	rustRegressions := string(mustRead(t, filepath.Join(root, "internal/canon/assets/overlays/code/stacks/rust/tests/build_cli.sh.tmpl")))
+	goRegressions := string(mustRead(t, filepath.Join(root, "internal/buildtest/build_test.go"))) + string(mustRead(t, filepath.Join(root, "internal/buildtest/plan_check_test.go")))
+	rustRegressions := string(mustRead(t, filepath.Join(root, "internal/buildtest/testdata/rust-build-cli.sh")))
 	spec := string(mustRead(t, filepath.Join(root, "govna/canon-spec.md")))
 	for _, profile := range profiles {
 		t.Run(profile.name, func(t *testing.T) {
@@ -212,6 +233,7 @@ func TestSupportedProfileCommandParity(t *testing.T) {
 }
 
 func TestGoBuildRejectsValidationTokens(t *testing.T) {
+	t.Parallel()
 	root := repoRoot(t)
 	script, err := os.ReadFile(filepath.Join(root, "build.sh"))
 	if err != nil {
@@ -229,6 +251,7 @@ func TestGoBuildRejectsValidationTokens(t *testing.T) {
 }
 
 func TestRenderedGoBuildMatchesRoot(t *testing.T) {
+	t.Parallel()
 	root := repoRoot(t)
 	a, err := os.ReadFile(filepath.Join(root, "build.sh"))
 	if err != nil {
@@ -267,6 +290,7 @@ func TestRenderedGoBuildMatchesRoot(t *testing.T) {
 }
 
 func TestRenderedGoHelperClosure(t *testing.T) {
+	t.Parallel()
 	root := repoRoot(t)
 	path := filepath.Join(root, "internal/canon/assets/overlays/code/stacks/go/build.sh.tmpl")
 	script := string(mustRead(t, path))
@@ -328,6 +352,8 @@ func TestRenderedGoHelperClosure(t *testing.T) {
 		"_next_patch_tag",
 		"_no_package",
 		"_pin_go_toolchain",
+		"_plan_check",
+		"_plan_scan",
 		"_prep_apply_changelog_insert",
 		"_prep_apply_readme_usage",
 		"_prep_apply_version_bump",
@@ -390,6 +416,7 @@ func TestRenderedGoHelperClosure(t *testing.T) {
 }
 
 func TestRenderedGoHelperClosureRecognizesCallForms(t *testing.T) {
+	t.Parallel()
 	forms := []struct {
 		name string
 		call string
@@ -417,6 +444,7 @@ func TestRenderedGoHelperClosureRecognizesCallForms(t *testing.T) {
 }
 
 func TestRenderedGoHelperClosureRejectsMutations(t *testing.T) {
+	t.Parallel()
 	root := repoRoot(t)
 	script := string(mustRead(t, filepath.Join(root, "internal/canon/assets/overlays/code/stacks/go/build.sh.tmpl")))
 	removed := strings.Replace(script, "_extract_program_version() {", "extract_program_version_removed() {", 1)
@@ -445,6 +473,7 @@ func TestRenderedGoHelperClosureRejectsMutations(t *testing.T) {
 }
 
 func TestRenderedGoHelperClosureIgnoresNonCalls(t *testing.T) {
+	t.Parallel()
 	corpus := `_known_helper() { :; }
 _shell_variable=value
 $_variable_command argument
@@ -474,6 +503,7 @@ EOF
 }
 
 func TestRenderedGoBuildExecutesWithoutNetwork(t *testing.T) {
+	t.Parallel()
 	root := repoRoot(t)
 	dir := t.TempDir()
 	script := mustRead(t, filepath.Join(root, "internal/canon/assets/overlays/code/stacks/go/build.sh.tmpl"))
@@ -830,6 +860,7 @@ func assertNoGoBuildArtifacts(t *testing.T, tmpRoot, gopath string) {
 }
 
 func TestGoBuildSignalsTerminateAndCleanOwnedArtifacts(t *testing.T) {
+	t.Parallel()
 	root := repoRoot(t)
 	scripts := map[string][]byte{
 		"root":     mustRead(t, filepath.Join(root, "build.sh")),
@@ -1055,6 +1086,7 @@ func utilityInstallMoves(trace string) map[string][2]string {
 }
 
 func TestRenderedGoVersionHelpers(t *testing.T) {
+	t.Parallel()
 	root := repoRoot(t)
 	dir := t.TempDir()
 	writeBuildFixture(t, filepath.Join(dir, "build.sh"), mustRead(t, filepath.Join(root, "internal/canon/assets/overlays/code/stacks/go/build.sh.tmpl")), 0o755)
@@ -1080,6 +1112,7 @@ func TestRenderedGoVersionHelpers(t *testing.T) {
 }
 
 func TestRenderedGoTempRootAndUtilityCountHelpers(t *testing.T) {
+	t.Parallel()
 	root := repoRoot(t)
 	dir := t.TempDir()
 	writeBuildFixture(t, filepath.Join(dir, "build.sh"), mustRead(t, filepath.Join(root, "internal/canon/assets/overlays/code/stacks/go/build.sh.tmpl")), 0o755)
@@ -1098,6 +1131,7 @@ printf '%s\n' "$(_tmp_root)" "$(_utility_count_label 1)" "$(_utility_count_label
 }
 
 func TestRenderedGoPrepDryRunValidatesEveryUtility(t *testing.T) {
+	t.Parallel()
 	root := repoRoot(t)
 	dir := t.TempDir()
 	writeBuildFixture(t, filepath.Join(dir, "build.sh"), mustRead(t, filepath.Join(root, "internal/canon/assets/overlays/code/stacks/go/build.sh.tmpl")), 0o755)
@@ -1134,6 +1168,7 @@ func TestRenderedGoPrepDryRunValidatesEveryUtility(t *testing.T) {
 }
 
 func TestGoPrepIsBookkeepingOnlyAndEmitsShellSafeCommand(t *testing.T) {
+	t.Parallel()
 	dir := writeGoPrepBookkeepingFixture(t)
 	message := "AC29 $HOME `uname` 'quoted'"
 
@@ -1215,6 +1250,7 @@ func TestGoPrepIsBookkeepingOnlyAndEmitsShellSafeCommand(t *testing.T) {
 }
 
 func TestGoPrepReleasesDirectHandledChangesWithoutACReferences(t *testing.T) {
+	t.Parallel()
 	dir := writeGoPrepBookkeepingFixture(t)
 	const message = "fix help typo"
 	before, err := exec.Command("git", "-C", dir, "status", "--porcelain").Output()
@@ -1261,6 +1297,7 @@ func TestGoPrepReleasesDirectHandledChangesWithoutACReferences(t *testing.T) {
 }
 
 func TestGoPrepRejectsNamedACWithoutExactlyOneFile(t *testing.T) {
+	t.Parallel()
 	dir := writeGoPrepBookkeepingFixture(t)
 	out, err := run(t, dir, "", "./build.sh", "prep", "v1.2.3", "AC31 fix")
 	if err == nil {
@@ -1275,6 +1312,7 @@ func TestGoPrepRejectsNamedACWithoutExactlyOneFile(t *testing.T) {
 }
 
 func TestRenderedPrepAcceptsMessagesWithoutACReferences(t *testing.T) {
+	t.Parallel()
 	root := repoRoot(t)
 	const message = "fix help typo"
 	for _, tc := range []struct {
@@ -1344,6 +1382,7 @@ for file in govna/ac*.md; do [ -f "$file" ] && printf '%s\n' "$file"; done
 }
 
 func TestGoPrepRejectsPlanPointerThatSurvivesSweep(t *testing.T) {
+	t.Parallel()
 	dir := writeGoPrepBookkeepingFixture(t)
 	// Replace the sweep with a stub that rewrites plan.md to only the pointer
 	// line. plan.md stays inside prep's planned path set and byte-identical to
@@ -1408,6 +1447,7 @@ func writeGoPrepFixtureWithPlan(t *testing.T, plan string, acFiles ...string) st
 // AC-pointer lines sit next to each other in a blank-line-separated plan.md
 // and checks that prep leaves one blank line where they stood.
 func TestGoPrepSweepsAdjacentPointersFromSpacedPlan(t *testing.T) {
+	t.Parallel()
 	const second = "- IE2: second → govna/ac30-second.md"
 	plan := "# Plan\n\n- IE0: keep\n\n" + goPrepPlanPointer + "\n\n" + second + "\n\n- IE3: keep\n"
 	dir := writeGoPrepFixtureWithPlan(t, plan, "ac29-fixture.md", "ac30-second.md")
@@ -1436,6 +1476,7 @@ func TestGoPrepSweepsAdjacentPointersFromSpacedPlan(t *testing.T) {
 // blank line stays between the neighbours and a compact list loses only the
 // pointer lines. The sweep reports pointer lines, never a blank line.
 func TestRenderedSweepKeepsOneBlankLineBetweenIEs(t *testing.T) {
+	t.Parallel()
 	root := repoRoot(t)
 	const (
 		first  = "- IE1: first → govna/ac70-first.md"
@@ -1505,6 +1546,7 @@ func TestRenderedSweepKeepsOneBlankLineBetweenIEs(t *testing.T) {
 }
 
 func TestChangelogShapeAcceptsEscapedPipesInHistory(t *testing.T) {
+	t.Parallel()
 	root := repoRoot(t)
 	dir := t.TempDir()
 	history := "| 1.0.0 | `short\\|long` alias and a \\\\| edge |\n"
@@ -1584,6 +1626,7 @@ func TestChangelogShapeAcceptsEscapedPipesInHistory(t *testing.T) {
 }
 
 func TestRenderedPrepCompositeACReferences(t *testing.T) {
+	t.Parallel()
 	root := repoRoot(t)
 	for _, tc := range []struct {
 		name  string
@@ -1644,6 +1687,7 @@ for file in govna/ac*.md; do [ -f "$file" ] && printf '%s\n' "$file"; done
 }
 
 func TestRenderedReleaseMessageByteBoundary(t *testing.T) {
+	t.Parallel()
 	root := repoRoot(t)
 	sourceLoader := "source ./build.sh\n"
 	swiftLoader := "eval \"$(sed '/^main \\\"$@\\\"/,$d' ./build.sh)\"\n"
@@ -1730,6 +1774,7 @@ func TestRenderedReleaseMessageByteBoundary(t *testing.T) {
 }
 
 func TestReleaseCommandEmissionStandardized(t *testing.T) {
+	t.Parallel()
 	root := repoRoot(t)
 	sourceLoader := "source ./build.sh\n"
 	swiftLoader := "eval \"$(sed '/^main \\\"$@\\\"/,$d' ./build.sh)\"\n"
@@ -1785,6 +1830,7 @@ func TestReleaseCommandEmissionStandardized(t *testing.T) {
 }
 
 func TestReleaseCancellationIsNonMutating(t *testing.T) {
+	t.Parallel()
 	root := repoRoot(t)
 	dir := t.TempDir()
 	prepareReleaseFixture(t, root, dir, "1.0.0", "AC29 cancel", "")
@@ -1800,6 +1846,7 @@ func TestReleaseCancellationIsNonMutating(t *testing.T) {
 }
 
 func TestReleaseRejectsCandidateChangeAfterApproval(t *testing.T) {
+	t.Parallel()
 	root := repoRoot(t)
 	dir := t.TempDir()
 	prepareReleaseFixture(t, root, dir, "1.0.0", "AC29 changed", "")
@@ -1830,6 +1877,7 @@ rel_run v1.0.0 'AC29 changed'
 }
 
 func TestReleaseApprovalAndFailureOrdering(t *testing.T) {
+	t.Parallel()
 	root := repoRoot(t)
 	dir := t.TempDir()
 	remote := filepath.Join(t.TempDir(), "origin.git")
@@ -1953,6 +2001,7 @@ esac
 `
 
 func TestGoReleaseCreatesFirstCommitInRepositoryWithoutCommits(t *testing.T) {
+	t.Parallel()
 	root := repoRoot(t)
 	external := t.TempDir()
 	remote := filepath.Join(external, "origin.git")
@@ -2047,6 +2096,7 @@ func TestGoReleaseCreatesFirstCommitInRepositoryWithoutCommits(t *testing.T) {
 }
 
 func TestGoPrepDryRunWritesNoGitObjects(t *testing.T) {
+	t.Parallel()
 	for _, flag := range []string{"--dry-run", "-n"} {
 		t.Run(flag, func(t *testing.T) {
 			dir := writeGoPrepBookkeepingFixture(t)
@@ -2077,6 +2127,7 @@ func TestGoPrepDryRunWritesNoGitObjects(t *testing.T) {
 }
 
 func TestGoPrepFailsAtCaptureBeforeAnyEdit(t *testing.T) {
+	t.Parallel()
 	if os.Geteuid() == 0 {
 		t.Skip("the superuser can read the unreadable fixture file")
 	}
@@ -2126,6 +2177,7 @@ func writeGoModuleFixture(t *testing.T, module string, utilities map[string]stri
 }
 
 func TestGoPrepGuardsModuleMajorVersion(t *testing.T) {
+	t.Parallel()
 	for _, tc := range []struct {
 		name, module, version, required string
 	}{
@@ -2181,6 +2233,7 @@ func TestGoPrepGuardsModuleMajorVersion(t *testing.T) {
 }
 
 func TestGoPrepKeepsPrimaryUtilityForMajorVersionModule(t *testing.T) {
+	t.Parallel()
 	dir := writeGoModuleFixture(t, "example.com/tool/v2", map[string]string{"tool": "1.9.0", "helper": "0.3.0"})
 	out, err := run(t, dir, "", "./build.sh", "prep", "v2.0.0", "keep the primary utility")
 	if err != nil {
@@ -2198,6 +2251,7 @@ func TestGoPrepKeepsPrimaryUtilityForMajorVersionModule(t *testing.T) {
 }
 
 func TestCanonAssetChangesRequireVersionIncrease(t *testing.T) {
+	t.Parallel()
 	root := repoRoot(t)
 	dir := t.TempDir()
 	for path, content := range map[string]string{
@@ -2235,6 +2289,7 @@ func TestCanonAssetChangesRequireVersionIncrease(t *testing.T) {
 }
 
 func TestReleaseBinaryProvenanceVerification(t *testing.T) {
+	t.Parallel()
 	root := repoRoot(t)
 	dir := t.TempDir()
 	tooling := mustRead(t, filepath.Join(root, "build.sh"))
@@ -2263,6 +2318,7 @@ func TestReleaseBinaryProvenanceVerification(t *testing.T) {
 }
 
 func TestGoReleaseCompilesEachUtilityOnceBeforeInstall(t *testing.T) {
+	t.Parallel()
 	root := repoRoot(t)
 	dir := t.TempDir()
 	writeBuildFixture(t, filepath.Join(dir, "tooling.sh"), mustRead(t, filepath.Join(root, "internal/canon/assets/overlays/code/stacks/go/build.sh.tmpl")), 0o644)
@@ -2478,6 +2534,7 @@ exit "$rc"
 }
 
 func TestGoReleaseSignalCleansOwnedOutputs(t *testing.T) {
+	t.Parallel()
 	root := repoRoot(t)
 	dir := t.TempDir()
 	writeBuildFixture(t, filepath.Join(dir, "tooling.sh"), mustRead(t, filepath.Join(root, "internal/canon/assets/overlays/code/stacks/go/build.sh.tmpl")), 0o644)
@@ -2513,6 +2570,7 @@ exit 99
 }
 
 func TestUtilityDeclarationValidationAndAtomicInstall(t *testing.T) {
+	t.Parallel()
 	root := repoRoot(t)
 	dir := t.TempDir()
 	if err := os.WriteFile(filepath.Join(dir, "tooling.sh"), mustRead(t, filepath.Join(root, "build.sh")), 0o644); err != nil {
@@ -2595,6 +2653,7 @@ func TestUtilityDeclarationValidationAndAtomicInstall(t *testing.T) {
 }
 
 func TestPreparationMutationFailureAndCleanup(t *testing.T) {
+	t.Parallel()
 	root := repoRoot(t)
 	dir := t.TempDir()
 	if err := os.WriteFile(filepath.Join(dir, "tooling.sh"), mustRead(t, filepath.Join(root, "build.sh")), 0o644); err != nil {
@@ -3008,6 +3067,7 @@ func helpProbeQuote(text string) string {
 }
 
 func TestRenderedGoHelpProbeRejectsEachDefect(t *testing.T) {
+	t.Parallel()
 	root := repoRoot(t)
 	tooling := mustRead(t, filepath.Join(root, "build.sh"))
 	conforming := "widget v1.2.3\nShape widgets\nexample.com/widget\n\nUsage\n  widget [options]\n\nOptions\n  -v, --version   print executable version\n  -h, -?, --help  show this help\n"
@@ -3092,6 +3152,7 @@ func goPrepReadme(version string) string {
 }
 
 func TestGoPrepRewritesReadmeUsageVersion(t *testing.T) {
+	t.Parallel()
 	dir := writeGoPrepBookkeepingFixture(t)
 	writeBuildFixture(t, filepath.Join(dir, "cmd/widget/README.md"), []byte(goPrepReadme("1.0.0")), 0o644)
 	stub := "#!/bin/bash\ncase \"${1:-}\" in -h | '-?' | --help) printf '%s' " + helpProbeQuote(strings.ReplaceAll(goPrepUsageHelp, "VERSION", "1.2.3")) + "; exit 0 ;; esac\nexit 2\n"
@@ -3137,6 +3198,7 @@ func TestGoPrepRewritesReadmeUsageVersion(t *testing.T) {
 }
 
 func TestGoReleaseValidatesPreparedReadmeUsage(t *testing.T) {
+	t.Parallel()
 	dir := writeGoPrepBookkeepingFixture(t)
 	writeBuildFixture(t, filepath.Join(dir, "cmd/widget/README.md"), []byte(goPrepReadme("1.0.0")), 0o644)
 	gitFixture(t, dir, "add", ".")
@@ -3156,6 +3218,7 @@ func TestGoReleaseValidatesPreparedReadmeUsage(t *testing.T) {
 }
 
 func TestGoPrepRejectsReadmeWithoutMatchingUsageLine(t *testing.T) {
+	t.Parallel()
 	for _, tc := range []struct{ name, readme, found string }{
 		{name: "no usage heading", readme: "# widget\n\nIntro.\n\n```text\nwidget v1.0.0\n```\n"},
 		{name: "no text fence", readme: "# widget\n\n### Usage\n\nRun widget v1.0.0.\n"},
@@ -3210,6 +3273,7 @@ func TestGoPrepRejectsReadmeWithoutMatchingUsageLine(t *testing.T) {
 }
 
 func TestRustCompiledUtilityRequiresVersionVForm(t *testing.T) {
+	t.Parallel()
 	root := repoRoot(t)
 	dir := t.TempDir()
 	writeBuildFixture(t, filepath.Join(dir, "build.sh"), mustRead(t, filepath.Join(root, "internal/canon/assets/overlays/code/stacks/rust/build.sh.tmpl")), 0o755)
@@ -3301,6 +3365,7 @@ func assertRefusedBeforePrompt(t *testing.T, dir, out string, err error, wants .
 }
 
 func TestNonGoReleaseRefusesUnpreparedTagAndMessage(t *testing.T) {
+	t.Parallel()
 	for _, profile := range nonGoReleaseProfiles {
 		t.Run(profile.name, func(t *testing.T) {
 			dir := t.TempDir()
@@ -3323,6 +3388,7 @@ func TestNonGoReleaseRefusesUnpreparedTagAndMessage(t *testing.T) {
 }
 
 func TestNonGoReleaseRefusesExistingTag(t *testing.T) {
+	t.Parallel()
 	for _, profile := range nonGoReleaseProfiles {
 		t.Run(profile.name, func(t *testing.T) {
 			dir := t.TempDir()
@@ -3339,6 +3405,7 @@ func TestNonGoReleaseRefusesExistingTag(t *testing.T) {
 }
 
 func TestNonGoReleaseValidatesTagAndMessageLikeGo(t *testing.T) {
+	t.Parallel()
 	long := strings.Repeat("x", 81)
 	cases := []struct {
 		name, tag, message, want string
@@ -3365,6 +3432,7 @@ func TestNonGoReleaseValidatesTagAndMessageLikeGo(t *testing.T) {
 }
 
 func TestRustReleaseRequiresPreparedRootVersion(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	prepareProfileReleaseFixture(t, canon.Config{Flavor: canon.Code, RepoName: "widget", Stack: "Rust", Utilities: true}, dir, "1.0.0", "AC29 release", "0.9.0")
 	before := gitState(t, dir)
@@ -3376,6 +3444,7 @@ func TestRustReleaseRequiresPreparedRootVersion(t *testing.T) {
 }
 
 func TestNonGoReleaseReachesPromptWhenPrepared(t *testing.T) {
+	t.Parallel()
 	for _, profile := range nonGoReleaseProfiles {
 		t.Run(profile.name, func(t *testing.T) {
 			dir := t.TempDir()
@@ -3393,6 +3462,7 @@ func TestNonGoReleaseReachesPromptWhenPrepared(t *testing.T) {
 }
 
 func TestRenderedDocReleaseVersionHelpers(t *testing.T) {
+	t.Parallel()
 	root := repoRoot(t)
 	dir := t.TempDir()
 	writeBuildFixture(t, filepath.Join(dir, "build.sh"), mustRead(t, filepath.Join(root, "internal/canon/assets/overlays/doc/files/build.sh.tmpl")), 0o755)
@@ -3442,6 +3512,7 @@ func writeDocPrepFixture(t *testing.T) string {
 }
 
 func TestDocPrepAcceptsDatedVersion(t *testing.T) {
+	t.Parallel()
 	dir := writeDocPrepFixture(t)
 	const message = "dated versions"
 	out, err := run(t, dir, "", "./build.sh", "prep", "-h")
@@ -3478,6 +3549,7 @@ func TestDocPrepAcceptsDatedVersion(t *testing.T) {
 }
 
 func TestDocReleaseAcceptsDatedTag(t *testing.T) {
+	t.Parallel()
 	docConfig := canon.Config{Flavor: canon.Doc, RepoName: "handbook"}
 	t.Run("prepared dated tag reaches the prompt", func(t *testing.T) {
 		dir := t.TempDir()
@@ -3511,6 +3583,7 @@ func TestDocReleaseAcceptsDatedTag(t *testing.T) {
 }
 
 func TestCodeReleasePathsRefuseDatedTag(t *testing.T) {
+	t.Parallel()
 	t.Run("Swift release", func(t *testing.T) {
 		dir := t.TempDir()
 		prepareProfileReleaseFixture(t, canon.Config{Flavor: canon.Code, RepoName: "widget", Stack: "Swift", Utilities: true}, dir, "26.10.10a", "dated release", "")
@@ -3531,6 +3604,7 @@ func TestCodeReleasePathsRefuseDatedTag(t *testing.T) {
 }
 
 func TestRenderedGoPinsToolchainFromGoMod(t *testing.T) {
+	t.Parallel()
 	root := repoRoot(t)
 	script := mustRead(t, filepath.Join(root, "internal/canon/assets/overlays/code/stacks/go/build.sh.tmpl"))
 	for _, tc := range []struct {
@@ -3613,6 +3687,7 @@ func assertYesRelease(t *testing.T, dir, remote, tag, message, interactive, out 
 }
 
 func TestNonGoReleaseYesSkipsOnlyThePrompt(t *testing.T) {
+	t.Parallel()
 	for _, profile := range nonGoReleaseProfiles {
 		for _, flag := range []string{"--yes", "-y"} {
 			t.Run(profile.name+"/"+flag, func(t *testing.T) {
@@ -3634,6 +3709,7 @@ func TestNonGoReleaseYesSkipsOnlyThePrompt(t *testing.T) {
 }
 
 func TestGoReleaseYesSkipsOnlyThePrompt(t *testing.T) {
+	t.Parallel()
 	root := repoRoot(t)
 	for _, flag := range []string{"--yes", "-y"} {
 		t.Run(flag, func(t *testing.T) {
@@ -3658,6 +3734,7 @@ func TestGoReleaseYesSkipsOnlyThePrompt(t *testing.T) {
 }
 
 func TestReleaseYesKeepsRefusalsAndPromptDefault(t *testing.T) {
+	t.Parallel()
 	type profile struct {
 		name    string
 		prepare func(t *testing.T, dir string)
@@ -3705,14 +3782,6 @@ func allReleaseProfiles() []releaseProfile {
 		profiles = append(profiles, releaseProfile{name: p.name, config: p.config})
 	}
 	return profiles
-}
-
-// useDefaultGitConfig hides global and system Git config, so a release sees
-// default settings such as an unset push.autoSetupRemote.
-func useDefaultGitConfig(t *testing.T) {
-	t.Helper()
-	t.Setenv("GIT_CONFIG_GLOBAL", os.DevNull)
-	t.Setenv("GIT_CONFIG_NOSYSTEM", "1")
 }
 
 // prepareUnbornReleaseFixture writes one profile's rendered build.sh and its
@@ -3810,7 +3879,7 @@ func remoteRefs(t *testing.T, remote string) string {
 }
 
 func TestFirstReleaseWithoutCommitsSetsUpstream(t *testing.T) {
-	useDefaultGitConfig(t)
+	t.Parallel()
 	for _, p := range allReleaseProfiles() {
 		t.Run(p.name, func(t *testing.T) {
 			dir := t.TempDir()
@@ -3841,7 +3910,7 @@ func TestFirstReleaseWithoutCommitsSetsUpstream(t *testing.T) {
 }
 
 func TestReleaseKeepsBranchPushWithUpstream(t *testing.T) {
-	useDefaultGitConfig(t)
+	t.Parallel()
 	for _, p := range allReleaseProfiles() {
 		t.Run(p.name, func(t *testing.T) {
 			dir := t.TempDir()
@@ -3869,7 +3938,7 @@ func TestReleaseKeepsBranchPushWithUpstream(t *testing.T) {
 var branchRetryPattern = regexp.MustCompile(`retry(:| with) git push -u origin HEAD`)
 
 func TestBranchPushRecoveryNamesChosenPush(t *testing.T) {
-	useDefaultGitConfig(t)
+	t.Parallel()
 	const hook = "#!/bin/sh\nwhile read -r old new ref; do\n  case \"$ref\" in refs/heads/*) echo 'branch pushes refused' >&2; exit 1 ;; esac\ndone\nexit 0\n"
 	for _, p := range allReleaseProfiles() {
 		t.Run(p.name, func(t *testing.T) {
@@ -3891,7 +3960,7 @@ func TestBranchPushRecoveryNamesChosenPush(t *testing.T) {
 }
 
 func TestPrepWithoutCommits(t *testing.T) {
-	useDefaultGitConfig(t)
+	t.Parallel()
 	for _, p := range allReleaseProfiles() {
 		args := []string{"prep", "v1.0.0", "first release"}
 		switch p.config.Stack {
@@ -3923,7 +3992,7 @@ func TestPrepWithoutCommits(t *testing.T) {
 }
 
 func TestDetachedHeadReleaseIsRefused(t *testing.T) {
-	useDefaultGitConfig(t)
+	t.Parallel()
 	for _, p := range allReleaseProfiles() {
 		t.Run(p.name, func(t *testing.T) {
 			dir := t.TempDir()
@@ -3940,29 +4009,50 @@ func TestDetachedHeadReleaseIsRefused(t *testing.T) {
 }
 
 func TestRenderedRustBuildSuitePasses(t *testing.T) {
+	t.Parallel()
 	files, err := canon.Render(canon.Config{Flavor: canon.Code, RepoName: "widget", Stack: "Rust", Utilities: true})
 	if err != nil {
 		t.Fatal(err)
 	}
 	dir := t.TempDir()
-	found := false
 	for _, file := range files {
-		mode := os.FileMode(0o644)
-		if file.Path == "build.sh" || strings.HasSuffix(file.Path, ".sh") {
-			mode = 0o755
-		}
 		if file.Path == "tests/build_cli.sh" {
-			found = true
+			t.Fatal("Rust render still ships tests/build_cli.sh")
+		}
+		mode := os.FileMode(0o644)
+		if strings.HasSuffix(file.Path, ".sh") {
+			mode = 0o755
 		}
 		writeBuildFixture(t, filepath.Join(dir, filepath.FromSlash(file.Path)), file.Content, mode)
 	}
-	if !found {
-		t.Fatal("Rust render omits tests/build_cli.sh")
+	suite := mustRead(t, filepath.Join(repoRoot(t), "internal/buildtest/testdata/rust-build-cli.sh"))
+	writeBuildFixture(t, filepath.Join(dir, "tests", "build_cli.sh"), suite, 0o755)
+	// The suite lives in govna test data and no consumer build runs it, so it
+	// runs here against the rendered build.sh under /bin/bash,
+	// Bash 3.2 on macOS, and under the PATH bash when its version differs.
+	shells := []string{"/bin/bash"}
+	if path, err := exec.LookPath("bash"); err == nil && bashVersion(t, path) != bashVersion(t, "/bin/bash") {
+		shells = append(shells, path)
 	}
-	out, err := run(t, dir, "", "tests/build_cli.sh")
-	if err != nil || !strings.Contains(out, "build CLI tests:") {
-		t.Fatalf("rendered Rust build suite: %v:\n%s", err, out)
+	for _, shell := range shells {
+		cmd := exec.Command(shell, "tests/build_cli.sh")
+		cmd.Dir = dir
+		cmd.Env = append(os.Environ(), "NO_COLOR=1", "TERM=dumb")
+		out, err := cmd.CombinedOutput()
+		if err != nil || !strings.Contains(string(out), "build CLI tests:") {
+			t.Fatalf("rendered Rust build suite under %s (%s): %v:\n%s", shell, bashVersion(t, shell), err, out)
+		}
 	}
+}
+
+// bashVersion prints the BASH_VERSION of the bash at path.
+func bashVersion(t *testing.T, path string) string {
+	t.Helper()
+	out, err := exec.Command(path, "-c", `printf '%s' "$BASH_VERSION"`).Output()
+	if err != nil {
+		t.Fatalf("read %s version: %v", path, err)
+	}
+	return string(out)
 }
 
 // fakeGoScript is the fake go toolchain shared by the rendered Go build tests.
@@ -4123,7 +4213,7 @@ func childBuildProfiles() []childBuildProfile {
 	return []childBuildProfile{
 		{name: "root Go", path: "build.sh", loader: source, tooling: []string{"build.sh"}},
 		{name: "Go", path: stacks + "go/build.sh.tmpl", loader: source, tooling: []string{"build.sh"}},
-		{name: "Rust", path: stacks + "rust/build.sh.tmpl", loader: source, tooling: []string{"build.sh", "tests/build_cli.sh"}},
+		{name: "Rust", path: stacks + "rust/build.sh.tmpl", loader: source, tooling: []string{"build.sh"}},
 		{name: "Swift", path: stacks + "swift/build.sh.tmpl", loader: swift, tooling: []string{"build.sh"}},
 		{name: "Terraform", path: stacks + "terraform/build.sh.tmpl", loader: source, tooling: []string{"build.sh"}},
 	}
@@ -4143,6 +4233,7 @@ func writeChildTooling(t *testing.T, root, dir string, profile childBuildProfile
 }
 
 func TestChildBuildHelperIsSharedByEveryStack(t *testing.T) {
+	t.Parallel()
 	root := repoRoot(t)
 	var want string
 	for _, profile := range childBuildProfiles() {
@@ -4162,6 +4253,7 @@ func TestChildBuildHelperIsSharedByEveryStack(t *testing.T) {
 }
 
 func TestChildRegistryReadersAgree(t *testing.T) {
+	t.Parallel()
 	root := repoRoot(t)
 	for _, fixture := range childRegistryFixtures {
 		if _, err := repository.ParseChildren([]byte(fixture.body)); (err == nil) != fixture.accept {
@@ -4187,6 +4279,7 @@ func TestChildRegistryReadersAgree(t *testing.T) {
 }
 
 func TestChildBuildHelperRunsMatchingChildren(t *testing.T) {
+	t.Parallel()
 	root := repoRoot(t)
 	for _, profile := range childBuildProfiles() {
 		t.Run(profile.name, func(t *testing.T) {
@@ -4258,6 +4351,7 @@ func TestChildBuildHelperRunsMatchingChildren(t *testing.T) {
 }
 
 func TestRenderedGoBuildRunsChildFirst(t *testing.T) {
+	t.Parallel()
 	root := repoRoot(t)
 	base := t.TempDir()
 	parent := filepath.Join(base, "parent")
@@ -4352,6 +4446,7 @@ func childOverrideCases(stack string) []childOverrideCase {
 }
 
 func TestChildOverrideChecksNameTheChild(t *testing.T) {
+	t.Parallel()
 	root := repoRoot(t)
 	for _, profile := range childBuildProfiles() {
 		stack := strings.TrimPrefix(profile.name, "root ")
@@ -4389,6 +4484,7 @@ func TestChildOverrideChecksNameTheChild(t *testing.T) {
 }
 
 func TestChildOverrideChecksGuardOnlyPrepAndRelease(t *testing.T) {
+	t.Parallel()
 	root := repoRoot(t)
 	for _, profile := range childBuildProfiles() {
 		script := string(mustRead(t, filepath.Join(root, profile.path)))
@@ -4406,6 +4502,7 @@ func TestChildOverrideChecksGuardOnlyPrepAndRelease(t *testing.T) {
 }
 
 func TestRenderedGoBuildSkipsTidyOnlyForChildWorkspace(t *testing.T) {
+	t.Parallel()
 	root := repoRoot(t)
 	script := mustRead(t, filepath.Join(root, "internal/canon/assets/overlays/code/stacks/go/build.sh.tmpl"))
 	for _, tc := range []struct {
@@ -4457,6 +4554,7 @@ func TestRenderedGoBuildSkipsTidyOnlyForChildWorkspace(t *testing.T) {
 }
 
 func TestGoLibraryReleasesFromItsTagAlone(t *testing.T) {
+	t.Parallel()
 	root := repoRoot(t)
 	dir := t.TempDir()
 	writeBuildFixture(t, filepath.Join(dir, "build.sh"), mustRead(t, filepath.Join(root, "internal/canon/assets/overlays/code/stacks/go/build.sh.tmpl")), 0o755)
@@ -4503,6 +4601,7 @@ func TestGoLibraryReleasesFromItsTagAlone(t *testing.T) {
 }
 
 func TestGoBuildReadsOneModulePathInAWorkspace(t *testing.T) {
+	t.Parallel()
 	root := repoRoot(t)
 	for _, path := range []string{"build.sh", "internal/canon/assets/overlays/code/stacks/go/build.sh.tmpl"} {
 		script := string(mustRead(t, filepath.Join(root, path)))
@@ -4576,6 +4675,7 @@ func runBareIdentifierScan(t *testing.T, dir string, script bareIdentifierScript
 }
 
 func TestBareIdentifierScanIsSharedByEveryScript(t *testing.T) {
+	t.Parallel()
 	root := repoRoot(t)
 	var want string
 	for _, script := range bareIdentifierScripts() {
@@ -4616,6 +4716,7 @@ func TestBareIdentifierScanIsSharedByEveryScript(t *testing.T) {
 }
 
 func TestBareIdentifierScanFindsOnlyDisallowedIdentifiers(t *testing.T) {
+	t.Parallel()
 	root := repoRoot(t)
 	changelog := "# Changelog\n\n| Version | Summary |\n|---------|---------|\n| Unreleased | |\n| 1.0.0 | AC12 shipped |\n"
 	files := map[string]string{
@@ -4741,6 +4842,7 @@ func TestBareIdentifierScanFindsOnlyDisallowedIdentifiers(t *testing.T) {
 }
 
 func TestBareIdentifierScanRunsBeforeFormatting(t *testing.T) {
+	t.Parallel()
 	for _, tc := range []struct{ stack, header string }{
 		{stack: "Rust", header: "==> Check Rust formatting"},
 		{stack: "Swift", header: "==> Check Swift formatting"},
@@ -4758,7 +4860,7 @@ func TestBareIdentifierScanRunsBeforeFormatting(t *testing.T) {
 				}
 			}
 			header := "  printf '%s\\n' \"$(yel7 '" + tc.header + "')\"\n"
-			guarded := "  _bare_id_check || return 1\n  printf '\\n'\n" + header
+			guarded := "  _bare_id_check || return 1\n  _plan_check || return 1\n  printf '\\n'\n" + header
 			if count := strings.Count(script, header); count == 0 || strings.Count(script, guarded) != count {
 				t.Fatalf("%s: %d formatting step(s), %d preceded by the bare identifier scan", tc.stack, count, strings.Count(script, guarded))
 			}
@@ -4767,6 +4869,7 @@ func TestBareIdentifierScanRunsBeforeFormatting(t *testing.T) {
 }
 
 func TestPrepStopsOnBareIdentifierBeforeAnyWrite(t *testing.T) {
+	t.Parallel()
 	root := repoRoot(t)
 	changelog := "# Changelog\n\n| Version | Summary |\n|---------|---------|\n| Unreleased | |\n"
 	for _, script := range bareIdentifierScripts() {
@@ -4806,6 +4909,7 @@ func TestPrepStopsOnBareIdentifierBeforeAnyWrite(t *testing.T) {
 }
 
 func TestRenderedProfilesHaveNoBareIdentifiers(t *testing.T) {
+	t.Parallel()
 	root := repoRoot(t)
 	configs := []canon.Config{{Flavor: canon.Doc, RepoName: "handbook"}}
 	for _, stack := range canon.Stacks() {
@@ -4959,6 +5063,7 @@ func runNoPackageBuild(t *testing.T, dir, path string, args ...string) (string, 
 }
 
 func TestNoPackageBuildSkipsStackStepsWithoutToolchain(t *testing.T) {
+	t.Parallel()
 	for _, p := range noPackageProfiles() {
 		t.Run(p.stack, func(t *testing.T) {
 			dir := writeNoPackageFixture(t, p)
@@ -4983,6 +5088,7 @@ func TestNoPackageBuildSkipsStackStepsWithoutToolchain(t *testing.T) {
 }
 
 func TestNoPackageBuildFailsWhenStackSourceExists(t *testing.T) {
+	t.Parallel()
 	for _, p := range noPackageProfiles() {
 		t.Run(p.stack, func(t *testing.T) {
 			dir := writeNoPackageFixture(t, p)
@@ -5010,6 +5116,7 @@ func TestNoPackageBuildFailsWhenStackSourceExists(t *testing.T) {
 }
 
 func TestNoPackageBuildIgnoresIgnoredStackSource(t *testing.T) {
+	t.Parallel()
 	for _, p := range noPackageProfiles() {
 		t.Run(p.stack, func(t *testing.T) {
 			dir := writeNoPackageFixture(t, p)
@@ -5027,7 +5134,7 @@ func TestNoPackageBuildIgnoresIgnoredStackSource(t *testing.T) {
 }
 
 func TestNoPackagePrepAndReleaseRunWithoutManifestOrToolchain(t *testing.T) {
-	useDefaultGitConfig(t)
+	t.Parallel()
 	const version, message = "v0.1.0", "AC1 adopt Govna"
 	for _, p := range noPackageProfiles() {
 		t.Run(p.stack, func(t *testing.T) {
@@ -5107,6 +5214,7 @@ func writeGoModOnlyFixture(t *testing.T, script []byte) (string, noPackageProfil
 }
 
 func TestGoBuildSkipsGoStepsWithGoModAndNoGoFile(t *testing.T) {
+	t.Parallel()
 	for name, script := range goModOnlyScripts(t) {
 		t.Run(name, func(t *testing.T) {
 			dir, p := writeGoModOnlyFixture(t, script)
@@ -5130,6 +5238,7 @@ func TestGoBuildSkipsGoStepsWithGoModAndNoGoFile(t *testing.T) {
 }
 
 func TestGoBuildRefusesTargetWithGoModAndNoGoFile(t *testing.T) {
+	t.Parallel()
 	const refusal = "build: no Go package exists yet; run build without target names"
 	for name, script := range goModOnlyScripts(t) {
 		t.Run(name, func(t *testing.T) {
@@ -5146,6 +5255,7 @@ func TestGoBuildRefusesTargetWithGoModAndNoGoFile(t *testing.T) {
 }
 
 func TestGoBuildRunsGoStepsWithGoModAndGoFile(t *testing.T) {
+	t.Parallel()
 	for name, script := range goModOnlyScripts(t) {
 		t.Run(name, func(t *testing.T) {
 			dir, p := writeGoModOnlyFixture(t, script)
@@ -5162,7 +5272,7 @@ func TestGoBuildRunsGoStepsWithGoModAndGoFile(t *testing.T) {
 }
 
 func TestGoPrepAndReleaseRunWithGoModAndNoGoFile(t *testing.T) {
-	useDefaultGitConfig(t)
+	t.Parallel()
 	const version, message = "v0.1.0", "AC1 adopt Govna"
 	dir, p := writeGoModOnlyFixture(t, nil)
 	acFile := filepath.Join(dir, "govna", "ac1-adopt-govna.md")
@@ -5257,6 +5367,7 @@ func buildExitCode(t *testing.T, err error) int {
 }
 
 func TestMarkdownBuildRunsOnlyMarkdownChecksWithoutToolchain(t *testing.T) {
+	t.Parallel()
 	for _, p := range markdownModeProfiles() {
 		t.Run(p.stack, func(t *testing.T) {
 			dir := writeMarkdownModeFixture(t, p)
@@ -5288,6 +5399,7 @@ func TestMarkdownBuildRunsOnlyMarkdownChecksWithoutToolchain(t *testing.T) {
 }
 
 func TestMarkdownBuildRefusesNonMarkdownChange(t *testing.T) {
+	t.Parallel()
 	for _, p := range markdownModeProfiles() {
 		t.Run(p.stack, func(t *testing.T) {
 			path := toolchainFreePath(t, p.toolchain)
@@ -5330,6 +5442,7 @@ func TestMarkdownBuildRefusesNonMarkdownChange(t *testing.T) {
 }
 
 func TestMarkdownBuildFailsOnBareIdentifierAndRefusesTargets(t *testing.T) {
+	t.Parallel()
 	for _, p := range markdownModeProfiles() {
 		t.Run(p.stack, func(t *testing.T) {
 			path := toolchainFreePath(t, p.toolchain)
@@ -5352,6 +5465,7 @@ func TestMarkdownBuildFailsOnBareIdentifierAndRefusesTargets(t *testing.T) {
 }
 
 func TestMarkdownBuildRunsInNoPackageState(t *testing.T) {
+	t.Parallel()
 	for _, p := range noPackageProfiles() {
 		t.Run(p.stack, func(t *testing.T) {
 			dir := writeNoPackageFixture(t, p)
@@ -5365,6 +5479,7 @@ func TestMarkdownBuildRunsInNoPackageState(t *testing.T) {
 }
 
 func TestBuildRefusesUnsupportedOptionNamingEveryBuildFlag(t *testing.T) {
+	t.Parallel()
 	for _, p := range markdownModeProfiles() {
 		t.Run(p.stack, func(t *testing.T) {
 			dir := writeMarkdownModeFixture(t, p)
@@ -5443,6 +5558,7 @@ func pathSnapshot(t *testing.T, root string, skip ...string) string {
 }
 
 func TestOrdinaryBuildsLeaveGitMetadataUnchanged(t *testing.T) {
+	t.Parallel()
 	for _, p := range markdownModeProfiles() {
 		t.Run(p.stack, func(t *testing.T) {
 			var dir, path string
