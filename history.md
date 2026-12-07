@@ -2,6 +2,37 @@
 
 One section per release, newest first: what the release added, changed, removed, or deferred in the product, its design, and its code, and why. Governance, toolchain, and release mechanics stay in `CHANGELOG.md` and git. Settled design is in `arch.md`. Search it to learn why a release changed the product.
 
+## v0.88.0
+
+Added:
+- Every canon `build.sh`, and govna's own, stops on Bash older than 5.0 before any other code,
+  naming the version found and how to install a newer Bash.
+- `README.md` names Bash 5.0 or later for `./build.sh`, with `brew install bash` for macOS.
+- A deferred `plan.md` idea: a mini monorepo for govna and its companion tools.
+- An open `plan.md` idea: a shared bash core for the build templates, with a small adapter per stack.
+
+Changed:
+- The Swift `build.sh` runs `main` only when executed, so a test can source it, as with every other template.
+- Canon v0.125.0.
+
+Removed:
+- The promise that the build scripts run on Bash 3.2, from `arch.md`, `govna/canon-spec.md`,
+  the overlay READMEs, the DOC `release.md`, and the template headers.
+- The `gard` note and the "Guardrail Tool" paragraph from `arch.md`, because `gard` is being retired.
+
+Decisions:
+- Bash 5.0 is the minimum: later shared-core steps need its features, and every current Homebrew or Linux Bash meets it.
+- Stock `awk` stays: its one UTF-8 gap has a byte-count fix, and `gawk` would add an install on Linux too.
+- An installed `govna build` is rejected for the shared core, because one installed version would run one logic for repos
+  at different canon versions.
+- A shared bash core comes before any port to Go or Python; five drifting copies cost more than bash does.
+- The mini monorepo is deferred, because retiring `gard` already eased the cross-repo work.
+
+Risks:
+- A machine whose first `bash` on `PATH` is older than 5.0 gets the install hint instead of a build.
+- The old-Bash stop test skips on a machine whose `/bin/bash` is 5.0 or later, such as most Linux systems.
+- `TestGoPrepDryRunWritesNoGitObjects` failed once when Git's background maintenance removed a lock file mid-walk.
+
 ## v0.87.0
 
 Added:

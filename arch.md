@@ -36,7 +36,7 @@ One dependency-free Go module handles the complete workflow. It selects the CODE
 - `cmd/govna/main.go`: executable entry point and command runner
 - `plan.md`: ideas to explore, deferred and open
 - `history.md`: per-release record of product changes, decisions, and risks, written during Package
-- `build.sh`: self-contained build / release-prep / release script (Bash 3.2+, no external tools)
+- `build.sh`: self-contained build / release-prep / release script (Bash 5.0+, no external tools)
 - `govna/development-cycle.md`: workflow from roadmap through release
 - `govna/ac-template.md`: acceptance-criteria template for new work
 - `govna/build-release.md`: build, test, and release rules
@@ -183,8 +183,6 @@ Note: the canon stays guidance for these reasons.
 - Baseline hashes detect drift rather than authorship.
 - Hard boundaries such as commits, GitHub writes, and governed-path edits hold only through controls outside the model.
 
-Note: `gard`, a separate tool, holds those controls; `### Contract Rationale` "Guardrail Tool" describes it.
-
 ### Canon Delivery
 
 - Deliver canon to each adopted repository as committed files rendered by the executable.
@@ -279,8 +277,6 @@ Missing, incomplete, stale, or uncertain evidence still requires applicable reva
 **Two-Role Caveat.** This model assumes the Operator can hold both creation and review across long horizons without colluding with itself. If standards slip or obvious issues are missed, do not reshuffle roles — give the Operator better tools (persistent docs, checklists, contract docs) and tighter scope. That condition is now met: the `### Consultation` protocol, with `parle` as the canon's default consultation tool, gives the Operator an independent read-only reviewer at each Director `consult`. The two-role model stays in force until the Director decides whether to add a reviewer role; the review-depth evidence below is the starting point for that decision.
 
 **Consultation Tool.** Govna sets the consultation policy, and `parle` runs the exchange. Govna controls authorization, reviewer choice, settled context, review handling, and the relay fallback. `parle` handles reviewer sessions, request guidance, answer delivery, exchange limits, and cleanup. `parle` v0.5.1 or later is the default tool, and a repository can name another in `## Project Rules`. When the tool cannot run, the agent relays the request through the Director. Govna requires no `parle` installation and adds no code dependency on it. Command mechanics stay in `parle`'s help, guide, and call output, not in the canon.
-
-**Guardrail Tool.** Govna sets the authorization policy, and `gard` enforces the command boundaries it supports. Govna controls which actions need the Director's approval and which keyword authorizes them. `gard` gates those commands through harness hooks, Claude Code first and Codex next. `gard` is the recommended companion, and Govna works without it. `gard` cannot see the Director's release keyword, so a release exemption is a standing grant that trusts the agent to wait for it. Govna never requires, reads, installs, or configures `gard`. `gard` keeps its own map of canon gates for each canon version, chosen by `canon_version` in `govna/metadata.txt`, and parses no `AGENTS.md` prose. Its coverage report never changes a gate, and `govna audit` reads nothing from `gard`.
 
 **Review-Depth Evidence.** In 2026-12 the Director suspected that the contract weakens an agent's adversarial checks: automatic advancement, evidence reuse, the one-sentence clean Ratify, and the many form rules might push the agent to close work instead of trying to break it. A trial tested this on four changes from v0.77.0 to v0.80.0. Each was rebuilt in a scratch clone at its parent commit. A fresh Govna-loaded Claude session ran the phase in the clone. `parle compare` sent the same task to a fresh Claude reviewer and a fresh Codex reviewer, which read the contract as data.
 

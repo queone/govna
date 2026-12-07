@@ -1,6 +1,10 @@
 #!/usr/bin/env bash
 # build.sh — canonical SwiftPM build, release-prep, and release tooling.
-# Targets Bash 3.2+ and delegates language work to Swift 6.
+# Requires Bash 5.0 or later and delegates language work to Swift 6.
+if [ "${BASH_VERSINFO[0]}" -lt 5 ]; then
+  printf 'build.sh: needs Bash 5.0 or later; this is Bash %s (%s). Install a newer Bash, such as with brew install bash, put it first on PATH, and rerun ./build.sh.\n' "$BASH_VERSION" "$BASH" >&2
+  exit 1
+fi
 set -euo pipefail
 
 _rel_assume_yes=0
@@ -1326,4 +1330,6 @@ main() {
   esac
 }
 
-main "$@"
+if [ "${BASH_SOURCE[0]}" = "${0}" ]; then
+  main "$@"
+fi

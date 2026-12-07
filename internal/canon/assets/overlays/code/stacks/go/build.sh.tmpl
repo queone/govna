@@ -2,13 +2,17 @@
 # build.sh — self-contained build / release / release-prep tooling.
 #
 # All logic lives here as focused functions behind a guarded main.
-# Targets Bash 3.2+ (macOS system bash): no associative arrays, mapfile,
-# ${var^^}, or &>>.
+# Requires Bash 5.0 or later; the check below stops an older Bash with an
+# install hint.
 #
 # Dispatch:
 #   ./build.sh [target ...] [-v|--verbose]      build + validate
 #   ./build.sh prep [flags] vX.Y.Z "message"    stage a release
 #   ./build.sh vX.Y.Z "message" [--yes|-y]      run the release
+if [ "${BASH_VERSINFO[0]}" -lt 5 ]; then
+  printf 'build.sh: needs Bash 5.0 or later; this is Bash %s (%s). Install a newer Bash, such as with brew install bash, put it first on PATH, and rerun ./build.sh.\n' "$BASH_VERSION" "$BASH" >&2
+  exit 1
+fi
 set -euo pipefail
 
 _rel_tag_for_recovery=''

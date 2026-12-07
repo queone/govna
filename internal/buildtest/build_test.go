@@ -11,6 +11,7 @@ import (
 	"runtime"
 	"slices"
 	"sort"
+	"strconv"
 	"strings"
 	"syscall"
 	"testing"
@@ -23,7 +24,22 @@ import (
 // TestMain hides global and system Git config from every test, so a release
 // sees default settings such as an unset push.autoSetupRemote. The tests run
 // in parallel, so each cannot set this for itself.
+// bash5 is the first Bash on PATH, which must be version 5 or later because
+// every build script stops on an older Bash.
+var bash5 string
+
 func TestMain(m *testing.M) {
+	if path, err := exec.LookPath("bash"); err == nil {
+		if out, err := exec.Command(path, "-c", `printf '%s' "${BASH_VERSINFO[0]}"`).Output(); err == nil {
+			if major, err := strconv.Atoi(string(out)); err == nil && major >= 5 {
+				bash5 = path
+			}
+		}
+	}
+	if bash5 == "" {
+		fmt.Fprintln(os.Stderr, "buildtest: the build scripts need Bash 5.0 or later first on PATH; install one, such as with brew install bash, and rerun")
+		os.Exit(1)
+	}
 	for name, value := range map[string]string{"GIT_CONFIG_GLOBAL": os.DevNull, "GIT_CONFIG_NOSYSTEM": "1"} {
 		if err := os.Setenv(name, value); err != nil {
 			fmt.Fprintf(os.Stderr, "buildtest: set %s: %v\n", name, err)
@@ -41,7 +57,7 @@ func repoRoot(t *testing.T) string {
 
 func run(t *testing.T, dir string, input string, args ...string) (string, error) {
 	t.Helper()
-	cmd := exec.Command("/bin/bash", args...)
+	cmd := exec.Command(bash5, args...)
 	cmd.Dir = dir
 	cmd.Stdin = strings.NewReader(input)
 	cmd.Env = append(os.Environ(), "NO_COLOR=1", "TERM=dumb")
@@ -65,7 +81,7 @@ func TestSupportedProfileCommandParity(t *testing.T) {
 			name: "DOC", claimsPath: "govna/release.md",
 			config: canon.Config{Flavor: canon.Doc, RepoName: "handbook"},
 			bindings: []binding{
-				{claim: "`build.sh` is self-contained Bash 3.2+ tooling.", implementation: "_prep_parse_ac_refs()", regression: "TestRenderedPrepCompositeACReferences"},
+				{claim: "`build.sh` is self-contained Bash 5.0+ tooling.", implementation: bashGateLine, regression: "TestBuildScriptsStopOnOldBash"},
 				{claim: "Reject a release whose tag, message, or CHANGELOG row prep did not prepare in the current repository before the approval prompt.", implementation: "_release_validate_prepared", regression: "TestNonGoReleaseRefusesUnpreparedTagAndMessage"},
 				{claim: "Append `--yes` or `-y` to skip that prompt only for an agent-run release under `AGENTS.md` `### Agent Release`.", implementation: "-y | --yes) _rel_assume_yes=1", regression: "TestNonGoReleaseYesSkipsOnlyThePrompt"},
 				{claim: "Refuse a release from a detached `HEAD` before the approval prompt.", implementation: "_rel_refuse_detached_head || return 1", regression: "TestDetachedHeadReleaseIsRefused"},
@@ -153,6 +169,7 @@ func TestSupportedProfileCommandParity(t *testing.T) {
 				binding{claim: "Scan only root `AGENTS.md`, `README.md`, `plan.md`, `CHANGELOG.md`, and every Markdown file under `govna/` for bare AC, AT, and IE identifiers.", implementation: "AGENTS.md | README.md | plan.md | CHANGELOG.md | govna/*) ;;", regression: scanTest},
 				binding{claim: "Keep the scan in one helper block that differs from the CODE block only in its file list.", implementation: strings.TrimSuffix(bareIdentifierDocBlockStart, "\n"), regression: "TestBareIdentifierScanIsSharedByEveryScript"},
 				binding{claim: "Stop prep on each identifier that the `AGENTS.md` bare-identifier rules do not allow.", implementation: "bare identifier scan found %s issue(s)", regression: scanTest},
+				binding{claim: "Require Bash 5.0 or later in the self-contained build script, through a version check that runs under any Bash.", implementation: bashGateLine, regression: "TestBuildScriptsStopOnOldBash"},
 				binding{claim: "Prep runs two automated checks: the Markdown identifier scan of governed Markdown and the `plan.md` check.", implementation: "_bare_id_check || return 1", regression: "TestPrepStopsOnBareIdentifierBeforeAnyWrite"},
 				binding{claim: "Run the `plan.md` check in `## plan.md Check` right after the Markdown identifier scan at the start of every prep.", implementation: "_plan_check || return 1", regression: "TestRenderedPlanCheckPerStack"},
 				binding{claim: "Sweep each `plan.md` IE item whose AC pointer, on any of its lines, matches: its first line through its indented later lines.", implementation: "isitem = ($0 ~ /^- IE[0-9]+: /)", regression: "TestRenderedSweepRemovesWrappedPointerItems"},
@@ -173,6 +190,7 @@ func TestSupportedProfileCommandParity(t *testing.T) {
 			binding{claim: "Keep the check in one fragment that every build script renders.", implementation: strings.TrimSuffix(planCheckBlockStart, "\n"), regression: "TestPlanCheckIsSharedByEveryScript"},
 			binding{claim: "Fail on each line over 120 characters outside a fenced code block.", implementation: "wrap it at a space within 120 characters", regression: "TestRenderedPlanCheckPerStack"},
 			binding{claim: "Fail on a `## Product Direction` heading in a CODE `plan.md`.", implementation: "## Product Direction belongs in arch.md", regression: "TestRenderedPlanCheckPerStack"},
+			binding{claim: "Require Bash 5.0 or later in self-contained build scripts, through a version check that runs under any Bash.", implementation: bashGateLine, regression: "TestBuildScriptsStopOnOldBash"},
 			binding{claim: "Sweep each `plan.md` IE item whose AC pointer, on any of its lines, matches: its first line through its indented later lines.", implementation: "isitem = ($0 ~ /^- IE[0-9]+: /)", regression: "TestRenderedSweepRemovesWrappedPointerItems"},
 		)
 	}
@@ -202,7 +220,7 @@ func TestSupportedProfileCommandParity(t *testing.T) {
 			if script == "" || claims == "" {
 				t.Fatalf("render omits build.sh or %s", profile.claimsPath)
 			}
-			check := exec.Command("/bin/bash", "-n")
+			check := exec.Command(bash5, "-n")
 			check.Stdin = strings.NewReader(script)
 			if output, err := check.CombinedOutput(); err != nil {
 				t.Fatalf("rendered build syntax: %v: %s", err, output)
@@ -410,7 +428,7 @@ func TestRenderedGoHelperClosure(t *testing.T) {
 	if got := closure.referenceNames(); strings.Join(got, "\n") != strings.Join(wantReferences, "\n") {
 		t.Fatalf("helper references:\n%s\nwant:\n%s", strings.Join(got, "\n"), strings.Join(wantReferences, "\n"))
 	}
-	if out, err := exec.Command("/bin/bash", "-n", path).CombinedOutput(); err != nil {
+	if out, err := exec.Command(bash5, "-n", path).CombinedOutput(); err != nil {
 		t.Fatalf("bash syntax: %v: %s", err, out)
 	}
 }
@@ -539,7 +557,7 @@ func TestRenderedGoBuildExecutesWithoutNetwork(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	cmd := exec.Command("/bin/bash", "./build.sh")
+	cmd := exec.Command(bash5, "./build.sh")
 	cmd.Dir = dir
 	cmd.Env = append(os.Environ(),
 		"NO_COLOR=1",
@@ -644,7 +662,7 @@ func TestRenderedGoBuildExecutesWithoutNetwork(t *testing.T) {
 		t.Fatalf("shared package produced an installed utility: %v", statErr)
 	}
 
-	scoped := exec.Command("/bin/bash", "./build.sh", "zeta")
+	scoped := exec.Command(bash5, "./build.sh", "zeta")
 	scoped.Dir = dir
 	scoped.Env = cmd.Env
 	scopedOut, scopedErr := scoped.CombinedOutput()
@@ -686,7 +704,7 @@ func TestRenderedGoBuildExecutesWithoutNetwork(t *testing.T) {
 		{"path-containing target", []string{"../cmd/zeta"}, "invalid target"},
 	} {
 		t.Run(rejected.name, func(t *testing.T) {
-			invalid := exec.Command("/bin/bash", append([]string{"./build.sh"}, rejected.args...)...)
+			invalid := exec.Command(bash5, append([]string{"./build.sh"}, rejected.args...)...)
 			invalid.Dir = dir
 			invalid.Env = cmd.Env
 			invalidOut, invalidErr := invalid.CombinedOutput()
@@ -710,7 +728,7 @@ func TestRenderedGoBuildExecutesWithoutNetwork(t *testing.T) {
 	validWidgetMain := mustRead(t, widgetMain)
 	writeBuildFixture(t, widgetMain, []byte("package main\n\nconst programVersion = \"invalid\"\n\nfunc main() {}\n"), 0o644)
 	traceBeforeDeclarationFailure := string(mustRead(t, trace))
-	declarationFailure := exec.Command("/bin/bash", "./build.sh")
+	declarationFailure := exec.Command(bash5, "./build.sh")
 	declarationFailure.Dir = dir
 	declarationFailure.Env = cmd.Env
 	declarationOut, declarationErr := declarationFailure.CombinedOutput()
@@ -732,7 +750,7 @@ func TestRenderedGoBuildExecutesWithoutNetwork(t *testing.T) {
 		{"installation", "FAKE_MV_FAIL=1", "injected install failure"},
 	} {
 		t.Run(failure.name+" failure cleanup", func(t *testing.T) {
-			failed := exec.Command("/bin/bash", "./build.sh")
+			failed := exec.Command(bash5, "./build.sh")
 			failed.Dir = dir
 			failed.Env = append(cmd.Env, failure.env)
 			failedOut, failedErr := failed.CombinedOutput()
@@ -744,7 +762,7 @@ func TestRenderedGoBuildExecutesWithoutNetwork(t *testing.T) {
 		})
 	}
 
-	compileFailure := exec.Command("/bin/bash", "./build.sh")
+	compileFailure := exec.Command(bash5, "./build.sh")
 	compileFailure.Dir = dir
 	compileFailure.Env = append(cmd.Env, "FAKE_BUILD_FAIL_TARGET=widget")
 	compileOut, compileErr := compileFailure.CombinedOutput()
@@ -753,7 +771,7 @@ func TestRenderedGoBuildExecutesWithoutNetwork(t *testing.T) {
 	}
 	assertInstalledUtilitiesUnchanged(t, gopath, installedBeforeFailures)
 
-	invalidVersion := exec.Command("/bin/bash", "./build.sh")
+	invalidVersion := exec.Command(bash5, "./build.sh")
 	invalidVersion.Dir = dir
 	invalidVersion.Env = append(cmd.Env, "FAKE_BAD_VERSION_TARGET=widget")
 	invalidOut, invalidErr := invalidVersion.CombinedOutput()
@@ -774,7 +792,7 @@ func TestRenderedGoBuildExecutesWithoutNetwork(t *testing.T) {
 		}, []string{"staticcheck found issues"}},
 		{"issue", []string{"cmd/alpha/main.go:3:7: const programVersion is unused (U1000)\n", "staticcheck found issues\n"}, []string{"cannot decode export data", "fix: keep go.mod"}},
 	} {
-		mismatch := exec.Command("/bin/bash", "./build.sh")
+		mismatch := exec.Command(bash5, "./build.sh")
 		mismatch.Dir = dir
 		mismatch.Env = append(append([]string{}, cmd.Env...), "FAKE_STATICCHECK_FAIL="+tc.mode)
 		mismatchOut, mismatchErr := mismatch.CombinedOutput()
@@ -795,7 +813,7 @@ func TestRenderedGoBuildExecutesWithoutNetwork(t *testing.T) {
 	assertInstalledUtilitiesUnchanged(t, gopath, installedBeforeFailures)
 	assertNoGoBuildArtifacts(t, tmpRoot, gopath)
 
-	fixed := exec.Command("/bin/bash", "./build.sh")
+	fixed := exec.Command(bash5, "./build.sh")
 	fixed.Dir = dir
 	fixed.Env = append(append([]string{}, cmd.Env...), "FAKE_FIX_FILE=internal/domain/domain.go")
 	fixedOut, fixedErr := fixed.CombinedOutput()
@@ -813,7 +831,7 @@ func TestRenderedGoBuildExecutesWithoutNetwork(t *testing.T) {
 	if err := os.Remove(trace); err != nil {
 		t.Fatal(err)
 	}
-	bare := exec.Command("/bin/bash", "./build.sh")
+	bare := exec.Command(bash5, "./build.sh")
 	bare.Dir = dir
 	bare.Env = cmd.Env
 	bareOut, bareErr := bare.CombinedOutput()
@@ -972,7 +990,7 @@ exec /bin/chmod "$@"
 				writeBuildFixture(t, filepath.Join(fakeBin, "go"), []byte(fakeGo), 0o755)
 				writeBuildFixture(t, filepath.Join(fakeBin, "chmod"), []byte(fakeChmod), 0o755)
 
-				cmd := exec.Command("/bin/bash", "./build.sh", "widget")
+				cmd := exec.Command(bash5, "./build.sh", "widget")
 				cmd.Dir = dir
 				cmd.Env = append(os.Environ(),
 					"NO_COLOR=1",
@@ -1175,7 +1193,7 @@ func TestGoPrepIsBookkeepingOnlyAndEmitsShellSafeCommand(t *testing.T) {
 	fakeBin := filepath.Join(t.TempDir(), "fakebin")
 	trace := filepath.Join(t.TempDir(), "go.trace")
 	writeBuildFixture(t, filepath.Join(fakeBin, "go"), []byte("#!/bin/bash\nprintf '%s\\n' \"$*\" >>\"$FAKE_TRACE\"\nexit 97\n"), 0o755)
-	cmd := exec.Command("/bin/bash", "./build.sh", "prep", "v1.2.3", message)
+	cmd := exec.Command(bash5, "./build.sh", "prep", "v1.2.3", message)
 	cmd.Dir = dir
 	cmd.Env = append(os.Environ(), "NO_COLOR=1", "TERM=dumb", "FAKE_TRACE="+trace, "PATH="+fakeBin+":"+os.Getenv("PATH"))
 	out, err := cmd.CombinedOutput()
@@ -1215,7 +1233,7 @@ func TestGoPrepIsBookkeepingOnlyAndEmitsShellSafeCommand(t *testing.T) {
 	if commandLine == "" {
 		t.Fatalf("release command missing: %s", output)
 	}
-	probe := exec.Command("/bin/bash", "-c", `eval "set -- $REPRO"; printf '%s\n%s\n%s\n' "$#" "$1" "$2"`)
+	probe := exec.Command(bash5, "-c", `eval "set -- $REPRO"; printf '%s\n%s\n%s\n' "$#" "$1" "$2"`)
 	probe.Env = append(os.Environ(), "REPRO="+commandLine)
 	decoded, err := probe.CombinedOutput()
 	if err != nil || string(decoded) != "2\nv1.2.3\n"+message+"\n" {
@@ -1361,7 +1379,7 @@ _prep_validate_ac_selection "$PWD" "" "" && printf 'accepted\n'
 		writeBuildFixture(t, filepath.Join(dir, "build.sh"), mustRead(t, filepath.Join(root, "internal/canon/assets/overlays/code/stacks/swift/build.sh.tmpl")), 0o755)
 		writeBuildFixture(t, filepath.Join(dir, "CHANGELOG.md"), []byte("# Changelog\n\n| Version | Summary |\n|---|---|\n| Unreleased | |\n"), 0o644)
 		writeBuildFixture(t, filepath.Join(dir, "govna", "ac70-first.md"), []byte("fixture\n"), 0o644)
-		command := `eval "$(sed '/^main "$@"/,$d' ./build.sh)"
+		command := `source ./build.sh
 refs=$(_prep_refs 'fix help typo')
 printf 'refs:[%s]\n' "$refs"
 _prep_apply v1.2.3 'fix help typo'
@@ -1495,24 +1513,16 @@ func TestRenderedSweepKeepsOneBlankLineBetweenIEs(t *testing.T) {
 	}
 	stacks := []struct {
 		name, path, sweep string
-		stripMain         bool
 	}{
-		{"Go", "internal/canon/assets/overlays/code/stacks/go/build.sh.tmpl", `_prep_remove_ie_lines "$PWD" "$lines"`, false},
-		{"Terraform", "internal/canon/assets/overlays/code/stacks/terraform/build.sh.tmpl", `_prep_remove_ie_lines "$PWD" "$lines"`, false},
-		{"DOC", "internal/canon/assets/overlays/doc/files/build.sh.tmpl", `_prep_remove_ie_lines "$PWD" "$lines"`, false},
-		{"Rust", "internal/canon/assets/overlays/code/stacks/rust/build.sh.tmpl", `_color_init && _remove_plan_pointers "$refs"`, false},
-		{"Swift", "internal/canon/assets/overlays/code/stacks/swift/build.sh.tmpl", `_prep_remove_plan_pointers AC70 && _prep_remove_plan_pointers AC71`, true},
+		{"Go", "internal/canon/assets/overlays/code/stacks/go/build.sh.tmpl", `_prep_remove_ie_lines "$PWD" "$lines"`},
+		{"Terraform", "internal/canon/assets/overlays/code/stacks/terraform/build.sh.tmpl", `_prep_remove_ie_lines "$PWD" "$lines"`},
+		{"DOC", "internal/canon/assets/overlays/doc/files/build.sh.tmpl", `_prep_remove_ie_lines "$PWD" "$lines"`},
+		{"Rust", "internal/canon/assets/overlays/code/stacks/rust/build.sh.tmpl", `_color_init && _remove_plan_pointers "$refs"`},
+		{"Swift", "internal/canon/assets/overlays/code/stacks/swift/build.sh.tmpl", `_prep_remove_plan_pointers AC70 && _prep_remove_plan_pointers AC71`},
 	}
 	for _, stack := range stacks {
 		t.Run(stack.name, func(t *testing.T) {
 			script := string(mustRead(t, filepath.Join(root, stack.path)))
-			if stack.stripMain {
-				body, ok := strings.CutSuffix(script, "main \"$@\"\n")
-				if !ok {
-					t.Fatalf("%s template does not end with its main call", stack.name)
-				}
-				script = body
-			}
 			for _, tc := range cases {
 				t.Run(tc.name, func(t *testing.T) {
 					dir := t.TempDir()
@@ -1668,7 +1678,7 @@ printf 'refs:\n%%s\nfiles:\n' "$refs"
 		for _, name := range []string{"ac70-first.md", "ac71-second.md", "ac72-unrelated.md"} {
 			writeBuildFixture(t, filepath.Join(dir, "govna", name), []byte("fixture\n"), 0o644)
 		}
-		command := `eval "$(sed '/^main "$@"/,$d' ./build.sh)"
+		command := `source ./build.sh
 refs=$(_prep_refs 'AC71+AC70+AC71 delivered result')
 printf 'refs:\n%s\n' "$refs"
 _prep_apply v1.2.3 'AC71+AC70+AC71 delivered result'
@@ -1690,7 +1700,7 @@ func TestRenderedReleaseMessageByteBoundary(t *testing.T) {
 	t.Parallel()
 	root := repoRoot(t)
 	sourceLoader := "source ./build.sh\n"
-	swiftLoader := "eval \"$(sed '/^main \\\"$@\\\"/,$d' ./build.sh)\"\n"
+	swiftLoader := "source ./build.sh\n"
 	validatorProbe := strings.Join([]string{
 		"_validate_release_inputs prep v1.2.3 \"$1\" >/dev/null 2>&1 || exit 10",
 		"_validate_release_inputs prep v1.2.3 \"$2\" >/dev/null 2>&1 && exit 11",
@@ -1777,7 +1787,7 @@ func TestReleaseCommandEmissionStandardized(t *testing.T) {
 	t.Parallel()
 	root := repoRoot(t)
 	sourceLoader := "source ./build.sh\n"
-	swiftLoader := "eval \"$(sed '/^main \\\"$@\\\"/,$d' ./build.sh)\"\n"
+	swiftLoader := "source ./build.sh\n"
 	probe := strings.Join([]string{
 		"type _color_init >/dev/null 2>&1 && _color_init",
 		`msg="$1"`,
@@ -2051,7 +2061,7 @@ func TestGoReleaseCreatesFirstCommitInRepositoryWithoutCommits(t *testing.T) {
 		t.Fatal(err)
 	}
 	writeBuildFixture(t, filepath.Join(fakeBin, "go"), []byte(fakeReleaseGo), 0o755)
-	release := exec.Command("/bin/bash", "./build.sh", "v1.0.0", message)
+	release := exec.Command(bash5, "./build.sh", "v1.0.0", message)
 	release.Dir = dir
 	release.Stdin = strings.NewReader("y\n")
 	release.Env = append(os.Environ(),
@@ -2309,7 +2319,7 @@ func TestReleaseBinaryProvenanceVerification(t *testing.T) {
 	gitFixture(t, dir, "config", "user.email", "fixture@example.com")
 	gitFixture(t, dir, "add", ".")
 	gitFixture(t, dir, "commit", "-qm", "release")
-	cmd := exec.Command("/bin/bash", "-c", "source ./tooling.sh; _color_init; revision=$(git rev-parse HEAD); _validate_binary_provenance ./widget \"$revision\" fixture")
+	cmd := exec.Command(bash5, "-c", "source ./tooling.sh; _color_init; revision=$(git rev-parse HEAD); _validate_binary_provenance ./widget \"$revision\" fixture")
 	cmd.Dir = dir
 	cmd.Env = append(os.Environ(), "NO_COLOR=1", "TERM=dumb", "PATH="+fakebin+":"+os.Getenv("PATH"))
 	if out, err := cmd.CombinedOutput(); err != nil {
@@ -2409,7 +2419,7 @@ _release_compile_validate_install v1.2.3 || rc=$?
 _cleanup_build_owned
 exit "$rc"
 `
-	cmd := exec.Command("/bin/bash", "-c", command)
+	cmd := exec.Command(bash5, "-c", command)
 	cmd.Dir = dir
 	cmd.Env = append(os.Environ(),
 		"NO_COLOR=1",
@@ -2463,7 +2473,7 @@ exit "$rc"
 
 	colorGopath := filepath.Join(external, "color-gopath")
 	colorTrace := filepath.Join(external, "color.trace")
-	colored := exec.Command("/bin/bash", "-c", command)
+	colored := exec.Command(bash5, "-c", command)
 	colored.Dir = dir
 	colored.Env = append(environWithout("NO_COLOR", "TERM", "COLORTERM"),
 		"GOVNA_FORCE_TTY=1",
@@ -2492,7 +2502,7 @@ exit "$rc"
 
 	dirtyGopath := filepath.Join(external, "dirty-gopath")
 	dirtyTrace := filepath.Join(external, "dirty.trace")
-	dirty := exec.Command("/bin/bash", "-c", command)
+	dirty := exec.Command(bash5, "-c", command)
 	dirty.Dir = dir
 	dirty.Env = append(os.Environ(),
 		"NO_COLOR=1",
@@ -2513,7 +2523,7 @@ exit "$rc"
 
 	badHelpGopath := filepath.Join(external, "bad-help-gopath")
 	badHelpTrace := filepath.Join(external, "bad-help.trace")
-	badHelp := exec.Command("/bin/bash", "-c", command)
+	badHelp := exec.Command(bash5, "-c", command)
 	badHelp.Dir = dir
 	badHelp.Env = append(os.Environ(),
 		"NO_COLOR=1",
@@ -2552,7 +2562,7 @@ trap '_release_signal_exit 143' TERM
 kill -TERM $$
 exit 99
 `
-	cmd := exec.Command("/bin/bash", "-c", command)
+	cmd := exec.Command(bash5, "-c", command)
 	cmd.Dir = dir
 	cmd.Env = append(os.Environ(), "OWNED_RELEASE="+owned, "INSTALL_STAGING="+staging)
 	out, err := cmd.CombinedOutput()
@@ -3124,7 +3134,7 @@ func TestRenderedGoHelpProbeRejectsEachDefect(t *testing.T) {
 				stub = helpStub(tc.help)
 			}
 			writeBuildFixture(t, filepath.Join(dir, "compiled"), []byte(stub), 0o755)
-			cmd := exec.Command("/bin/bash", "-c", "source ./tooling.sh; _color_init; _validate_utility_help_output ./compiled widget 1.2.3")
+			cmd := exec.Command(bash5, "-c", "source ./tooling.sh; _color_init; _validate_utility_help_output ./compiled widget 1.2.3")
 			cmd.Dir = dir
 			cmd.Env = append(os.Environ(), "NO_COLOR=1", "TERM=dumb", "TMPDIR="+tmpRoot)
 			out, err := cmd.CombinedOutput()
@@ -3160,7 +3170,7 @@ func TestGoPrepRewritesReadmeUsageVersion(t *testing.T) {
 	gitFixture(t, dir, "add", ".")
 	gitFixture(t, dir, "commit", "-qm", "readme")
 	probe := func() (string, error) {
-		cmd := exec.Command("/bin/bash", "-c", "source ./build.sh; _color_init; _validate_utility_help_output ./compiled widget 1.2.3")
+		cmd := exec.Command(bash5, "-c", "source ./build.sh; _color_init; _validate_utility_help_output ./compiled widget 1.2.3")
 		cmd.Dir = dir
 		cmd.Env = append(os.Environ(), "NO_COLOR=1", "TERM=dumb")
 		out, err := cmd.CombinedOutput()
@@ -3858,7 +3868,7 @@ func runRelease(t *testing.T, dir, version string, args ...string) (string, erro
 		t.Fatal(err)
 	}
 	writeBuildFixture(t, filepath.Join(fakeBin, "go"), []byte(fakeReleaseGo), 0o755)
-	cmd := exec.Command("/bin/bash", append([]string{"./build.sh"}, args...)...)
+	cmd := exec.Command(bash5, append([]string{"./build.sh"}, args...)...)
 	cmd.Dir = dir
 	cmd.Env = append(os.Environ(),
 		"NO_COLOR=1",
@@ -4028,13 +4038,8 @@ func TestRenderedRustBuildSuitePasses(t *testing.T) {
 	suite := mustRead(t, filepath.Join(repoRoot(t), "internal/buildtest/testdata/rust-build-cli.sh"))
 	writeBuildFixture(t, filepath.Join(dir, "tests", "build_cli.sh"), suite, 0o755)
 	// The suite lives in govna test data and no consumer build runs it, so it
-	// runs here against the rendered build.sh under /bin/bash,
-	// Bash 3.2 on macOS, and under the PATH bash when its version differs.
-	shells := []string{"/bin/bash"}
-	if path, err := exec.LookPath("bash"); err == nil && bashVersion(t, path) != bashVersion(t, "/bin/bash") {
-		shells = append(shells, path)
-	}
-	for _, shell := range shells {
+	// runs here against the rendered build.sh under the Bash 5 it requires.
+	for _, shell := range []string{bash5} {
 		cmd := exec.Command(shell, "tests/build_cli.sh")
 		cmd.Dir = dir
 		cmd.Env = append(os.Environ(), "NO_COLOR=1", "TERM=dumb")
@@ -4208,7 +4213,7 @@ type childBuildProfile struct {
 
 func childBuildProfiles() []childBuildProfile {
 	source := "source ./build.sh\n"
-	swift := "eval \"$(sed '/^main \\\"$@\\\"/,$d' ./build.sh)\"\n"
+	swift := "source ./build.sh\n"
 	stacks := "internal/canon/assets/overlays/code/stacks/"
 	return []childBuildProfile{
 		{name: "root Go", path: "build.sh", loader: source, tooling: []string{"build.sh"}},
@@ -4294,7 +4299,7 @@ func TestChildBuildHelperRunsMatchingChildren(t *testing.T) {
 				"_build_children \"$1\" " + strings.Join(profile.tooling, " ") + "\n"
 			runProbe := func(scoped string, env ...string) (string, string, error) {
 				_ = os.Remove(trace)
-				cmd := exec.Command("/bin/bash", "-c", probe, "_", scoped)
+				cmd := exec.Command(bash5, "-c", probe, "_", scoped)
 				cmd.Dir = parent
 				cmd.Env = append(append(os.Environ(), "NO_COLOR=1", "TERM=dumb", "TRACE="+trace), env...)
 				out, err := cmd.CombinedOutput()
@@ -4374,7 +4379,7 @@ func TestRenderedGoBuildRunsChildFirst(t *testing.T) {
 		}
 	}
 	writeBuildFixture(t, filepath.Join(fakeBin, "go"), []byte(fakeGoScript), 0o755)
-	cmd := exec.Command("/bin/bash", "./build.sh")
+	cmd := exec.Command(bash5, "./build.sh")
 	cmd.Dir = parent
 	cmd.Env = append(os.Environ(), "NO_COLOR=1", "TERM=dumb", "GOVNA_FORCE_TTY=0", "FAKE_GOPATH="+gopath, "FAKE_TRACE="+trace, "TMPDIR="+tmpRoot+"/", "PATH="+fakeBin+":"+os.Getenv("PATH"))
 	out, err := cmd.CombinedOutput()
@@ -4464,7 +4469,7 @@ func TestChildOverrideChecksNameTheChild(t *testing.T) {
 					for path, content := range tc.files {
 						writeBuildFixture(t, filepath.Join(parent, filepath.FromSlash(path)), []byte(content), 0o644)
 					}
-					cmd := exec.Command("/bin/bash", "-c", profile.loader+"_color_init\n_children_check_overrides \"$1\"\n", "_", label)
+					cmd := exec.Command(bash5, "-c", profile.loader+"_color_init\n_children_check_overrides \"$1\"\n", "_", label)
 					cmd.Dir = parent
 					cmd.Env = append(append(os.Environ(), "NO_COLOR=1", "TERM=dumb", "GOWORK="), tc.env...)
 					out, err := cmd.CombinedOutput()
@@ -4535,7 +4540,7 @@ func TestRenderedGoBuildSkipsTidyOnlyForChildWorkspace(t *testing.T) {
 				}
 			}
 			writeBuildFixture(t, filepath.Join(fakeBin, "go"), []byte(fakeGoScript), 0o755)
-			cmd := exec.Command("/bin/bash", "./build.sh")
+			cmd := exec.Command(bash5, "./build.sh")
 			cmd.Dir = parent
 			cmd.Env = append(os.Environ(), "NO_COLOR=1", "TERM=dumb", "GOVNA_FORCE_TTY=0", "GOWORK=", "FAKE_GOPATH="+gopath, "FAKE_TRACE="+trace, "TMPDIR="+tmpRoot+"/", "PATH="+fakeBin+":"+os.Getenv("PATH"))
 			out, err := cmd.CombinedOutput()
@@ -4572,7 +4577,7 @@ func TestGoLibraryReleasesFromItsTagAlone(t *testing.T) {
 	writeBuildFixture(t, filepath.Join(fakeBin, "go"), []byte("#!/bin/bash\nprintf '%s\\n' \"$*\" >>\"$FAKE_TRACE\"\n[ \"$1\" != build ]\n"), 0o755)
 	env := []string{"NO_COLOR=1", "TERM=dumb", "FAKE_TRACE=" + trace, "PATH=" + fakeBin + ":" + os.Getenv("PATH")}
 	runWith := func(args ...string) string {
-		cmd := exec.Command("/bin/bash", args...)
+		cmd := exec.Command(bash5, args...)
 		cmd.Dir = dir
 		cmd.Env = append(os.Environ(), env...)
 		out, err := cmd.CombinedOutput()
@@ -4639,7 +4644,7 @@ type bareIdentifierScript struct {
 // script template.
 func bareIdentifierScripts() []bareIdentifierScript {
 	source := "source ./build.sh\n"
-	swift := "eval \"$(sed '/^main \\\"$@\\\"/,$d' ./build.sh)\"\n"
+	swift := "source ./build.sh\n"
 	stacks := "internal/canon/assets/overlays/code/stacks/"
 	return []bareIdentifierScript{
 		{name: "root Go", path: "build.sh", loader: source},
@@ -4932,7 +4937,7 @@ func TestRenderedProfilesHaveNoBareIdentifiers(t *testing.T) {
 			}
 			script := bareIdentifierScript{name: name, loader: "source ./build.sh\n"}
 			if config.Stack == "Swift" {
-				script.loader = "eval \"$(sed '/^main \\\"$@\\\"/,$d' ./build.sh)\"\n"
+				script.loader = "source ./build.sh\n"
 			}
 			out, err := runBareIdentifierScan(t, dir, script)
 			if err != nil || !strings.Contains(out, bareIdentifierCleanLine+"\n") {
@@ -5055,7 +5060,7 @@ func runNoPackageBuild(t *testing.T, dir, path string, args ...string) (string, 
 	if err := os.MkdirAll(tmpRoot, 0o755); err != nil {
 		t.Fatal(err)
 	}
-	cmd := exec.Command("/bin/bash", append([]string{"./build.sh"}, args...)...)
+	cmd := exec.Command(bash5, append([]string{"./build.sh"}, args...)...)
 	cmd.Dir = dir
 	cmd.Env = append(environWithout("PATH", "GOVNA_PREP_VALIDATION_TOKEN"), "NO_COLOR=1", "TERM=dumb", "TMPDIR="+tmpRoot, "PATH="+path)
 	out, err := cmd.CombinedOutput()
@@ -5606,5 +5611,103 @@ func TestOrdinaryBuildsLeaveGitMetadataUnchanged(t *testing.T) {
 				t.Fatalf("Markdown refusal changed Git metadata:\nbefore:\n%s\nafter:\n%s", before, after)
 			}
 		})
+	}
+}
+
+// bashGateLine is the first line of the Bash version check that every build
+// script runs before any other code.
+const bashGateLine = `if [ "${BASH_VERSINFO[0]}" -lt 5 ]; then`
+
+// TestBuildScriptsStopOnOldBash checks that every rendered build script and
+// the root one stop under a Bash older than 5.0 with the install hint, run no
+// step, and change no file, and that under Bash 5 they can be sourced without
+// running main.
+func TestBuildScriptsStopOnOldBash(t *testing.T) {
+	t.Parallel()
+	scripts := map[string]string{"root": string(mustRead(t, filepath.Join(repoRoot(t), "build.sh")))}
+	for _, stack := range canon.Stacks() {
+		files, err := canon.Render(canon.Config{Flavor: canon.Code, RepoName: "widget", Stack: stack, ModulePath: "example.com/widget"})
+		if err != nil {
+			t.Fatal(err)
+		}
+		scripts[stack] = renderedFile(t, files, "build.sh")
+	}
+	files, err := canon.Render(canon.Config{Flavor: canon.Doc, RepoName: "handbook"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	scripts["DOC"] = renderedFile(t, files, "build.sh")
+	old := "/bin/bash"
+	version, err := exec.Command(old, "-c", `printf '%s %s' "${BASH_VERSINFO[0]}" "$BASH_VERSION"`).Output()
+	majorText, oldVersion, _ := strings.Cut(string(version), " ")
+	major, convErr := strconv.Atoi(majorText)
+	oldBash := err == nil && convErr == nil && major < 5
+	wantMessage := "build.sh: needs Bash 5.0 or later; this is Bash " + oldVersion + " (" + old + ")."
+	for name, script := range scripts {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			if strings.Count(script, bashGateLine) != 1 || strings.Index(script, bashGateLine) > strings.Index(script, "set -euo pipefail") {
+				t.Fatalf("%s build.sh lacks one Bash version check before its first command", name)
+			}
+			dir := t.TempDir()
+			writeBuildFixture(t, filepath.Join(dir, "build.sh"), []byte(script), 0o755)
+			gitFixture(t, dir, "init", "-q")
+			gitFixture(t, dir, "config", "user.name", "Fixture")
+			gitFixture(t, dir, "config", "user.email", "fixture@example.com")
+			gitFixture(t, dir, "add", ".")
+			gitFixture(t, dir, "commit", "-qm", "fixture")
+			sourced := exec.Command(bash5, "-c", "source ./build.sh && printf sourced")
+			sourced.Dir = dir
+			if out, err := sourced.CombinedOutput(); err != nil || string(out) != "sourced" {
+				t.Fatalf("sourcing under Bash 5 ran more than the definitions: %v: %q", err, out)
+			}
+			if !oldBash {
+				t.Skipf("%s is Bash 5 or later on this machine, so no older Bash can run the check", old)
+			}
+			for _, args := range [][]string{{"./build.sh"}, {"./build.sh", "--markdown"}} {
+				cmd := exec.Command(old, args...)
+				cmd.Dir = dir
+				out, err := cmd.CombinedOutput()
+				if buildExitCode(t, err) != 1 || !strings.Contains(string(out), wantMessage) ||
+					!strings.Contains(string(out), "brew install bash") || strings.Contains(string(out), "==>") {
+					t.Errorf("%v under %s: err=%v\n%s", args, old, err, out)
+				}
+			}
+			status := exec.Command("git", "status", "--porcelain")
+			status.Dir = dir
+			if out, err := status.Output(); err != nil || len(out) != 0 {
+				t.Fatalf("the stopped build changed files: %v %q", err, out)
+			}
+		})
+	}
+}
+
+// TestNoDocumentPromisesBash32 checks that no rendered profile file and none of
+// the documents that described the build scripts still says they target or
+// stay compatible with Bash 3.2.
+func TestNoDocumentPromisesBash32(t *testing.T) {
+	t.Parallel()
+	promise := regexp.MustCompile(`Bash 3\.2\+|[Cc]ompatible with Bash 3\.2|Targets Bash 3\.2|target Bash 3\.2`)
+	texts := map[string]string{}
+	for _, path := range []string{"arch.md", "govna/canon-spec.md", "build.sh", "internal/canon/assets/overlays/code/README.md", "internal/canon/assets/overlays/doc/README.md"} {
+		texts[path] = string(mustRead(t, filepath.Join(repoRoot(t), path)))
+	}
+	configs := []canon.Config{{Flavor: canon.Doc, RepoName: "handbook"}}
+	for _, stack := range canon.Stacks() {
+		configs = append(configs, canon.Config{Flavor: canon.Code, RepoName: "widget", Stack: stack, ModulePath: "example.com/widget"})
+	}
+	for _, config := range configs {
+		files, err := canon.Render(config)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, file := range files {
+			texts[string(config.Flavor)+" "+config.Stack+" "+file.Path] = string(file.Content)
+		}
+	}
+	for name, text := range texts {
+		if match := promise.FindString(text); match != "" {
+			t.Errorf("%s still promises %q", name, match)
+		}
 	}
 }

@@ -185,29 +185,21 @@ func TestRenderedSweepRemovesWrappedPointerItems(t *testing.T) {
 	want := head + "- IE2: keep\n  → govna/ac9-other.md\n\n- IE4: keep\n"
 	stacks := []struct {
 		name, path, sweep string
-		stripMain         bool
 	}{
-		{"Go", "internal/canon/assets/overlays/code/stacks/go/build.sh.tmpl", `lines=$(_prep_find_ie_lines "$PWD" "$refs") && _prep_remove_ie_lines "$PWD" "$lines"`, false},
-		{"Terraform", "internal/canon/assets/overlays/code/stacks/terraform/build.sh.tmpl", `lines=$(_prep_find_ie_lines "$PWD" "$refs") && _prep_remove_ie_lines "$PWD" "$lines"`, false},
-		{"DOC", "internal/canon/assets/overlays/doc/files/build.sh.tmpl", `lines=$(_prep_find_ie_lines "$PWD" "$refs") && _prep_remove_ie_lines "$PWD" "$lines"`, false},
-		{"Rust", "internal/canon/assets/overlays/code/stacks/rust/build.sh.tmpl", `_color_init && _remove_plan_pointers "$refs"`, false},
-		{"Swift", "internal/canon/assets/overlays/code/stacks/swift/build.sh.tmpl", `_prep_remove_plan_pointers AC70 && _prep_remove_plan_pointers AC71`, true},
+		{"Go", "internal/canon/assets/overlays/code/stacks/go/build.sh.tmpl", `lines=$(_prep_find_ie_lines "$PWD" "$refs") && _prep_remove_ie_lines "$PWD" "$lines"`},
+		{"Terraform", "internal/canon/assets/overlays/code/stacks/terraform/build.sh.tmpl", `lines=$(_prep_find_ie_lines "$PWD" "$refs") && _prep_remove_ie_lines "$PWD" "$lines"`},
+		{"DOC", "internal/canon/assets/overlays/doc/files/build.sh.tmpl", `lines=$(_prep_find_ie_lines "$PWD" "$refs") && _prep_remove_ie_lines "$PWD" "$lines"`},
+		{"Rust", "internal/canon/assets/overlays/code/stacks/rust/build.sh.tmpl", `_color_init && _remove_plan_pointers "$refs"`},
+		{"Swift", "internal/canon/assets/overlays/code/stacks/swift/build.sh.tmpl", `_prep_remove_plan_pointers AC70 && _prep_remove_plan_pointers AC71`},
 	}
 	for _, stack := range stacks {
 		t.Run(stack.name, func(t *testing.T) {
 			t.Parallel()
 			script := string(mustRead(t, filepath.Join(root, stack.path)))
-			if stack.stripMain {
-				body, ok := strings.CutSuffix(script, "main \"$@\"\n")
-				if !ok {
-					t.Fatalf("%s template does not end with its main call", stack.name)
-				}
-				script = body
-			}
 			dir := t.TempDir()
 			writeBuildFixture(t, filepath.Join(dir, "build.sh"), []byte(script), 0o755)
 			writeBuildFixture(t, filepath.Join(dir, "plan.md"), []byte(plan), 0o644)
-			cmd := exec.Command("/bin/bash", "-c", "source ./build.sh\nrefs=$'70\\n71'\n"+stack.sweep+"\n")
+			cmd := exec.Command(bash5, "-c", "source ./build.sh\nrefs=$'70\\n71'\n"+stack.sweep+"\n")
 			cmd.Dir = dir
 			cmd.Env = append(os.Environ(), "NO_COLOR=1", "TERM=dumb")
 			if out, err := cmd.CombinedOutput(); err != nil {

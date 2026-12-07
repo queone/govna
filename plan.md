@@ -7,6 +7,15 @@ rules for these items.
 
 ### Deferred
 
+- IE47: Explore a mini monorepo that holds govna and its companion tools, such as `parle`, as independent
+  `cmd/<tool>` utilities, like gkit; each tool keeps its own version line, `arch.md`, `CHANGELOG.md`, `history.md`,
+  `plan.md`, and `README.md`; the canon would render the per-tool rules only into repos with more than one
+  `cmd/*/main.go`; gkit runs 31 utilities under one repo tag, so per-tool tags and records would be new; settle the Go
+  module layout first: nested modules tagged `cmd/<tool>/vX.Y.Z` make each version real for `go install`, while one
+  module makes per-tool tags labels only; a move changes each tool's install path and needs a final release in the old
+  repo that points to the new one; unlike IE7, which shares one `AGENTS.md` across projects, each tool stays its own
+  product; deferred by the Director because retiring `gard` already eased the cross-repo work.
+
 ### Open
 
 - IE1: Add complete canonical build adapters for Java, Node, and Python before making those CODE stacks selectable
@@ -47,3 +56,15 @@ rules for these items.
   docs present the file as a legitimate temporary override, so the Director may keep one on purpose; decide whether to
   check only the repository root or every directory.
 
+- IE48: Explore a shared bash core for the canon `build.sh` templates, with a small adapter per stack, so one copy
+  of the release flow replaces five; open with a bash 5 requirement through a version gate with an install hint,
+  ending the Bash 3.2 promise in `arch.md`, `govna/canon-spec.md`, and the templates, and keep stock `awk`, whose one
+  UTF-8 gap a byte-count trick covers; the five templates hold about 8,000 lines of bash in 367 functions, mostly
+  separate implementations of one flow: of the four CODE templates' function names, 122 appear in one template and 30
+  in all four, and the copies drift, as IE41 shows; render the core into every template like the `plan.md` check, so
+  each repo keeps one self-contained, canon-pinned `build.sh`; move one step per AC (CHANGELOG insert, AC deletion,
+  `plan.md` sweep, git-state checks, tag, push) and keep observable behavior unless the Director approves a difference,
+  such as giving other stacks Go's snapshot checks; make every template sourceable with a guard around `main`, so tests
+  call core functions directly against a stub adapter; a later port of the core to a rendered `build.go` or `build.py`
+  stays optional; an installed `govna build` is rejected, because it runs one logic for repos at different canon
+  versions; speed is not the reason, since parallel tests cut a full build from about 101 to about 20 seconds.

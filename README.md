@@ -14,7 +14,7 @@ Govna helps you agree on a change, review its scope, and check the result with a
 
 ### 1. Install Govna and one agent CLI
 
-You need Git, Go 1.27 or later, and one signed-in CLI: follow the [Claude Code quickstart](https://code.claude.com/docs/en/quickstart) or the [Codex CLI guide](https://learn.chatgpt.com/docs/codex/cli). The shell examples use Bash or Zsh.
+You need Git, Go 1.27 or later, Bash 5.0 or later for `./build.sh` (on macOS, `brew install bash`), and one signed-in CLI: follow the [Claude Code quickstart](https://code.claude.com/docs/en/quickstart) or the [Codex CLI guide](https://learn.chatgpt.com/docs/codex/cli). The shell examples use Bash or Zsh.
 
 ```bash
 go install github.com/queone/govna/cmd/govna@latest

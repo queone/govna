@@ -120,7 +120,7 @@ func shellIdentifierFindings(t *testing.T, dir string, doc bool) []string {
 			writeAuditFile(t, script, file.Content)
 		}
 	}
-	cmd := exec.Command("/bin/bash", "-c", "source \"$1\"\n_bare_id_scan\n", "_", script)
+	cmd := exec.Command("bash", "-c", "source \"$1\"\n_bare_id_scan\n", "_", script)
 	cmd.Dir = dir
 	cmd.Env = append(os.Environ(), "NO_COLOR=1", "TERM=dumb")
 	out, err := cmd.CombinedOutput()

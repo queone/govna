@@ -21,6 +21,6 @@ Current contents:
 - `govna/roles.md`
 - `plan.md`
 
-`build.sh` is a self-contained Bash 3.2+ script for release preparation and
+`build.sh` is a self-contained Bash 5.0+ script for release preparation and
 annotated-tag release orchestration. Generated DOC repos require no compiler
 toolchain for those workflows and define no automated content validation.

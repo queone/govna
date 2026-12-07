@@ -481,7 +481,7 @@ The snapshots prove that the candidate stays the same through staging and commit
 - Emit plain output when `TERM=dumb`.
 - Require a 256-color-capable terminal before emitting ANSI sequences.
 - Preserve plain-text content and output streams when color is disabled.
-- Keep self-contained build scripts compatible with Bash 3.2.
+- Require Bash 5.0 or later in self-contained build scripts, through a version check that runs under any Bash.
 
 ## What prep does
 
@@ -523,7 +523,7 @@ The snapshots prove that the candidate stays the same through staging and commit
 - Emit plain output when `TERM=dumb`.
 - Require a 256-color-capable terminal before emitting ANSI sequences.
 - Preserve plain-text content and output streams when color is disabled.
-- Keep the self-contained build script compatible with Bash 3.2.
+- Require Bash 5.0 or later in the self-contained build script, through a version check that runs under any Bash.
 
 ### Markdown Identifier Check
 
