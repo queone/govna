@@ -170,8 +170,8 @@ test_prep_no_build_rejection() {
     _validate_canon_version_bump() { return 0; }
     _cargo_version_info() { printf '1.0.0\n'; }
     _govna_program_version_info() { printf '1.0.0\n'; }
-    _ac_refs() { printf ''; }
-    _matching_ac_files() { printf ''; }
+    _prep_parse_ac_refs() { printf ''; }
+    _prep_find_ac_files() { printf ''; }
     prep_run 0 1 0 v1.0.1 release 2>&1
   )
   rc=$?
@@ -394,8 +394,8 @@ test_prep_evidence_routing() {
     _validate_git_state() { return 0; }
     _validate_canon_version_bump() { return 0; }
     _cargo_version_info() { printf '1.0.0\n'; }
-    _ac_refs() { printf ''; }
-    _matching_ac_files() { printf ''; }
+    _prep_parse_ac_refs() { printf ''; }
+    _prep_find_ac_files() { printf ''; }
     _govna_program_version_info() { printf '1.0.0\n'; }
     _validation_token() { printf 'v2:head:full:reduced\n'; }
     _run_isolated() { printf 'fallback=%s\n' "$6"; }
@@ -411,8 +411,8 @@ test_prep_evidence_routing() {
     _validate_git_state() { return 0; }
     _validate_canon_version_bump() { return 0; }
     _cargo_version_info() { printf '1.0.0\n'; }
-    _ac_refs() { printf ''; }
-    _matching_ac_files() { printf ''; }
+    _prep_parse_ac_refs() { printf ''; }
+    _prep_find_ac_files() { printf ''; }
     _govna_program_version_info() { printf '1.0.0\n'; }
     _validation_token() { printf 'v2:head:full:reduced\n'; }
     _run_isolated() { printf 'fallback=%s\n' "$6"; }
@@ -428,8 +428,8 @@ test_prep_evidence_routing() {
     _validate_git_state() { return 0; }
     _validate_canon_version_bump() { return 0; }
     _cargo_version_info() { printf '1.0.0\n'; }
-    _ac_refs() { printf ''; }
-    _matching_ac_files() { printf ''; }
+    _prep_parse_ac_refs() { printf ''; }
+    _prep_find_ac_files() { printf ''; }
     _govna_program_version_info() { printf '1.0.0\n'; }
     _validation_token() { printf 'v2:head:full:reduced\n'; }
     _run_isolated() { printf 'fallback=%s\n' "$6"; }
@@ -442,8 +442,8 @@ test_prep_evidence_routing() {
     _validate_release_inputs() { return 0; }
     _validate_git_state() { return 0; }
     _cargo_version_info() { printf '1.0.0\n'; }
-    _ac_refs() { printf ''; }
-    _matching_ac_files() { printf ''; }
+    _prep_parse_ac_refs() { printf ''; }
+    _prep_find_ac_files() { printf ''; }
     _validation_token() { printf '%s\n' "$token"; }
     _run_isolated() { printf 'fallback=%s\n' "$6"; }
     GOVNA_PREP_VALIDATION_TOKEN="$token" prep_run 0 0 0 v1.0.1 release
@@ -456,8 +456,8 @@ test_prep_evidence_routing() {
     _validate_release_inputs() { return 0; }
     _validate_git_state() { return 0; }
     _cargo_version_info() { printf '1.0.0\n'; }
-    _ac_refs() { printf ''; }
-    _matching_ac_files() { printf ''; }
+    _prep_parse_ac_refs() { printf ''; }
+    _prep_find_ac_files() { printf ''; }
     _validation_token() { printf '%s\n' "$token"; }
     _run_isolated() { printf 'fallback=%s\n' "$6"; }
     GOVNA_PREP_VALIDATION_TOKEN='' prep_run 0 0 0 v1.0.1 release 2>&1
@@ -513,8 +513,8 @@ test_prep_validation_token_cli() {
     _validate_release_inputs() { return 0; }
     _validate_git_state() { return 0; }
     _cargo_version_info() { printf '1.0.0\n'; }
-    _ac_refs() { printf ''; }
-    _matching_ac_files() { printf ''; }
+    _prep_parse_ac_refs() { printf ''; }
+    _prep_find_ac_files() { printf ''; }
     prep_run 1 0 0 v1.0.1 release 1 "$token"
   )
   assert_not_contains "$output" "$token"

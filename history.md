@@ -2,6 +2,41 @@
 
 One section per release, newest first: what the release added, changed, removed, or deferred in the product, its design, and its code, and why. Governance, toolchain, and release mechanics stay in `CHANGELOG.md` and git. Settled design is in `arch.md`. Search it to learn why a release changed the product.
 
+## v0.90.0
+
+Added:
+- `internal/canon/assets/build-scan/ac-cleanup.sh`: one block that every canon `build.sh` and govna's own render,
+  holding AC reference parsing, AC file selection and deletion, and the `plan.md` AC-pointer sweep.
+- A deferred `plan.md` idea: port the shared bash core to a rendered `build.go` or `build.py`, optional until that
+  core exists.
+
+Changed:
+- Prep in Rust, Swift, Terraform, and DOC, and their `--dry-run`, fail before any write when an AC reference selects
+  no `govna/ac<N>-*.md` file or more than one, as Go already did and `govna/canon-spec.md` requires.
+- Rust prep stops on a failed AC delete or `plan.md` sweep; before, it ran with `set -e` off and went on.
+- Rust and Swift print Go's `prep: deleted <path>` and `prep: removed plan.md IE line:` lines with absolute paths,
+  and Rust's `--dry-run` lists AC files by absolute path.
+- Swift rewrites `plan.md` in place; before, its `mv` of a `mktemp` file left `plan.md` with mode 0600.
+- Terraform prep runs its version-target, CHANGELOG, and AC checks before the pre-check build, whose `terraform fmt`
+  and `init` can write; this also makes the previous release's CHANGELOG checks run before any write in Terraform.
+- The shared bash core idea in `plan.md` moves its remaining steps in two changes: AC deletion with the `plan.md`
+  sweep, then git-state checks, tag, and push together with the idea of giving every stack Go's release guarantees.
+- Canon v0.127.0.
+
+Removed:
+- Each template's own AC and `plan.md` functions: Rust `_ac_refs`, `_matching_ac_files`, `_remove_plan_pointers`;
+  Swift `_prep_refs`, `_prep_remove_plan_pointers`; and the Go, Terraform, and DOC copies.
+- The installed `govna build` and build-speed notes from the shared bash core idea, which no longer matter.
+
+Decisions:
+- Every stack moves to Go's AC selection, failure handling, and messages; the Director approved each difference.
+- Terraform's read-only checks move before its build in this release, fixing the gap the previous one left.
+- Each stack keeps its own `--dry-run` report, apart from Rust's absolute AC paths.
+
+Risks:
+- A Rust, Swift, Terraform, or DOC release message that names an AC with no file now fails prep until reworded.
+- The failure-stop test skips when run as root, since read-only fixtures do not stop root.
+
 ## v0.89.0
 
 Added:

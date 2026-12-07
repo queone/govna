@@ -509,6 +509,7 @@ The snapshots prove that the candidate stays the same through staging and commit
    - Insert the CHANGELOG row under `| Unreleased | |`.
    - Delete each released AC file whole.
    - Sweep each `plan.md` IE item whose AC pointer, on any of its lines, matches: its first line through its indented later lines.
+   - Keep AC reference parsing, AC deletion, and the `plan.md` sweep in one fragment that every build script renders.
    - Skip writes under `--dry-run` or `-n`.
    - Leave already-swept lines unchanged on rerun.
 8. **Verify and report.** Reject results outside the planned paths, verify every planned transformation, and print one shell-safe two-argument release command.

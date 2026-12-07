@@ -839,8 +839,6 @@ _validate_git_state() {
     { _fail "$prefix: tag $version already exists"; return 1; }
 }
 
-_prep_refs() { printf '%s\n' "$1" | grep -Eo 'AC[0-9]+' | sort -u || true; }
-
 _package_has_dependencies() {
   swift package dump-package | awk '
     /"dependencies"[[:space:]]*:[[:space:]]*\[/ { inside=1; next }
@@ -859,58 +857,15 @@ _prep_validate_resolution() {
   fi
 }
 
-# Removes each plan.md line that points at the released AC. When a blank line
-# (or nothing) precedes the removed line, the blank line after it goes too, so
-# a list with one blank line between items keeps exactly one.
-_prep_remove_plan_pointers() { # $1=AC<number>
-  local tmp items
-  [ -f plan.md ] || return 0
-  items=$(acnums="${1#AC}" LC_ALL=C awk '
-    # Prints the first line of each IE item, or any other line, whose AC
-    # pointer, on any line of the item, names a listed AC number.
-    BEGIN { n = split(ENVIRON["acnums"], a, "\n"); for (i = 1; i <= n; i++) if (a[i] != "") want[a[i]] = 1 }
-    function flush() { if (item != "" && hit) print item; item = ""; hit = 0 }
-    {
-      if (!isitem || $0 !~ /^[ \t]+[^ \t]/) { flush(); item = $0; isitem = ($0 ~ /^- IE[0-9]+: /) }
-      rest = $0
-      while (match(rest, /→[ \t]+govna\/ac[0-9]+-/)) {
-        num = substr(rest, RSTART, RLENGTH)
-        sub(/^→[ \t]+govna\/ac/, "", num)
-        sub(/-$/, "", num)
-        if (num in want) hit = 1
-        rest = substr(rest, RSTART + RLENGTH)
-      }
-    }
-    END { flush() }
-  ' plan.md) ||
-    { _fail 'prep: plan.md sweep failed'; return 1; }
-  [ -n "$items" ] || return 0
-  tmp=$(mktemp "${TMPDIR:-/tmp}/swift-plan.XXXXXX")
-  drop="$items" LC_ALL=C awk '
-    BEGIN { n = split(ENVIRON["drop"], arr, "\n"); for (i = 1; i <= n; i++) if (arr[i] != "") d[arr[i]] = 1; blank = 1 }
-    { if (cont) { if ($0 ~ /^[ \t]+[^ \t]/) next; cont = 0 }
-      if (skip && $0 == "") { skip = 0; next }
-      skip = 0
-      if ($0 in d) { skip = blank; cont = ($0 ~ /^- IE[0-9]+: /); next }
-      print; blank = ($0 == "") }
-  ' plan.md >"$tmp" || { rm -f "$tmp"; _fail 'prep: plan.md sweep failed'; return 1; }
-  mv "$tmp" plan.md
-}
-
 _prep_apply() {
-  local version="$1" message="$2" stripped="${1#v}" refs ref file tmp
+  local version="$1" message="$2" stripped="${1#v}" acnums acfiles ielines
   _changelog_prep_check CHANGELOG.md "$stripped" || { _fail "prep: $_prep_cl_err"; return 1; }
+  acnums=$(_prep_parse_ac_refs "$message")
+  acfiles=$(_prep_find_ac_files "$PWD" "$acnums")
+  ielines=$(_prep_find_ie_lines "$PWD" "$acnums") || return 1
   _prep_apply_changelog_insert CHANGELOG.md "$stripped" "$message" || { _fail "prep: $_prep_cl_err"; return 1; }
-  refs=$(_prep_refs "$message")
-  while IFS= read -r ref; do
-    [ -n "$ref" ] || continue
-    for file in govna/"$(printf '%s' "$ref" | tr '[:upper:]' '[:lower:]')"-*.md; do
-      [ -f "$file" ] && rm -f "$file"
-    done
-    _prep_remove_plan_pointers "$ref" || return 1
-  done <<EOF
-$refs
-EOF
+  _prep_delete_ac_files "$acfiles" || return 1
+  _prep_sweep_plan "$PWD" "$ielines" || return 1
 }
 
 prep_usage() {
@@ -935,6 +890,9 @@ prep_main() {
   _children_check_overrides prep || return 1
   _bare_id_check || return 1
   _changelog_prep_check CHANGELOG.md "${version#v}" || { _fail "prep: $_prep_cl_err"; return 1; }
+  local acnums
+  acnums=$(_prep_parse_ac_refs "$message")
+  _prep_validate_ac_selection "$PWD" "$acnums" "$(_prep_find_ac_files "$PWD" "$acnums")" || return 1
   if ! _no_package; then
     _require_swift
     _require_package
@@ -942,7 +900,7 @@ prep_main() {
   fi
   if [ "$dry" -eq 1 ]; then
     local refs
-    refs=$(_prep_refs "$message")
+    refs=$(while IFS= read -r n; do [ -z "$n" ] || printf 'AC%s\n' "$n"; done <<<"$acnums" | sort)
     printf '%s\n' "$(yel7 'prep dry-run:')"
     printf '  CHANGELOG.md: insert %s\n' "${version#v}"
     if [ -n "$refs" ]; then
@@ -1296,6 +1254,8 @@ EOF
 {{PLAN_CHECK}}
 
 {{CHANGELOG_CHECKS}}
+
+{{AC_CLEANUP}}
 
 main() {
   _color_init

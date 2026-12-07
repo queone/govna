@@ -189,8 +189,8 @@ func TestRenderedSweepRemovesWrappedPointerItems(t *testing.T) {
 		{"Go", "internal/canon/assets/overlays/code/stacks/go/build.sh.tmpl", `lines=$(_prep_find_ie_lines "$PWD" "$refs") && _prep_remove_ie_lines "$PWD" "$lines"`},
 		{"Terraform", "internal/canon/assets/overlays/code/stacks/terraform/build.sh.tmpl", `lines=$(_prep_find_ie_lines "$PWD" "$refs") && _prep_remove_ie_lines "$PWD" "$lines"`},
 		{"DOC", "internal/canon/assets/overlays/doc/files/build.sh.tmpl", `lines=$(_prep_find_ie_lines "$PWD" "$refs") && _prep_remove_ie_lines "$PWD" "$lines"`},
-		{"Rust", "internal/canon/assets/overlays/code/stacks/rust/build.sh.tmpl", `_color_init && _remove_plan_pointers "$refs"`},
-		{"Swift", "internal/canon/assets/overlays/code/stacks/swift/build.sh.tmpl", `_prep_remove_plan_pointers AC70 && _prep_remove_plan_pointers AC71`},
+		{"Rust", "internal/canon/assets/overlays/code/stacks/rust/build.sh.tmpl", `_color_init && _prep_sweep_plan "$PWD" "$(_prep_find_ie_lines "$PWD" "$refs")"`},
+		{"Swift", "internal/canon/assets/overlays/code/stacks/swift/build.sh.tmpl", `_prep_sweep_plan "$PWD" "$(_prep_find_ie_lines "$PWD" "$refs")"`},
 	}
 	for _, stack := range stacks {
 		t.Run(stack.name, func(t *testing.T) {

@@ -16,6 +16,9 @@ rules for these items.
   repo that points to the new one; unlike IE7, which shares one `AGENTS.md` across projects, each tool stays its own
   product; deferred by the Director because retiring `gard` already eased the cross-repo work.
 
+- IE49: Explore porting the shared bash core from IE48 to a rendered `build.go` or `build.py`; deferred by the Director
+  as optional until that core exists.
+
 ### Open
 
 - IE1: Add complete canonical build adapters for Java, Node, and Python before making those CODE stacks selectable
@@ -62,9 +65,7 @@ rules for these items.
   UTF-8 gap a byte-count trick covers; the five templates hold about 8,000 lines of bash in 367 functions, mostly
   separate implementations of one flow: of the four CODE templates' function names, 122 appear in one template and 30
   in all four, and the copies drift, as IE41 shows; render the core into every template like the `plan.md` check, so
-  each repo keeps one self-contained, canon-pinned `build.sh`; move one step per AC (CHANGELOG insert, AC deletion,
-  `plan.md` sweep, git-state checks, tag, push) and keep observable behavior unless the Director approves a difference,
-  such as giving other stacks Go's snapshot checks; make every template sourceable with a guard around `main`, so tests
-  call core functions directly against a stub adapter; a later port of the core to a rendered `build.go` or `build.py`
-  stays optional; an installed `govna build` is rejected, because it runs one logic for repos at different canon
-  versions; speed is not the reason, since parallel tests cut a full build from about 101 to about 20 seconds.
+  each repo keeps one self-contained, canon-pinned `build.sh`; after the CHANGELOG checks, move the rest in two ACs
+  (AC deletion and the `plan.md` sweep; then git-state checks, tag, and push, with IE41) and keep observable behavior
+  unless the Director approves a difference, such as giving other stacks Go's snapshot checks; make every template
+  sourceable with a guard around `main`, so tests call core functions directly against a stub adapter.

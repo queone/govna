@@ -173,6 +173,7 @@ func TestSupportedProfileCommandParity(t *testing.T) {
 				binding{claim: "Fail prep when the root `CHANGELOG.md` target is missing.", implementation: "no canonical CHANGELOG.md target was found", regression: "TestPrepChangelogChecksPerStack"},
 				binding{claim: "Reject an existing row whose first cell equals the target version before any write.", implementation: "if (value == version) count++", regression: "TestPrepChangelogChecksPerStack"},
 				binding{claim: "Keep these checks and the row insert in one fragment that every build script renders.", implementation: strings.TrimSuffix(changelogBlockStart, "\n"), regression: "TestChangelogFragmentIsSharedByEveryScript"},
+				binding{claim: "Keep AC reference parsing, AC deletion, and the `plan.md` sweep in one fragment that every build script renders.", implementation: strings.TrimSuffix(acCleanupBlockStart, "\n"), regression: "TestACCleanupFragmentIsSharedByEveryScript"},
 				binding{claim: "Prep runs two automated checks: the Markdown identifier scan of governed Markdown and the `plan.md` check.", implementation: "_bare_id_check || return 1", regression: "TestPrepStopsOnBareIdentifierBeforeAnyWrite"},
 				binding{claim: "Run the `plan.md` check in `## plan.md Check` right after the Markdown identifier scan at the start of every prep.", implementation: "_plan_check || return 1", regression: "TestRenderedPlanCheckPerStack"},
 				binding{claim: "Sweep each `plan.md` IE item whose AC pointer, on any of its lines, matches: its first line through its indented later lines.", implementation: "isitem = ($0 ~ /^- IE[0-9]+: /)", regression: "TestRenderedSweepRemovesWrappedPointerItems"},
@@ -197,12 +198,13 @@ func TestSupportedProfileCommandParity(t *testing.T) {
 			binding{claim: "Fail prep when the root `CHANGELOG.md` target is missing.", implementation: "no canonical CHANGELOG.md target was found", regression: "TestPrepChangelogChecksPerStack"},
 			binding{claim: "Reject an existing row whose first cell equals the target version before any write.", implementation: "if (value == version) count++", regression: "TestPrepChangelogChecksPerStack"},
 			binding{claim: "Keep these checks and the row insert in one fragment that every build script renders.", implementation: strings.TrimSuffix(changelogBlockStart, "\n"), regression: "TestChangelogFragmentIsSharedByEveryScript"},
+			binding{claim: "Keep AC reference parsing, AC deletion, and the `plan.md` sweep in one fragment that every build script renders.", implementation: strings.TrimSuffix(acCleanupBlockStart, "\n"), regression: "TestACCleanupFragmentIsSharedByEveryScript"},
 			binding{claim: "Sweep each `plan.md` IE item whose AC pointer, on any of its lines, matches: its first line through its indented later lines.", implementation: "isitem = ($0 ~ /^- IE[0-9]+: /)", regression: "TestRenderedSweepRemovesWrappedPointerItems"},
 		)
 	}
 
 	root := repoRoot(t)
-	goRegressions := string(mustRead(t, filepath.Join(root, "internal/buildtest/build_test.go"))) + string(mustRead(t, filepath.Join(root, "internal/buildtest/plan_check_test.go"))) + string(mustRead(t, filepath.Join(root, "internal/buildtest/changelog_test.go")))
+	goRegressions := string(mustRead(t, filepath.Join(root, "internal/buildtest/build_test.go"))) + string(mustRead(t, filepath.Join(root, "internal/buildtest/plan_check_test.go"))) + string(mustRead(t, filepath.Join(root, "internal/buildtest/changelog_test.go"))) + string(mustRead(t, filepath.Join(root, "internal/buildtest/ac_cleanup_test.go")))
 	rustRegressions := string(mustRead(t, filepath.Join(root, "internal/buildtest/testdata/rust-build-cli.sh")))
 	spec := string(mustRead(t, filepath.Join(root, "govna/canon-spec.md")))
 	for _, profile := range profiles {
@@ -382,6 +384,7 @@ func TestRenderedGoHelperClosure(t *testing.T) {
 		"_prep_apply_changelog_insert",
 		"_prep_apply_readme_usage",
 		"_prep_apply_version_bump",
+		"_prep_delete_ac_files",
 		"_prep_detect_changelog_targets",
 		"_prep_detect_version_targets",
 		"_prep_emit_release_command",
@@ -396,6 +399,7 @@ func TestRenderedGoHelperClosure(t *testing.T) {
 		"_prep_remove_ie_lines",
 		"_prep_run_inner",
 		"_prep_strip_module_major",
+		"_prep_sweep_plan",
 		"_prep_validate_ac_selection",
 		"_prep_validate_git_state",
 		"_prep_validate_module_major",
@@ -1347,7 +1351,7 @@ func TestRenderedPrepAcceptsMessagesWithoutACReferences(t *testing.T) {
 		find  string
 	}{
 		{"Go", "internal/canon/assets/overlays/code/stacks/go/build.sh.tmpl", "_prep_parse_ac_refs", `_prep_find_ac_files "$PWD" "$refs"`},
-		{"Rust", "internal/canon/assets/overlays/code/stacks/rust/build.sh.tmpl", "_ac_refs", `_matching_ac_files "$refs"`},
+		{"Rust", "internal/canon/assets/overlays/code/stacks/rust/build.sh.tmpl", "_prep_parse_ac_refs", `_prep_find_ac_files "$PWD" "$refs"`},
 		{"Terraform", "internal/canon/assets/overlays/code/stacks/terraform/build.sh.tmpl", "_prep_parse_ac_refs", `_prep_find_ac_files "$PWD" "$refs"`},
 		{"DOC", "internal/canon/assets/overlays/doc/files/build.sh.tmpl", "_prep_parse_ac_refs", `_prep_find_ac_files "$PWD" "$refs"`},
 	} {
@@ -1387,7 +1391,7 @@ _prep_validate_ac_selection "$PWD" "" "" && printf 'accepted\n'
 		writeBuildFixture(t, filepath.Join(dir, "CHANGELOG.md"), []byte("# Changelog\n\n| Version | Summary |\n|---------|---------|\n| Unreleased | |\n"), 0o644)
 		writeBuildFixture(t, filepath.Join(dir, "govna", "ac70-first.md"), []byte("fixture\n"), 0o644)
 		command := `source ./build.sh
-refs=$(_prep_refs 'fix help typo')
+refs=$(_prep_parse_ac_refs 'fix help typo')
 printf 'refs:[%s]\n' "$refs"
 _prep_apply v1.2.3 'fix help typo'
 printf 'remaining:\n'
@@ -1524,8 +1528,8 @@ func TestRenderedSweepKeepsOneBlankLineBetweenIEs(t *testing.T) {
 		{"Go", "internal/canon/assets/overlays/code/stacks/go/build.sh.tmpl", `_prep_remove_ie_lines "$PWD" "$lines"`},
 		{"Terraform", "internal/canon/assets/overlays/code/stacks/terraform/build.sh.tmpl", `_prep_remove_ie_lines "$PWD" "$lines"`},
 		{"DOC", "internal/canon/assets/overlays/doc/files/build.sh.tmpl", `_prep_remove_ie_lines "$PWD" "$lines"`},
-		{"Rust", "internal/canon/assets/overlays/code/stacks/rust/build.sh.tmpl", `_color_init && _remove_plan_pointers "$refs"`},
-		{"Swift", "internal/canon/assets/overlays/code/stacks/swift/build.sh.tmpl", `_prep_remove_plan_pointers AC70 && _prep_remove_plan_pointers AC71`},
+		{"Rust", "internal/canon/assets/overlays/code/stacks/rust/build.sh.tmpl", `_color_init && _prep_sweep_plan "$PWD" "$(_prep_find_ie_lines "$PWD" "$refs")"`},
+		{"Swift", "internal/canon/assets/overlays/code/stacks/swift/build.sh.tmpl", `_prep_sweep_plan "$PWD" "$(_prep_find_ie_lines "$PWD" "$refs")"`},
 	}
 	for _, stack := range stacks {
 		t.Run(stack.name, func(t *testing.T) {
@@ -1652,7 +1656,7 @@ func TestRenderedPrepCompositeACReferences(t *testing.T) {
 		find  string
 	}{
 		{"Go", "internal/canon/assets/overlays/code/stacks/go/build.sh.tmpl", "_prep_parse_ac_refs", `_prep_find_ac_files "$PWD" "$refs" | sed "s|$PWD/||"`},
-		{"Rust", "internal/canon/assets/overlays/code/stacks/rust/build.sh.tmpl", "_ac_refs", `_matching_ac_files "$refs"`},
+		{"Rust", "internal/canon/assets/overlays/code/stacks/rust/build.sh.tmpl", "_prep_parse_ac_refs", `_prep_find_ac_files "$PWD" "$refs" | sed "s|$PWD/||"`},
 		{"Terraform", "internal/canon/assets/overlays/code/stacks/terraform/build.sh.tmpl", "_prep_parse_ac_refs", `_prep_find_ac_files "$PWD" "$refs" | sed "s|$PWD/||"`},
 		{"DOC", "internal/canon/assets/overlays/doc/files/build.sh.tmpl", "_prep_parse_ac_refs", `_prep_find_ac_files "$PWD" "$refs" | sed "s|$PWD/||"`},
 	} {
@@ -1686,9 +1690,9 @@ printf 'refs:\n%%s\nfiles:\n' "$refs"
 			writeBuildFixture(t, filepath.Join(dir, "govna", name), []byte("fixture\n"), 0o644)
 		}
 		command := `source ./build.sh
-refs=$(_prep_refs 'AC71+AC70+AC71 delivered result')
+refs=$(_prep_parse_ac_refs 'AC71+AC70+AC71 delivered result')
 printf 'refs:\n%s\n' "$refs"
-_prep_apply v1.2.3 'AC71+AC70+AC71 delivered result'
+_prep_apply v1.2.3 'AC71+AC70+AC71 delivered result' >/dev/null
 printf 'remaining:\n'
 for file in govna/ac*.md; do [ -f "$file" ] && printf '%s\n' "$file"; done
 `
@@ -1696,7 +1700,7 @@ for file in govna/ac*.md; do [ -f "$file" ] && printf '%s\n' "$file"; done
 		if err != nil {
 			t.Fatalf("composite refs: %v: %s", err, out)
 		}
-		want := "refs:\nAC70\nAC71\nremaining:\ngovna/ac72-unrelated.md\n"
+		want := "refs:\n70\n71\nremaining:\ngovna/ac72-unrelated.md\n"
 		if out != want {
 			t.Fatalf("composite selection:\n%s\nwant:\n%s", out, want)
 		}

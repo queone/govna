@@ -1265,67 +1265,6 @@ _replace_cargo_version() {
   rm -f "$tmp"
 }
 
-_ac_refs() {
-  printf '%s' "$1" | grep -oE 'AC[0-9]+' | sed 's/^AC//' | LC_ALL=C sort -n -u || true
-}
-
-_matching_ac_files() {
-  local refs="$1" file name number
-  [ -n "$refs" ] || return 0
-  for file in govna/ac[0-9]*-*.md; do
-    [ -f "$file" ] || continue
-    name=$(basename "$file")
-    number=$(printf '%s' "$name" | sed -E 's/^ac([0-9]+)-.*/\1/')
-    if printf '%s\n' "$refs" | grep -qx "$number"; then
-      printf '%s\n' "$file"
-    fi
-  done | LC_ALL=C sort
-}
-
-# Removes each AC-pointer line for the released refs. When a blank line (or
-# nothing) precedes the removed line, the blank line after it goes too, so a
-# list with one blank line between items keeps exactly one.
-_remove_plan_pointers() {
-  local refs="$1" tmp items line
-  [ -f plan.md ] || return 0
-  [ -n "$refs" ] || return 0
-  items=$(acnums="$refs" LC_ALL=C awk '
-    # Prints the first line of each IE item, or any other line, whose AC
-    # pointer, on any line of the item, names a listed AC number.
-    BEGIN { n = split(ENVIRON["acnums"], a, "\n"); for (i = 1; i <= n; i++) if (a[i] != "") want[a[i]] = 1 }
-    function flush() { if (item != "" && hit) print item; item = ""; hit = 0 }
-    {
-      if (!isitem || $0 !~ /^[ \t]+[^ \t]/) { flush(); item = $0; isitem = ($0 ~ /^- IE[0-9]+: /) }
-      rest = $0
-      while (match(rest, /→[ \t]+govna\/ac[0-9]+-/)) {
-        num = substr(rest, RSTART, RLENGTH)
-        sub(/^→[ \t]+govna\/ac/, "", num)
-        sub(/-$/, "", num)
-        if (num in want) hit = 1
-        rest = substr(rest, RSTART + RLENGTH)
-      }
-    }
-    END { flush() }
-  ' plan.md) || return 1
-  [ -n "$items" ] || return 0
-  tmp=$(mktemp "${TMPDIR:-/tmp}/plan.XXXXXX")
-  drop="$items" LC_ALL=C awk '
-    BEGIN { n = split(ENVIRON["drop"], arr, "\n"); for (i = 1; i <= n; i++) if (arr[i] != "") d[arr[i]] = 1; blank = 1 }
-    { if (cont) { if ($0 ~ /^[ \t]+[^ \t]/) next; cont = 0 }
-      if (skip && $0 == "") { skip = 0; next }
-      skip = 0
-      if ($0 in d) { skip = blank; cont = ($0 ~ /^- IE[0-9]+: /); next }
-      print; blank = ($0 == "") }
-  ' plan.md >"$tmp" || { rm -f "$tmp"; return 1; }
-  cat "$tmp" >plan.md
-  rm -f "$tmp"
-  while IFS= read -r line; do
-    [ -n "$line" ] && printf '%s %s\n' "$(yel7 'prep: removed plan.md IE line:')" "$(_trim "$line")"
-  done <<EOF
-$items
-EOF
-}
-
 prep_usage() {
   cat <<'EOF'
 ./build.sh prep [options] vX.Y.Z "release message"
@@ -1384,14 +1323,10 @@ _prep_apply() {
   fi
 
   _prep_apply_changelog_insert CHANGELOG.md "$stripped" "$message" || { _failure "prep: $_prep_cl_err"; return 1; }
-  while IFS= read -r file; do
-    [ -n "$file" ] || continue
-    rm -- "$file"
-    printf '%s %s\n' "$(yel7 'prep: deleted')" "$file"
-  done <<EOF
-$acfiles
-EOF
-  _remove_plan_pointers "$refs"
+  _prep_delete_ac_files "$acfiles" || return 1
+  local ielines
+  ielines=$(_prep_find_ie_lines "$PWD" "$refs") || return 1
+  _prep_sweep_plan "$PWD" "$ielines" || return 1
 
   _prep_phase 'post-change build' env \
     GOVNA_PREP_CARGO_TARGET_DIR="$_cargo_target" ./build.sh || return 1
@@ -1415,8 +1350,9 @@ prep_run() {
       return 1
     }
   fi
-  refs=$(_ac_refs "$message")
-  acfiles=$(_matching_ac_files "$refs")
+  refs=$(_prep_parse_ac_refs "$message")
+  acfiles=$(_prep_find_ac_files "$PWD" "$refs")
+  _prep_validate_ac_selection "$PWD" "$refs" "$acfiles" || return 1
 
   if [ "$nobuild" -eq 1 ] && [ "$dry" -ne 1 ]; then
     _failure 'prep: cannot use --no-build/-B for a Rust repository with independent utility versions; full build validation is required'
@@ -1912,6 +1848,8 @@ EOF
 {{PLAN_CHECK}}
 
 {{CHANGELOG_CHECKS}}
+
+{{AC_CLEANUP}}
 
 main() {
   _color_init

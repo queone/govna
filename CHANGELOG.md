@@ -3,6 +3,7 @@
 | Version | Summary |
 |---------|---------|
 | Unreleased | |
+| 0.90.0 | AC112 One shared AC cleanup in every build script; plan.md ideas; canon 0.127 |
 | 0.89.0 | AC111 One shared CHANGELOG fragment in every build script; canon 0.126 |
 | 0.88.0 | AC110 Build scripts need Bash 5.0 or later; arch.md drops gard; canon 0.125 |
 | 0.87.0 | AC109 plan.md fits 120 chars under Deferred/Open; faster builds; canon 0.124 |

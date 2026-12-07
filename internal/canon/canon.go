@@ -12,7 +12,7 @@ import (
 	"github.com/queone/govna/internal/usererr"
 )
 
-const Version = "0.126.0"
+const Version = "0.127.0"
 
 const SupportedStackChoices = "Go, Rust, Swift, or Terraform"
 
@@ -156,6 +156,11 @@ func Render(cfg Config) ([]File, error) {
 		return nil, usererr.Errorf("Govna could not load the CHANGELOG checks: %w", err)
 	}
 	values[changelogChecksKey] = strings.TrimSuffix(string(changelog), "\n")
+	acCleanup, err := fs.ReadFile(assets, "assets/build-scan/ac-cleanup.sh")
+	if err != nil {
+		return nil, usererr.Errorf("Govna could not load the AC cleanup block: %w", err)
+	}
+	values[acCleanupKey] = strings.TrimSuffix(string(acCleanup), "\n")
 	out := map[string][]byte{}
 	base, err := renderAsset("assets/base/AGENTS.md.tmpl", values)
 	if err != nil {
@@ -241,6 +246,10 @@ func scanBlock(flavor Flavor) (string, error) {
 // changelogChecksKey is the placeholder that every build script template
 // carries in place of the shared CHANGELOG checks and row insert.
 const changelogChecksKey = "{{CHANGELOG_CHECKS}}"
+
+// acCleanupKey is the placeholder that every build script template carries in
+// place of the shared AC reference parsing, AC deletion, and plan.md sweep.
+const acCleanupKey = "{{AC_CLEANUP}}"
 
 // planCheckKey is the placeholder that every build script template carries in
 // place of the plan.md width and layout check.
