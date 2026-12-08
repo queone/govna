@@ -12,9 +12,17 @@ import (
 	"github.com/queone/govna/internal/usererr"
 )
 
-const Version = "0.128.0"
+const Version = "0.129.0"
 
-const SupportedStackChoices = "Go, Rust, Swift, or Terraform"
+const SupportedStackChoices = "Go, Rust, or Swift"
+
+// StackError describes unsupported selection and the recovery path for a retired stack.
+func StackError(stack string) error {
+	if strings.EqualFold(strings.TrimSpace(stack), "Terraform") {
+		return usererr.Errorf("Terraform support is retired; use %s for new repositories; keep installed consumer files unchanged; for guarded removal compile a separate govna v0.91.0 from d363088e75a195ca9e459997197134b0f627118e; see github.com/queone/govna arch.md, Stack Retirement And Restoration", SupportedStackChoices)
+	}
+	return fmt.Errorf("unsupported CODE stack %q: use %s", stack, SupportedStackChoices)
+}
 
 //go:embed all:assets
 var assets embed.FS
@@ -107,7 +115,7 @@ func ProtectedRegion(path string, content []byte) ([]byte, bool) {
 
 // Stacks returns every registered CODE stack in stable order.
 func Stacks() []string {
-	return []string{"Go", "Rust", "Swift", "Terraform"}
+	return []string{"Go", "Rust", "Swift"}
 }
 
 func Render(cfg Config) ([]File, error) {
@@ -116,7 +124,7 @@ func Render(cfg Config) ([]File, error) {
 		var ok bool
 		stack, ok = CanonicalStack(cfg.Stack)
 		if !ok {
-			return nil, fmt.Errorf("unsupported CODE stack %q: use %s", cfg.Stack, SupportedStackChoices)
+			return nil, StackError(cfg.Stack)
 		}
 	}
 	modulePath := cfg.ModulePath
@@ -293,7 +301,7 @@ const (
 func ChildTooling(stack string) ([]string, error) {
 	canonical, ok := CanonicalStack(stack)
 	if !ok {
-		return nil, fmt.Errorf("unsupported CODE stack %q: use %s", stack, SupportedStackChoices)
+		return nil, StackError(stack)
 	}
 	out := map[string][]byte{}
 	if err := walkOverlay("assets/overlays/code/stacks/"+strings.ToLower(canonical)+"/", nil, out); err != nil {
@@ -396,8 +404,8 @@ var auditRequestBlocks = []profileBlock{
 
 // CanHaveUtilities reports whether stack can produce an installable utility.
 func CanHaveUtilities(stack string) bool {
-	canonical, ok := CanonicalStack(stack)
-	return ok && canonical != "Terraform"
+	_, ok := CanonicalStack(stack)
+	return ok
 }
 
 // goBlocks render only for a Go repository.
@@ -512,7 +520,7 @@ func rawStack(group, stack, extension string) ([]byte, bool) {
 	if group == "stack-guidelines" && stack != "go" && stack != "rust" && stack != "swift" {
 		return nil, false
 	}
-	if group == "stack-ignores" && stack != "go" && stack != "rust" && stack != "swift" && stack != "terraform" {
+	if group == "stack-ignores" && stack != "go" && stack != "rust" && stack != "swift" {
 		return nil, false
 	}
 	data, err := fs.ReadFile(assets, "assets/"+group+"/"+stack+"."+extension)
@@ -562,8 +570,6 @@ func CanonicalStack(stack string) (string, bool) {
 		return "Rust", true
 	case "swift":
 		return "Swift", true
-	case "terraform":
-		return "Terraform", true
 	default:
 		return "", false
 	}

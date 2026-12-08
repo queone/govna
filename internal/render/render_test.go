@@ -5,12 +5,16 @@ import (
 	"crypto/sha256"
 	"fmt"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"runtime"
 	"strings"
 	"testing"
 
+	"github.com/queone/govna/internal/apply"
+	"github.com/queone/govna/internal/audit"
 	"github.com/queone/govna/internal/canon"
+	"github.com/queone/govna/internal/remove"
 )
 
 // testCanonV is the embedded canon version as tests expect it in output.
@@ -90,9 +94,9 @@ func TestRunErrors(t *testing.T) {
 		{"doc module", []string{"--flavor", "doc", "--module-path", "x/y", "out"}, nil, "applies only to Go CODE canon", 1},
 		{"non-go module", []string{"--flavor", "code", "--stack", "Rust", "--module-path", "x/y", "out"}, nil, "applies only to Go CODE canon", 1},
 		{"unsupported stack", []string{"--flavor", "code", "--stack", "Ruby", "out"}, nil, "unsupported CODE stack", 1},
-		{"unsupported Java", []string{"--flavor", "code", "--stack", "Java", "out"}, nil, "use Go, Rust, Swift, or Terraform", 1},
-		{"unsupported Node", []string{"--flavor", "code", "--stack", "Node", "out"}, nil, "use Go, Rust, Swift, or Terraform", 1},
-		{"unsupported Python", []string{"--flavor", "code", "--stack", "Python", "out"}, nil, "use Go, Rust, Swift, or Terraform", 1},
+		{"unsupported Java", []string{"--flavor", "code", "--stack", "Java", "out"}, nil, "use Go, Rust, or Swift", 1},
+		{"unsupported Node", []string{"--flavor", "code", "--stack", "Node", "out"}, nil, "use Go, Rust, or Swift", 1},
+		{"unsupported Python", []string{"--flavor", "code", "--stack", "Python", "out"}, nil, "use Go, Rust, or Swift", 1},
 		{"missing go module", []string{"--flavor", "code", "--stack", "Go", "out"}, nil, "could not read module path", 1},
 		{"absent flavor", []string{"out"}, nil, "Govna could not determine whether this is a CODE or DOC repository; add govna/metadata.txt, pass --flavor code|doc, or add a recognized project manifest", 1},
 		{"conflict", []string{"out"}, func(cwd string) {
@@ -138,7 +142,7 @@ func TestFlavorAndStackInference(t *testing.T) {
 				t.Fatalf("unsupported manifest inferred %q", got)
 			}
 			var stdout, stderr bytes.Buffer
-			if code := Run([]string{"--flavor", "code", "out"}, &stdout, &stderr, cwd); code != 1 || !strings.Contains(stderr.String(), "Go, Rust, Swift, or Terraform") {
+			if code := Run([]string{"--flavor", "code", "out"}, &stdout, &stderr, cwd); code != 1 || !strings.Contains(stderr.String(), "Go, Rust, or Swift") {
 				t.Fatalf("code=%d stdout=%q stderr=%q", code, stdout.String(), stderr.String())
 			}
 		})
@@ -203,7 +207,7 @@ func TestRenderGoldenManifest(t *testing.T) {
 		expected[fields[0]+"\t"+fields[1]] = fields[2] + "\t" + fields[3]
 	}
 	seen := map[string]bool{}
-	for _, variant := range []string{"doc", "go", "go+children", "go+utilities", "rust", "swift", "terraform"} {
+	for _, variant := range []string{"doc", "go", "go+children", "go+utilities", "rust", "swift"} {
 		cwd := filepath.Join(t.TempDir(), "widget")
 		if err := os.Mkdir(cwd, 0o755); err != nil {
 			t.Fatal(err)
@@ -321,6 +325,9 @@ func TestRenderRejectsUnsafeDestinationsBeforeWriting(t *testing.T) {
 			var stdout, stderr bytes.Buffer
 			code := Run([]string{"--flavor", "doc", "out"}, &stdout, &stderr, cwd)
 			want := "check destination " + filepath.Join(target, filepath.FromSlash(tc.path)) + ": " + tc.want + "\n"
+			if tc.path == "govna/README.md" {
+				want = "render destination: read govna/metadata.txt: " + tc.want + "\n"
+			}
 			if code != 1 || stdout.Len() != 0 || stderr.String() != want {
 				t.Fatalf("code=%d stdout=%q stderr=%q want %q", code, stdout.String(), stderr.String(), want)
 			}
@@ -522,7 +529,7 @@ func TestRenderFollowsTheRepositoryProfile(t *testing.T) {
 	if code != 0 || !strings.Contains(files["govna/development-guidelines.md"], "\n## CLI Usage Formatting\n") || !strings.Contains(files["AGENTS.md"], "\n### Child Repositories\n") {
 		t.Errorf("render from a parent with a utility code=%d stderr=%s", code, errOut)
 	}
-	if _, errOut, code = render(plain, "--flavor", "code", "--stack", "terraform", "--with-utilities"); code != 1 || !strings.Contains(errOut, "--with-utilities applies only to the Go, Rust, and Swift stacks") {
+	if _, errOut, code = render(plain, "--flavor", "code", "--stack", "terraform", "--with-utilities"); code != 1 || !strings.Contains(errOut, "Terraform support is retired") {
 		t.Errorf("Terraform code=%d stderr=%s", code, errOut)
 	}
 	if _, errOut, code = render(plain, "--flavor", "doc", "--with-utilities"); code != 1 || !strings.Contains(errOut, "--with-utilities applies only to CODE canon") {
@@ -530,5 +537,223 @@ func TestRenderFollowsTheRepositoryProfile(t *testing.T) {
 	}
 	if _, errOut, code = render(plain, "--with-utilities", "--child"); code != 1 || !strings.Contains(errOut, "--with-utilities does not apply to --child") {
 		t.Errorf("--child code=%d stderr=%s", code, errOut)
+	}
+}
+
+// TestRetiredConsumersRefuseEveryWriter exercises authoritative metadata before
+// overrides, orphan rendering, child dispatch, and generated AC emission.
+func TestRetiredConsumersRefuseEveryWriter(t *testing.T) {
+	for _, version := range []string{"v0.128.0", "v0.41.0"} {
+		for _, state := range []string{"plain", "children", "preserved", "linked", "unsafe"} {
+			t.Run(version+"/"+state, func(t *testing.T) {
+				root := t.TempDir()
+				write := func(name, text string) {
+					t.Helper()
+					path := filepath.Join(root, name)
+					if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+						t.Fatal(err)
+					}
+					if err := os.WriteFile(path, []byte(text), 0o644); err != nil {
+						t.Fatal(err)
+					}
+				}
+				write("AGENTS.md", "local governance\n")
+				write("govna/metadata.txt", "schema_version = 1\ncanon_version = "+version+"\nrepo_type = CODE\ncode_stack = Terraform\n")
+				write("govna/canon-baseline.txt", "saved baseline\n")
+				write("govna/ac1-existing.md", "existing review\n")
+				write("govna/ac-template.md", "adoption evidence\n")
+				write("govna/repo-check.txt", "govna-repo-check-v1\n./build.sh\n")
+				write("build.sh", "#!/bin/sh\nexit 0\n")
+				write("main.tf", "terraform {}\n")
+				write("go.mod", "module example.com/override\n")
+				write("state.tfstate", "untouched state\n")
+				write("local.tfvars", "untouched variables\n")
+				switch state {
+				case "children":
+					write("govna/children.txt", "govna-children-v1\n../child\n")
+				case "preserved":
+					write("govna/preserve.txt", "govna-preserve-v1\nAGENTS.md\n")
+				case "linked":
+					if err := os.Symlink("../outside", filepath.Join(root, "govna/children.txt")); err != nil {
+						t.Fatal(err)
+					}
+				case "unsafe":
+					write("govna/children.txt", "govna-children-v1\n../../outside\n")
+				}
+				cmd := exec.Command("git", "init", "-q", root)
+				if out, err := cmd.CombinedOutput(); err != nil {
+					t.Fatalf("git init: %v %s", err, out)
+				}
+				commands := []struct {
+					name string
+					run  func([]string, *bytes.Buffer, *bytes.Buffer) int
+					args [][]string
+				}{
+					{"apply", func(a []string, o, e *bytes.Buffer) int { return apply.Run(a, o, e, root, "0.91.0", nil) }, [][]string{nil, {"--init-git"}, {"--flavor", "doc"}, {"--flavor", "code", "--stack", "Go"}, {"--child", "../child"}}},
+					{"audit", func(a []string, o, e *bytes.Buffer) int { return audit.Run(a, o, e, root, "0.91.0") }, [][]string{nil, {"--check"}, {"--json"}, {"--flavor", "doc"}, {"--flavor", "code", "--stack", "Go"}}},
+					{"rm", func(a []string, o, e *bytes.Buffer) int { return remove.Run(a, o, e, root, "0.91.0") }, [][]string{nil, {"--flavor", "doc"}, {"--flavor", "code", "--stack", "Go"}, {"--child", "../child"}}},
+					{"render", func(a []string, o, e *bytes.Buffer) int { return Run(a, o, e, root) }, [][]string{{"out"}, {"--flavor", "doc", "out"}, {"--flavor", "code", "--stack", "Go", "--module-path", "example.com/override", "out"}, {"--child", "out"}, {"--orphan", "."}, {"--orphan", "out"}, {"--orphan", "--flavor", "code", "."}, {"--orphan", "--flavor", "code", "out"}}},
+				}
+				for _, command := range commands {
+					for _, args := range command.args {
+						before := retiredTreeSnapshot(t, root)
+						var out, errOut bytes.Buffer
+						code := command.run(args, &out, &errOut)
+						if code != 1 || !strings.Contains(errOut.String(), "Terraform support is retired") || !strings.Contains(errOut.String(), "d363088e75a195ca9e459997197134b0f627118e") || !strings.Contains(errOut.String(), "arch.md") {
+							t.Errorf("%s %v: code=%d stderr=%s", command.name, args, code, errOut.String())
+						}
+						if after := retiredTreeSnapshot(t, root); before != after {
+							t.Fatalf("%s %v changed consumer or Git files", command.name, args)
+						}
+					}
+				}
+			})
+		}
+	}
+}
+
+func retiredTreeSnapshot(t *testing.T, root string) string {
+	t.Helper()
+	var out strings.Builder
+	err := filepath.Walk(root, func(path string, info os.FileInfo, err error) error {
+		if err != nil {
+			return err
+		}
+		rel, err := filepath.Rel(root, path)
+		if err != nil {
+			return err
+		}
+		fmt.Fprintf(&out, "%s %v ", rel, info.Mode())
+		if info.Mode()&os.ModeSymlink != 0 {
+			target, err := os.Readlink(path)
+			if err != nil {
+				return err
+			}
+			out.WriteString(target)
+		} else if info.Mode().IsRegular() {
+			data, err := os.ReadFile(path)
+			if err != nil {
+				return err
+			}
+			fmt.Fprintf(&out, "%x", sha256.Sum256(data))
+		}
+		out.WriteByte('\n')
+		return nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return out.String()
+}
+
+func TestRetiredSelectionRefusesBeforeNewAdoptionAndRendering(t *testing.T) {
+	for _, manifest := range []string{"", ".terraform.lock.hcl", "main.tf"} {
+		for _, selection := range []string{"inferred", "explicit", "child"} {
+			if manifest == "" && selection != "explicit" {
+				continue
+			}
+			t.Run(manifest+"/"+selection, func(t *testing.T) {
+				root := t.TempDir()
+				if manifest != "" {
+					if err := os.WriteFile(filepath.Join(root, manifest), []byte("terraform {}\n"), 0o644); err != nil {
+						t.Fatal(err)
+					}
+				}
+				var args []string
+				if selection == "explicit" {
+					args = append(args, "--stack", "tErRaFoRm")
+				}
+				if selection == "child" {
+					args = append(args, "--child")
+				}
+				before := retiredTreeSnapshot(t, root)
+				var out, errOut bytes.Buffer
+				if code := Run(append(args, "out"), &out, &errOut, root); code != 1 || !strings.Contains(errOut.String(), "Terraform support is retired") {
+					t.Fatalf("render code=%d stderr=%s", code, errOut.String())
+				}
+				if retiredTreeSnapshot(t, root) != before {
+					t.Fatal("render wrote before refusal")
+				}
+				if selection == "child" {
+					return
+				}
+				out.Reset()
+				errOut.Reset()
+				if code := apply.Run(append(args, "--init-git"), &out, &errOut, root, "0.91.0", nil); code != 1 || !strings.Contains(errOut.String(), "Terraform support is retired") {
+					t.Fatalf("apply code=%d stderr=%s", code, errOut.String())
+				}
+				if retiredTreeSnapshot(t, root) != before {
+					t.Fatal("adoption wrote before refusal")
+				}
+			})
+		}
+	}
+}
+
+func TestRetiredEvidencePreservesPrecedenceAndDocAmbiguity(t *testing.T) {
+	root := t.TempDir()
+	for _, name := range []string{"go.mod", "main.tf", ".terraform.lock.hcl"} {
+		if err := os.WriteFile(filepath.Join(root, name), []byte("module example.com/widget\n"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	var out, errOut bytes.Buffer
+	if code := Run([]string{"out"}, &out, &errOut, root); code != 0 {
+		t.Fatalf("Go precedence code=%d stderr=%s", code, errOut.String())
+	}
+	if err := os.Remove(filepath.Join(root, "go.mod")); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(root, "_config.yml"), []byte("title: Docs\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	out.Reset()
+	errOut.Reset()
+	if code := Run([]string{"ambiguous"}, &out, &errOut, root); code != 1 || !strings.Contains(errOut.String(), "both CODE and DOC") {
+		t.Fatalf("ambiguity code=%d stderr=%s", code, errOut.String())
+	}
+	out.Reset()
+	errOut.Reset()
+	if code := Run([]string{"--flavor", "doc", "docs"}, &out, &errOut, root); code != 0 {
+		t.Fatalf("unrelated DOC code=%d stderr=%s", code, errOut.String())
+	}
+}
+
+func TestRetiredRenderDestinationRefusesFromUnrelatedDirectory(t *testing.T) {
+	cwd := t.TempDir()
+	target := t.TempDir()
+	if err := os.Mkdir(filepath.Join(target, "govna"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	for path, text := range map[string]string{
+		"govna/metadata.txt": "schema_version = 1\ncanon_version = v0.128.0\nrepo_type = CODE\ncode_stack = Terraform\n",
+		"AGENTS.md":          "local Terraform governance\n",
+		"build.sh":           "#!/bin/sh\nexit 0\n",
+		"main.tf":            "terraform {}\n",
+	} {
+		if err := os.WriteFile(filepath.Join(target, path), []byte(text), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if out, err := exec.Command("git", "init", "-q", target).CombinedOutput(); err != nil {
+		t.Fatalf("git init: %v %s", err, out)
+	}
+	for _, args := range [][]string{
+		{"--flavor", "doc"},
+		{"--flavor", "code", "--stack", "Go", "--module-path", "example.com/replacement"},
+		{"--flavor", "code", "--stack", "Rust"},
+		{"--flavor", "code", "--stack", "Swift"},
+		{"--child", "--stack", "Go"},
+		{"--orphan"},
+		{"--orphan", "--flavor", "code"},
+	} {
+		before := retiredTreeSnapshot(t, target)
+		var out, errOut bytes.Buffer
+		if code := Run(append(args, target), &out, &errOut, cwd); code != 1 || !strings.Contains(errOut.String(), "Terraform support is retired") {
+			t.Errorf("%v code=%d stderr=%s", args, code, errOut.String())
+		}
+		if after := retiredTreeSnapshot(t, target); after != before {
+			t.Fatalf("%v changed destination consumer or Git files", args)
+		}
 	}
 }

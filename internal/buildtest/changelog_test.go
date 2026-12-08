@@ -117,7 +117,7 @@ type changelogStack struct {
 	fixture   func(t *testing.T) (dir, path string)
 }
 
-// changelogStacks returns the five stacks with a fixture each that prep and
+// changelogStacks returns the supported profiles with a fixture each that prep and
 // release can run in without a toolchain.
 func changelogStacks() []changelogStack {
 	var out []changelogStack
@@ -126,10 +126,6 @@ func changelogStacks() []changelogStack {
 			return writeNoPackageFixture(t, p), toolchainFreePath(t, p.toolchain)
 		}})
 	}
-	terraform := markdownModeProfiles()[len(markdownModeProfiles())-1]
-	out = append(out, changelogStack{name: "Terraform", templates: true, fixture: func(t *testing.T) (string, string) {
-		return writeNoPackageFixture(t, terraform), fakeTerraformPath(t, terraform)
-	}})
 	out = append(out, changelogStack{name: "DOC", fixture: func(t *testing.T) (string, string) {
 		dir := t.TempDir()
 		files, err := canon.Render(canon.Config{Flavor: canon.Doc, RepoName: "handbook"})

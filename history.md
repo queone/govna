@@ -1,5 +1,22 @@
 # govna History
 
+## v0.92.0
+
+Changed:
+- Govna retires Terraform selection and refuses operations on existing Terraform consumers before writes.
+- Existing consumer files and self-contained Terraform build tooling remain usable; a separately compiled v0.91.0 prepares guarded removal.
+- The restoration guide moves to pinned Git history; `arch.md` records the guide and implementation pins.
+- Canon v0.129.0 removes the Terraform adapter while preserving Go, Rust, Swift, and DOC behavior.
+
+Decisions:
+- Keep no Terraform removal renderer in the current executable.
+- Preserve the detailed restoration guide in Git history instead of the current tree.
+
+Risks:
+- External and unavailable Terraform consumers remain unknown.
+- Installed Terraform tooling was exercised with a fixture toolchain, not a real Terraform installation.
+
+
 One section per release, newest first: what the release added, changed, removed, or deferred in the product, its design, and its code, and why. Governance, toolchain, and release mechanics stay in `CHANGELOG.md` and git. Settled design is in `arch.md`. Search it to learn why a release changed the product.
 
 ## v0.91.0

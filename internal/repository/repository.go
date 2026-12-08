@@ -322,7 +322,28 @@ func (a *Access) writeContained(rel string, data []byte, perm fs.FileMode) error
 	return a.root.Chmod(rel, perm)
 }
 
+// CheckRetiredStack rejects explicit retired selection and authoritative retired metadata before writes.
+func CheckRetiredStack(root, explicit string) error {
+	if strings.EqualFold(strings.TrimSpace(explicit), "Terraform") {
+		return canon.StackError(explicit)
+	}
+	data, _, err := readContainedOptional(root, "govna/metadata.txt")
+	if err != nil {
+		return fmt.Errorf("read govna/metadata.txt: %w", err)
+	}
+	for line := range strings.SplitSeq(string(data), "\n") {
+		key, value, ok := strings.Cut(line, "=")
+		if ok && strings.TrimSpace(key) == "code_stack" && strings.EqualFold(strings.TrimSpace(value), "Terraform") {
+			return canon.StackError(value)
+		}
+	}
+	return nil
+}
+
 func Flavor(root, explicit string) (canon.Flavor, error) {
+	if err := CheckRetiredStack(root, ""); err != nil {
+		return "", err
+	}
 	if explicit == "code" {
 		return canon.Code, nil
 	}
@@ -691,7 +712,7 @@ func (a *Access) ChildProfileFiles(current []canon.File) (update, kept []string,
 }
 
 // HasUtility reports whether the repository at root has an installable
-// command-line utility for its CODE stack. A Terraform repository never has one.
+// command-line utility for its CODE stack.
 func HasUtility(root, stack string) bool {
 	canonical, _ := canon.CanonicalStack(stack)
 	switch canonical {

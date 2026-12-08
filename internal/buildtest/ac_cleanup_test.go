@@ -123,8 +123,7 @@ func addCleanupFixture(t *testing.T, dir string, withAC bool) {
 }
 
 // TestPrepACSelectionPerStack checks that prep and prep --dry-run in every
-// stack fail before any write when the message names an AC with no file, and
-// that Terraform runs its read-only checks before its pre-check build.
+// stack fail before any write when the message names an AC with no file.
 func TestPrepACSelectionPerStack(t *testing.T) {
 	t.Parallel()
 	const want = "AC7 must select exactly one govna/ac7-*.md file; found 0"
@@ -144,33 +143,6 @@ func TestPrepACSelectionPerStack(t *testing.T) {
 			}
 		})
 	}
-	t.Run("Terraform before the pre-check build", func(t *testing.T) {
-		t.Parallel()
-		terraform := markdownModeProfiles()[len(markdownModeProfiles())-1]
-		fake := filepath.Join(t.TempDir(), "fakebin")
-		writeBuildFixture(t, filepath.Join(fake, "terraform"), []byte("#!/bin/sh\nprintf 'ran\\n' >\"$PWD/build-wrote.txt\"\nexit 0\n"), 0o755)
-		path := fake + string(os.PathListSeparator) + toolchainFreePath(t, terraform.toolchain)
-		for label, setup := range map[string]func(dir string){
-			"missing AC file": func(dir string) { addCleanupFixture(t, dir, false) },
-			"missing CHANGELOG.md": func(dir string) {
-				commitChangelogFixture(t, dir, func() { os.Remove(filepath.Join(dir, "CHANGELOG.md")) })
-			},
-		} {
-			dir := writeNoPackageFixture(t, terraform)
-			setup(dir)
-			message := "Fix parsing"
-			if label == "missing AC file" {
-				message = "AC7 Ship it"
-			}
-			out, err := runNoPackageBuild(t, dir, path, "prep", "v0.1.0", message)
-			if err == nil {
-				t.Errorf("%s: prep passed:\n%s", label, out)
-			}
-			if _, statErr := os.Stat(filepath.Join(dir, "build-wrote.txt")); !os.IsNotExist(statErr) {
-				t.Errorf("%s: the pre-check build ran before prep failed:\n%s", label, out)
-			}
-		}
-	})
 }
 
 // TestPrepDeletesACAndSweepsPlanPerStack checks that prep in every stack

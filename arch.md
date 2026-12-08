@@ -59,6 +59,69 @@ A child repository is a separate Git repository that a CODE parent imports at a 
 
 The canonical Go build discovers regular command entry points, checks their literal versions, compiles into invocation-owned external storage, validates the compiled programs, and only then replaces safe install destinations. Go release prep performs bookkeeping only, rejects any result outside its planned transformations, and prints the release command without running it. Validation-token and baseline-refresh behavior remains specific to Rust tooling.
 
+## Stack Retirement And Restoration
+
+- Apply this repository-only process when preparing a change to retire or restore a selectable CODE stack.
+- Follow `AGENTS.md` `### AC-First Workflow` and `### Four-Phase Workflow` for change authority.
+- Keep restoration reports outside embedded canon assets.
+- Use `govna/canon-maintenance.md` `## Candidate-canon review` for verification of a changed supported-stack set.
+
+### Retirement
+
+- Record the full last-supporting commit and tree in a stack restoration report.
+- Verify each stack-owned source blob before removing its active copy.
+- Inventory registrations, inference, profiles, shared dependencies, tests, and published claims.
+- Distinguish selectable-stack retirement from deleting a consumer's installed files.
+- Record known consumers and unavailable-consumer gaps separately.
+- Specify adoption, reapplication, audit, rendering, removal, and child-command outcomes in the retirement criteria.
+- Resolve command behavior for existing metadata before removing renderer dependencies.
+- Preserve the completed restoration report in a preparatory documentation commit before deleting its live copy.
+- Record the full guide commit, historical path, blob, and implementation source pin in this section's retrieval index.
+- Verify historical report retrieval before deleting the live report.
+- Retain both commits and their reachable objects through retirement.
+- Leave existing historical commits unchanged.
+- Remove only the selected stack's active implementation and obsolete selectable-stack claims.
+- Retain explicit diagnostics for retired-stack evidence.
+- Verify unsupported requests leave consumer files unchanged.
+- Verify remaining stacks and DOC retain their behavior.
+
+### Restoration
+
+- Retrieve the report from the indexed guide commit and historical path before changing current code.
+- Verify the retrieved report against the indexed blob.
+- Resolve the report's implementation source commit and inventory before changing current code.
+- Recover stack-owned assets into an external comparison directory.
+- Port shared-file integrations against current interfaces.
+- Reuse the current shared build fragments.
+- Reconcile retirement-era consumer policy with the restoration criteria.
+- Restore behavior through registration, inference, rendering, adoption, audit, removal, and child profiles.
+- Restore named behavioral regressions before claiming the stack selectable.
+- Regenerate deterministic render evidence with a new canon version.
+- Retain earlier source pins when recording a later retirement.
+
+Terraform retrieval index:
+
+| Field | Value |
+|---|---|
+| Guide commit | `367142e756418eb474033ee378826f918724207a` |
+| Historical guide path | `govna/terraform-restoration.md` |
+| Guide blob | `bdfa80cea445f5a60fac6f0244646050d722f718` |
+| Implementation source commit | `d363088e75a195ca9e459997197134b0f627118e` |
+| Implementation tree | `0f058567dfdfd3708a832898d12bee3265e6973a` |
+
+Retrieve the report with `git show 367142e756418eb474033ee378826f918724207a:govna/terraform-restoration.md`.
+Verify its blob with `git rev-parse 367142e756418eb474033ee378826f918724207a:govna/terraform-restoration.md`.
+The guide commit contains the report; the older source commit contains the supported implementation.
+The detailed guide lives only at the historical path in the guide commit.
+Git history retains both without a separate archive.
+
+- Use the separate pinned executable for every `govna` command in its emitted removal instructions.
+- Replace each bare `govna` invocation with `<recovery-bin>/govna`, including comparison and orphan renders.
+- Keep the current executable installed while following those instructions.
+
+Recovering an old adapter does not restore its old shared core over newer behavior.
+Future Rust or Swift work can use the same process with its own source inventory and consumer decisions.
+
 ## AC Lifecycle Control Flow
 
 The governed change path is `Draft → Audit → Refine → Implement → Ratify → Package`. Draft creates the AC; Audit, Refine, Implement, and Ratify are the four AC phases; Package is post-Ratify release preparation and is not a fifth phase.
@@ -141,7 +204,10 @@ Audit emits each adoption AC in the shape below. These rules bind `internal/audi
 - Require both positive declarations to name `./build.sh` for CODE inference.
 - Require root `build.sh` to resolve to a regular file for CODE inference.
 - Require the selected CODE stack's recognized root manifest before inferring `./build.sh`.
-- Recognize `go.mod`, `Cargo.toml`, `Package.swift`, and `.terraform.lock.hcl` or a root `*.tf` for Go, Rust, Swift, and Terraform respectively.
+- Recognize `go.mod`, `Cargo.toml`, and `Package.swift` for Go, Rust, and Swift respectively.
+- Recognize regular `.terraform.lock.hcl` and root `*.tf` evidence for retired-stack refusals.
+- Preserve historical manifest precedence while rejecting retired selection before writes.
+- Keep adopted Terraform metadata authoritative over explicit Go or DOC overrides.
 - Require each recognized manifest path used as evidence to resolve to a regular file.
 - Treat selected-stack manifest evidence only as proof that the declared repository command can run.
 - Keep exact AGENTS.md declarations as the repository-command authority.
@@ -219,7 +285,7 @@ Note: every Govna document has two possible audiences. A consumer needs the rule
 Canon text has three classes:
 
 - Consumer text renders into every repository of its flavor.
-- Profile text renders only where it applies. The child-repository rules render for a CODE parent that declares a child in `govna/children.txt`. The validation-token rules render for the Rust stack. The command-line sections render for a Go, Rust, or Swift repository that has an installable utility; a repository of those stacks without one carries a single rule that asks for `govna audit --with-utilities` before the first utility, and a Terraform repository carries no command-line rule. The DOC flavor has its own contract template.
+- Profile text renders only where it applies. The child-repository rules render for a CODE parent that declares a child in `govna/children.txt`. The validation-token rules render for the Rust stack. The command-line sections render for a Go, Rust, or Swift repository that has an installable utility; a repository of those stacks without one carries a single rule that asks for `govna audit --with-utilities` before the first utility. The DOC flavor has its own contract template.
 - Govna-only text is in no canon asset. It holds maintenance rules, the candidate-canon review, and the specifications of `govna audit` and the build scripts.
 
 The render fills each profile placeholder from `internal/canon/assets/profile/` or with nothing. It fills the scan placeholder in every build script template from one shared fragment, `internal/canon/assets/build-scan/bare-id-scan.sh`, with the flavor's file list; `govna audit` reads the same list. A child block carries its own exceptions to other sections, so no shared section names a heading that a render may omit. Automated tests check that no render holds maintenance terms, that each profile block renders only for its profile, and that every heading reference resolves in every render.

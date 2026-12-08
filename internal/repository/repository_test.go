@@ -11,6 +11,8 @@ import (
 	"syscall"
 	"testing"
 	"time"
+
+	"github.com/queone/govna/internal/canon"
 )
 
 func TestResolution(t *testing.T) {
@@ -25,16 +27,16 @@ func TestResolution(t *testing.T) {
 	}
 }
 
-func TestStackSelectionSupportsOnlyCompleteAdapters(t *testing.T) {
+func TestStackEvidenceDistinguishesRetiredFromSelectableAdapters(t *testing.T) {
 	for _, tc := range []struct {
 		name, manifest, stack string
-		supported             bool
+		recognized            bool
 	}{
-		{name: "Go", manifest: "go.mod", stack: "Go", supported: true},
-		{name: "Rust", manifest: "Cargo.toml", stack: "Rust", supported: true},
-		{name: "Swift", manifest: "Package.swift", stack: "Swift", supported: true},
-		{name: "Terraform lock", manifest: ".terraform.lock.hcl", stack: "Terraform", supported: true},
-		{name: "Terraform file", manifest: "main.tf", stack: "Terraform", supported: true},
+		{name: "Go", manifest: "go.mod", stack: "Go", recognized: true},
+		{name: "Rust", manifest: "Cargo.toml", stack: "Rust", recognized: true},
+		{name: "Swift", manifest: "Package.swift", stack: "Swift", recognized: true},
+		{name: "Terraform lock", manifest: ".terraform.lock.hcl", stack: "Terraform", recognized: true},
+		{name: "Terraform file", manifest: "main.tf", stack: "Terraform", recognized: true},
 		{name: "Node", manifest: "package.json", stack: "Node"},
 		{name: "Python", manifest: "pyproject.toml", stack: "Python"},
 		{name: "Java Maven", manifest: "pom.xml", stack: "Java"},
@@ -45,7 +47,10 @@ func TestStackSelectionSupportsOnlyCompleteAdapters(t *testing.T) {
 			if err := os.WriteFile(filepath.Join(root, tc.manifest), []byte("fixture\n"), 0o644); err != nil {
 				t.Fatal(err)
 			}
-			if tc.supported {
+			if tc.recognized {
+				if _, selectable := canon.CanonicalStack(tc.stack); selectable != (tc.stack != "Terraform") {
+					t.Fatalf("incorrect selectable status for %s", tc.stack)
+				}
 				if got := Stack(root); got != tc.stack {
 					t.Fatalf("stack=%q, want %q", got, tc.stack)
 				}
@@ -58,7 +63,7 @@ func TestStackSelectionSupportsOnlyCompleteAdapters(t *testing.T) {
 				t.Fatalf("unsupported manifest inferred stack %q", got)
 			}
 			_, err := Flavor(root, "")
-			if err == nil || !strings.Contains(err.Error(), tc.stack) || !strings.Contains(err.Error(), "Go, Rust, Swift, or Terraform") {
+			if err == nil || !strings.Contains(err.Error(), tc.stack) || !strings.Contains(err.Error(), "Go, Rust, or Swift") {
 				t.Fatalf("unsupported manifest error=%v", err)
 			}
 		})

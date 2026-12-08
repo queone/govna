@@ -74,12 +74,7 @@ func planCheckStacks() map[string]planCheckRun {
 		for _, mode := range []string{"full", "markdown"} {
 			out[p.stack+" "+mode] = func(t *testing.T, plan string) (string, int) {
 				t.Helper()
-				var dir, path string
-				if p.stack == "Terraform" {
-					dir, path = writeMarkdownModeFixture(t, p), fakeTerraformPath(t, p)
-				} else {
-					dir, path = writeNoPackageFixture(t, p), toolchainFreePath(t, p.toolchain)
-				}
+				dir, path := writeNoPackageFixture(t, p), toolchainFreePath(t, p.toolchain)
 				writeBuildFixture(t, filepath.Join(dir, "plan.md"), []byte(plan), 0o644)
 				var args []string
 				if mode == "markdown" {
@@ -187,7 +182,6 @@ func TestRenderedSweepRemovesWrappedPointerItems(t *testing.T) {
 		name, path, sweep string
 	}{
 		{"Go", "internal/canon/assets/overlays/code/stacks/go/build.sh.tmpl", `lines=$(_prep_find_ie_lines "$PWD" "$refs") && _prep_remove_ie_lines "$PWD" "$lines"`},
-		{"Terraform", "internal/canon/assets/overlays/code/stacks/terraform/build.sh.tmpl", `lines=$(_prep_find_ie_lines "$PWD" "$refs") && _prep_remove_ie_lines "$PWD" "$lines"`},
 		{"DOC", "internal/canon/assets/overlays/doc/files/build.sh.tmpl", `lines=$(_prep_find_ie_lines "$PWD" "$refs") && _prep_remove_ie_lines "$PWD" "$lines"`},
 		{"Rust", "internal/canon/assets/overlays/code/stacks/rust/build.sh.tmpl", `_color_init && _prep_sweep_plan "$PWD" "$(_prep_find_ie_lines "$PWD" "$refs")"`},
 		{"Swift", "internal/canon/assets/overlays/code/stacks/swift/build.sh.tmpl", `_prep_sweep_plan "$PWD" "$(_prep_find_ie_lines "$PWD" "$refs")"`},

@@ -222,7 +222,7 @@ func TestRenderedIdeaRulesNameTheCeremonyEvaluation(t *testing.T) {
 }
 
 func TestCanonicalStack(t *testing.T) {
-	for input, want := range map[string]string{"go": "Go", "GOLANG": "Go", "rUsT": "Rust", "swift": "Swift", "terraform": "Terraform"} {
+	for input, want := range map[string]string{"go": "Go", "GOLANG": "Go", "rUsT": "Rust", "swift": "Swift"} {
 		got, ok := CanonicalStack(input)
 		if !ok || got != want {
 			t.Fatalf("%s: %s, %v", input, got, ok)
@@ -248,7 +248,7 @@ func TestComparisonRegions(t *testing.T) {
 	if !ok || string(protected) != "## Project Rules\r\nlocal\n" {
 		t.Fatalf("protected=%q ok=%v", protected, ok)
 	}
-	if got := strings.Join(Stacks(), ","); got != "Go,Rust,Swift,Terraform" {
+	if got := strings.Join(Stacks(), ","); got != "Go,Rust,Swift" {
 		t.Fatalf("stacks=%v", got)
 	}
 }
@@ -646,7 +646,7 @@ func TestSupportedCODEStackContract(t *testing.T) {
 			t.Fatal(err)
 		}
 		text := string(content)
-		if strings.Count(text, "- Use only Go, Rust, Swift, or Terraform as selectable CODE stacks.") != 1 {
+		if strings.Count(text, "- Use only Go, Rust, or Swift as selectable CODE stacks.") != 1 {
 			t.Errorf("%s omits the supported-stack boundary", path)
 		}
 		for _, retired := range []string{"Prefer Swift over Node", "Infer Node", "Infer Python", "Infer Java"} {
@@ -659,7 +659,7 @@ func TestSupportedCODEStackContract(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !strings.Contains(string(readme), "CODE repositories can select only Go, Rust, Swift, and Terraform because those stacks have complete canonical build adapters.") {
+	if !strings.Contains(string(readme), "CODE repositories can select only Go, Rust, and Swift because those stacks have complete canonical build adapters.") {
 		t.Error("README omits the complete selectable CODE-stack set")
 	}
 	for _, stack := range Stacks() {
@@ -1103,10 +1103,9 @@ func TestFlavorSpecificRolesAndDotfiles(t *testing.T) {
 		absent:  "`govna/build-release.md`",
 	}}
 	stackLines := map[string]string{
-		"Go":        "go.work",
-		"Rust":      "/target/",
-		"Swift":     "/.build/",
-		"Terraform": ".terraform/",
+		"Go":    "go.work",
+		"Rust":  "/target/",
+		"Swift": "/.build/",
 	}
 	for _, stack := range Stacks() {
 		modulePath := ""
@@ -2010,7 +2009,7 @@ func TestPrepAppendixDescribesEveryStack(t *testing.T) {
 			}
 			for _, want := range []string{
 				"`./build.sh prep` performs release bookkeeping in every CODE stack.",
-				"Go and Terraform prep perform bookkeeping only.",
+				"Go prep performs bookkeeping only.",
 				"Rust prep adds a fallback pre-change full build when validation evidence is missing or stale and one post-change full build after its writes.",
 				"Swift prep runs the canonical build before its writes and again with installation after them unless `-B` skips both.",
 			} {
@@ -3108,11 +3107,6 @@ func TestUtilityProfileRendersCommandLineRules(t *testing.T) {
 		config := Config{Flavor: Code, RepoName: "widget", Stack: stack, ModulePath: "example.com/widget"}
 		with := config
 		with.Utilities = true
-		if stack == "Terraform" {
-			check("Terraform", config, 0, 0, 0)
-			check("Terraform with the flag", with, 0, 0, 0)
-			continue
-		}
 		check(stack+" without a utility", config, 0, 1, 1)
 		check(stack+" with a utility", with, 1, 1, 0)
 	}
@@ -3586,6 +3580,25 @@ func TestDeniedEditRuleRendersInGeneralGates(t *testing.T) {
 		section, _, _ = strings.Cut(section, "\n#")
 		if !strings.Contains(section, rule) {
 			t.Errorf("%s: ### General Gates lacks %q", profile.name, rule)
+		}
+	}
+}
+
+func TestRetiredStackCannotRenderAssets(t *testing.T) {
+	for _, name := range []string{"Terraform", "terraform", " TERRAFORM "} {
+		if _, ok := CanonicalStack(name); ok {
+			t.Errorf("retired stack is selectable: %q", name)
+		}
+		if _, err := Render(Config{Flavor: Code, Stack: name}); err == nil || !strings.Contains(err.Error(), "Terraform support is retired") {
+			t.Errorf("render %q: %v", name, err)
+		}
+		if _, err := RenderChild(name); err == nil || !strings.Contains(err.Error(), "Terraform support is retired") {
+			t.Errorf("child %q: %v", name, err)
+		}
+	}
+	for _, path := range []string{"assets/overlays/code/stacks/terraform/build.sh.tmpl", "assets/stack-ignores/terraform.txt", "assets/profile/children/pins/terraform.md"} {
+		if _, err := assets.ReadFile(path); err == nil {
+			t.Errorf("retired asset remains embedded: %s", path)
 		}
 	}
 }

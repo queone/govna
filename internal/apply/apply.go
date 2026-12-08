@@ -112,6 +112,10 @@ func Run(args []string, stdout, stderr io.Writer, cwd, programVersion string, co
 		fmt.Fprintln(stderr, err)
 		return 2
 	}
+	if err := repository.CheckRetiredStack(cwd, cfg.Stack); err != nil {
+		fmt.Fprintf(stderr, "apply: %v\n", err)
+		return 1
+	}
 	if repository.IsSource(cwd) {
 		fmt.Fprintf(stderr, "apply: Govna files cannot be added inside the Govna source checkout at %s; run this command from the target repository\n", cwd)
 		return 1
@@ -161,7 +165,7 @@ func Run(args []string, stdout, stderr io.Writer, cwd, programVersion string, co
 		}
 		canonical, ok := canon.CanonicalStack(stack)
 		if !ok {
-			fmt.Fprintf(stderr, "apply: unsupported CODE stack %q: use %s\n", stack, canon.SupportedStackChoices)
+			fmt.Fprintf(stderr, "apply: %v\n", canon.StackError(stack))
 			return 1
 		}
 		stack = canonical

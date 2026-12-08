@@ -19,6 +19,10 @@ func Run(args []string, stdout, stderr io.Writer, cwd string) int {
 	if code != 0 {
 		return code
 	}
+	if err := repository.CheckRetiredStack(cwd, stack); err != nil {
+		fmt.Fprintf(stderr, "render: %v\n", err)
+		return 1
+	}
 	if mode != "" {
 		if children {
 			fmt.Fprintf(stderr, "--with-children does not apply to --%s; remove --with-children\n", mode)
@@ -61,7 +65,7 @@ func Run(args []string, stdout, stderr io.Writer, cwd string) int {
 		}
 		canonical, ok := canon.CanonicalStack(stack)
 		if !ok {
-			fmt.Fprintf(stderr, "render canon: unsupported CODE stack %q: use %s\n", stack, canon.SupportedStackChoices)
+			fmt.Fprintf(stderr, "render canon: %v\n", canon.StackError(stack))
 			return 1
 		}
 		stack = canonical
@@ -157,6 +161,12 @@ func runChildFiles(mode, flavor, stack, modulePath, target string, stdout, stder
 }
 
 func write(files []canon.File, absTarget string, stdout, stderr io.Writer) int {
+	if _, err := os.Stat(absTarget); err == nil {
+		if err := repository.CheckRetiredStack(absTarget, ""); err != nil {
+			fmt.Fprintf(stderr, "render destination: %v\n", err)
+			return 1
+		}
+	}
 	if err := os.MkdirAll(absTarget, 0o755); err != nil {
 		fmt.Fprintf(stderr, "create target %s: %v\n", absTarget, err)
 		return 1
@@ -250,6 +260,9 @@ func parse(args []string, stderr io.Writer) (flavor, stack, modulePath, target, 
 }
 
 func resolveFlavor(cwd, explicit string) (canon.Flavor, error) {
+	if err := repository.CheckRetiredStack(cwd, ""); err != nil {
+		return "", err
+	}
 	if explicit == "code" {
 		return canon.Code, nil
 	}

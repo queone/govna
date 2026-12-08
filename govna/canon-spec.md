@@ -289,7 +289,7 @@ Pass `--json` to print a machine-readable report (`header`: invocation, canon SH
 
 ## First-Class CODE Stacks
 
-- Use only Go, Rust, Swift, or Terraform as selectable CODE stacks.
+- Use only Go, Rust, or Swift as selectable CODE stacks.
 - Use this reference for their selection, validation, installation, release prep, and scoped builds.
 - Keep each stack's child override and pin commands in `internal/canon/assets/profile/children/pins/`.
 
@@ -305,7 +305,7 @@ Pass `--json` to print a machine-readable report (`header`: invocation, canon SH
 - Emit the release message single-quoted with POSIX quote escaping in the printed release command.
 - Confine the tag to `v`, digits, and dots through each adapter's existing validation before emission.
 - Route each adapter's release-command prints through one emit helper.
-- Reject a Rust, Terraform, or Swift release whose tag, message, or CHANGELOG row prep did not prepare in the current repository before the approval prompt.
+- Reject a Rust or Swift release whose tag, message, or CHANGELOG row prep did not prepare in the current repository before the approval prompt.
 - Accept `--yes` or `-y` after the two release arguments in every stack.
 - Print the same candidate files and release sequence under `--yes` as the interactive release.
 - Skip only the approval prompt under `--yes`.
@@ -452,20 +452,25 @@ The snapshots prove that the candidate stays the same through staging and commit
 
 ## Terraform
 
-- Infer Terraform from `.terraform.lock.hcl` or root Terraform files.
-- Select Terraform explicitly with `--stack Terraform`.
-- Require the Terraform CLI.
-- Run recursive formatting checks and module validation.
-- Keep Terraform working data in repository-local ignored artifact directories.
-- Derive release versions from Git tags without a source version bump.
-- Allow `.terraform.lock.hcl` files to change during release prep.
-- Reject scoped builds because Terraform validation is repository-wide.
+- Treat Terraform as a retired stack rather than a selectable CODE stack.
+- Recognize regular `.terraform.lock.hcl` and root `.tf` evidence for retired-stack diagnostics.
+- Preserve Go manifest precedence over incidental Terraform files.
+- Preserve CODE/DOC ambiguity when Terraform evidence occurs beside `_config.yml`.
+- Refuse Terraform adoption, reapplication, audit, rendering, removal, and applicable child commands before writes.
+- Refuse orphan rendering from adopted Terraform metadata before target creation or writes.
+- Check existing render destination metadata before writes, including requests from an unrelated working directory.
+- Reject Go or DOC overrides of adopted Terraform metadata.
+- Reject unreadable or linked metadata before honoring explicit overrides.
+- Preserve installed consumer files, Git state, and self-contained build tooling on refusals.
+- Direct guarded removal to a separate executable compiled from the pinned supporting source.
+- Use `arch.md` `## Stack Retirement And Restoration` for the historical guide and implementation source pins.
 
 ## Swift
 
 - Infer Swift from a root `Package.swift`.
 - Select Swift explicitly with `--stack Swift`.
-- Prefer Go, Terraform, and Rust manifests over Swift.
+- Prefer Go and Rust manifests over Swift.
+- Refuse retired Terraform selection when its lockfile precedes the Swift manifest.
 - Require Swift 6.0 or newer, Git, and one root SwiftPM package on macOS or Linux.
 - Run strict toolchain formatting, debug compilation, tests, and release compilation with compiler warnings as errors.
 - Keep SwiftPM artifacts in one invocation-owned external scratch directory and clean it on success, failure, and handled signals.
@@ -495,7 +500,7 @@ The snapshots prove that the candidate stays the same through staging and commit
 
 ## What prep does
 
-`./build.sh prep` performs release bookkeeping in every CODE stack. Go and Terraform prep perform bookkeeping only. Rust prep adds a fallback pre-change full build when validation evidence is missing or stale and one post-change full build after its writes. Swift prep runs the canonical build before its writes and again with installation after them unless `-B` skips both. Every stack follows these bookkeeping phases:
+`./build.sh prep` performs release bookkeeping in every CODE stack. Go prep performs bookkeeping only. Rust prep adds a fallback pre-change full build when validation evidence is missing or stale and one post-change full build after its writes. Swift prep runs the canonical build before its writes and again with installation after them unless `-B` skips both. Every stack follows these bookkeeping phases:
 
 1. **Validate inputs.** Require strict stable SemVer and one non-empty, single-line, table-safe message of no more than 80 bytes.
 2. **Validate git state.** Inside a git work tree, target tag does not exist yet, HEAD is not at the latest tag with a clean working tree. Every stack accepts a repository with no commits.

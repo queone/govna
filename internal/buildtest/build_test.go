@@ -116,7 +116,7 @@ func TestSupportedProfileCommandParity(t *testing.T) {
 				{claim: "Use `unborn` in place of the `HEAD` hash in the validation token before the first commit.", implementation: "printf 'unborn\\n'", regression: "test_validation_token_without_commits", shellRegression: true, claimsPath: "govna/development-guidelines.md"},
 				{claim: "Accept `--yes` or `-y` after the two release arguments in every stack.", implementation: "-y | --yes) _rel_assume_yes=1", regression: "TestNonGoReleaseYesSkipsOnlyThePrompt"},
 				{claim: "Skip only the approval prompt under `--yes`.", implementation: "printf '%s\\n' 'y (--yes)'", regression: "TestNonGoReleaseYesSkipsOnlyThePrompt"},
-				{claim: "Reject a Rust, Terraform, or Swift release whose tag, message, or CHANGELOG row prep did not prepare in the current repository before the approval prompt.", implementation: "_release_validate_prepared", regression: "TestNonGoReleaseRefusesUnpreparedTagAndMessage"},
+				{claim: "Reject a Rust or Swift release whose tag, message, or CHANGELOG row prep did not prepare in the current repository before the approval prompt.", implementation: "_release_validate_prepared", regression: "TestNonGoReleaseRefusesUnpreparedTagAndMessage"},
 				{claim: "Require one literal `PROGRAM_VERSION: &str` strict stable SemVer declaration in each declared binary path.", implementation: "_validate_utility_declarations", regression: "test_utility_declaration_validation", shellRegression: true},
 				{claim: "Validate each compiled utility result before installing that utility.", implementation: "_validate_compiled_utility \"$target\" \"$version\"", regression: "test_compiled_version_output", shellRegression: true, claimsPath: "govna/build-release.md"},
 			},
@@ -131,24 +131,9 @@ func TestSupportedProfileCommandParity(t *testing.T) {
 				{claim: "Push the branch with `git push -u origin HEAD` when it has no upstream.", implementation: "_rel_push_branch_args=(push -u origin HEAD)", regression: "TestFirstReleaseWithoutCommitsSetsUpstream"},
 				{claim: "Accept `--yes` or `-y` after the two release arguments in every stack.", implementation: "-y | --yes) _rel_assume_yes=1", regression: "TestNonGoReleaseYesSkipsOnlyThePrompt"},
 				{claim: "Skip only the approval prompt under `--yes`.", implementation: "printf '%s\\n' 'y (--yes)'", regression: "TestNonGoReleaseYesSkipsOnlyThePrompt"},
-				{claim: "Reject a Rust, Terraform, or Swift release whose tag, message, or CHANGELOG row prep did not prepare in the current repository before the approval prompt.", implementation: "_release_validate_prepared", regression: "TestNonGoReleaseRefusesUnpreparedTagAndMessage"},
+				{claim: "Reject a Rust or Swift release whose tag, message, or CHANGELOG row prep did not prepare in the current repository before the approval prompt.", implementation: "_release_validate_prepared", regression: "TestNonGoReleaseRefusesUnpreparedTagAndMessage"},
 				{claim: "Keep SwiftPM artifacts in one invocation-owned external scratch directory and clean it on success, failure, and handled signals.", implementation: "govna-swift-build.XXXXXX", regression: "TestSupportedProfileCommandParity"},
 				{claim: "Run strict toolchain formatting, debug compilation, tests, and release compilation with compiler warnings as errors.", implementation: "-Xswiftc -warnings-as-errors", regression: "TestSupportedProfileCommandParity"},
-			},
-		},
-		{
-			name: "Terraform", claimsPath: "govna/canon-spec.md",
-			config: canon.Config{Flavor: canon.Code, RepoName: "widget", Stack: "Terraform"},
-			bindings: []binding{
-				{claim: "Run each declared child's `build.sh` before the parent's own build steps during a full build.", implementation: "_build_children \"$child_scoped\" build.sh", regression: "TestChildBuildHelperRunsMatchingChildren"},
-				{claim: "Reject a registry without the `govna-children-v1` header, a final newline, or unique, byte-sorted, slash-normalized relative paths.", implementation: "_children_validate \"$registry\" || return 1", regression: "TestChildRegistryReadersAgree"},
-				{claim: "Refuse a release from a detached `HEAD` before the approval prompt in every stack.", implementation: "_rel_refuse_detached_head || return 1", regression: "TestDetachedHeadReleaseIsRefused"},
-				{claim: "Push the branch with `git push -u origin HEAD` when it has no upstream.", implementation: "_rel_push_branch_args=(push -u origin HEAD)", regression: "TestFirstReleaseWithoutCommitsSetsUpstream"},
-				{claim: "Accept `--yes` or `-y` after the two release arguments in every stack.", implementation: "-y | --yes) _rel_assume_yes=1", regression: "TestNonGoReleaseYesSkipsOnlyThePrompt"},
-				{claim: "Skip only the approval prompt under `--yes`.", implementation: "printf '%s\\n' 'y (--yes)'", regression: "TestNonGoReleaseYesSkipsOnlyThePrompt"},
-				{claim: "Reject a Rust, Terraform, or Swift release whose tag, message, or CHANGELOG row prep did not prepare in the current repository before the approval prompt.", implementation: "_release_validate_prepared", regression: "TestNonGoReleaseRefusesUnpreparedTagAndMessage"},
-				{claim: "Run recursive formatting checks and module validation.", implementation: "terraform fmt -check -recursive", regression: "TestSupportedProfileCommandParity"},
-				{claim: "Run recursive formatting checks and module validation.", implementation: "terraform validate", regression: "TestSupportedProfileCommandParity"},
 			},
 		},
 	}
@@ -1382,7 +1367,6 @@ func TestRenderedPrepAcceptsMessagesWithoutACReferences(t *testing.T) {
 	}{
 		{"Go", "internal/canon/assets/overlays/code/stacks/go/build.sh.tmpl", "_prep_parse_ac_refs", `_prep_find_ac_files "$PWD" "$refs"`},
 		{"Rust", "internal/canon/assets/overlays/code/stacks/rust/build.sh.tmpl", "_prep_parse_ac_refs", `_prep_find_ac_files "$PWD" "$refs"`},
-		{"Terraform", "internal/canon/assets/overlays/code/stacks/terraform/build.sh.tmpl", "_prep_parse_ac_refs", `_prep_find_ac_files "$PWD" "$refs"`},
 		{"DOC", "internal/canon/assets/overlays/doc/files/build.sh.tmpl", "_prep_parse_ac_refs", `_prep_find_ac_files "$PWD" "$refs"`},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -1556,7 +1540,6 @@ func TestRenderedSweepKeepsOneBlankLineBetweenIEs(t *testing.T) {
 		name, path, sweep string
 	}{
 		{"Go", "internal/canon/assets/overlays/code/stacks/go/build.sh.tmpl", `_prep_remove_ie_lines "$PWD" "$lines"`},
-		{"Terraform", "internal/canon/assets/overlays/code/stacks/terraform/build.sh.tmpl", `_prep_remove_ie_lines "$PWD" "$lines"`},
 		{"DOC", "internal/canon/assets/overlays/doc/files/build.sh.tmpl", `_prep_remove_ie_lines "$PWD" "$lines"`},
 		{"Rust", "internal/canon/assets/overlays/code/stacks/rust/build.sh.tmpl", `_color_init && _prep_sweep_plan "$PWD" "$(_prep_find_ie_lines "$PWD" "$refs")"`},
 		{"Swift", "internal/canon/assets/overlays/code/stacks/swift/build.sh.tmpl", `_prep_sweep_plan "$PWD" "$(_prep_find_ie_lines "$PWD" "$refs")"`},
@@ -1687,7 +1670,6 @@ func TestRenderedPrepCompositeACReferences(t *testing.T) {
 	}{
 		{"Go", "internal/canon/assets/overlays/code/stacks/go/build.sh.tmpl", "_prep_parse_ac_refs", `_prep_find_ac_files "$PWD" "$refs" | sed "s|$PWD/||"`},
 		{"Rust", "internal/canon/assets/overlays/code/stacks/rust/build.sh.tmpl", "_prep_parse_ac_refs", `_prep_find_ac_files "$PWD" "$refs" | sed "s|$PWD/||"`},
-		{"Terraform", "internal/canon/assets/overlays/code/stacks/terraform/build.sh.tmpl", "_prep_parse_ac_refs", `_prep_find_ac_files "$PWD" "$refs" | sed "s|$PWD/||"`},
 		{"DOC", "internal/canon/assets/overlays/doc/files/build.sh.tmpl", "_prep_parse_ac_refs", `_prep_find_ac_files "$PWD" "$refs" | sed "s|$PWD/||"`},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -1761,18 +1743,6 @@ func TestRenderedReleaseMessageByteBoundary(t *testing.T) {
 		"probe \"$3\" 1 || exit 12",
 		"probe \"$4\" 0 || exit 13",
 	}, "\n") + "\n"
-	terraformProbe := strings.Join([]string{
-		"probe() {",
-		"  local reached=0",
-		"  _prep_validate_git_state() { reached=1; return 1; }",
-		"  prep_run 1 1 v1.2.3 \"$1\" >/dev/null 2>&1 || true",
-		"  [ \"$reached\" -eq \"$2\" ]",
-		"}",
-		"probe \"$1\" 1 || exit 10",
-		"probe \"$2\" 0 || exit 11",
-		"probe \"$3\" 1 || exit 12",
-		"probe \"$4\" 0 || exit 13",
-	}, "\n") + "\n"
 	docProbe := strings.Join([]string{
 		"probe() {",
 		"  local reached=0",
@@ -1792,7 +1762,6 @@ func TestRenderedReleaseMessageByteBoundary(t *testing.T) {
 		{name: "Go", path: "internal/canon/assets/overlays/code/stacks/go/build.sh.tmpl", command: sourceLoader + goProbe},
 		{name: "Rust", path: "internal/canon/assets/overlays/code/stacks/rust/build.sh.tmpl", command: sourceLoader + validatorProbe},
 		{name: "Swift", path: "internal/canon/assets/overlays/code/stacks/swift/build.sh.tmpl", command: swiftLoader + validatorProbe},
-		{name: "Terraform", path: "internal/canon/assets/overlays/code/stacks/terraform/build.sh.tmpl", command: sourceLoader + terraformProbe},
 		{name: "DOC", path: "internal/canon/assets/overlays/doc/files/build.sh.tmpl", command: sourceLoader + docProbe},
 	}
 	ascii80 := strings.Repeat("a", 80)
@@ -1851,7 +1820,6 @@ func TestReleaseCommandEmissionStandardized(t *testing.T) {
 		{name: "Go", path: "internal/canon/assets/overlays/code/stacks/go/build.sh.tmpl", loader: sourceLoader, helperCount: 3},
 		{name: "Rust", path: "internal/canon/assets/overlays/code/stacks/rust/build.sh.tmpl", loader: sourceLoader, helperCount: 3},
 		{name: "Swift", path: "internal/canon/assets/overlays/code/stacks/swift/build.sh.tmpl", loader: swiftLoader, helperCount: 2},
-		{name: "Terraform", path: "internal/canon/assets/overlays/code/stacks/terraform/build.sh.tmpl", loader: sourceLoader, helperCount: 3},
 		{name: "DOC", path: "internal/canon/assets/overlays/doc/files/build.sh.tmpl", loader: sourceLoader, helperCount: 3},
 	}
 	for _, profile := range profiles {
@@ -3358,7 +3326,6 @@ var nonGoReleaseProfiles = []struct {
 	{name: "DOC", config: canon.Config{Flavor: canon.Doc, RepoName: "handbook"}},
 	{name: "Rust", config: canon.Config{Flavor: canon.Code, RepoName: "widget", Stack: "Rust", Utilities: true}},
 	{name: "Swift", config: canon.Config{Flavor: canon.Code, RepoName: "widget", Stack: "Swift", Utilities: true}},
-	{name: "Terraform", config: canon.Config{Flavor: canon.Code, RepoName: "widget", Stack: "Terraform"}},
 }
 
 // prepareProfileReleaseFixture renders one profile's build.sh into a Git
@@ -4023,7 +3990,7 @@ func TestPrepWithoutCommits(t *testing.T) {
 		switch p.config.Stack {
 		case "Rust":
 			continue
-		case "Swift", "Terraform":
+		case "Swift":
 			args = []string{"prep", "-B", "v1.0.0", "first release"}
 		}
 		t.Run(p.name, func(t *testing.T) {
@@ -4267,7 +4234,6 @@ func childBuildProfiles() []childBuildProfile {
 		{name: "Go", path: stacks + "go/build.sh.tmpl", loader: source, tooling: []string{"build.sh"}},
 		{name: "Rust", path: stacks + "rust/build.sh.tmpl", loader: source, tooling: []string{"build.sh"}},
 		{name: "Swift", path: stacks + "swift/build.sh.tmpl", loader: swift, tooling: []string{"build.sh"}},
-		{name: "Terraform", path: stacks + "terraform/build.sh.tmpl", loader: source, tooling: []string{"build.sh"}},
 	}
 }
 
@@ -4698,7 +4664,6 @@ func bareIdentifierScripts() []bareIdentifierScript {
 		{name: "Go", path: stacks + "go/build.sh.tmpl", loader: source},
 		{name: "Rust", path: stacks + "rust/build.sh.tmpl", loader: source},
 		{name: "Swift", path: stacks + "swift/build.sh.tmpl", loader: swift},
-		{name: "Terraform", path: stacks + "terraform/build.sh.tmpl", loader: source},
 		{name: "DOC", path: "internal/canon/assets/overlays/doc/files/build.sh.tmpl", loader: source},
 	}
 }
@@ -4898,7 +4863,6 @@ func TestBareIdentifierScanRunsBeforeFormatting(t *testing.T) {
 	for _, tc := range []struct{ stack, header string }{
 		{stack: "Rust", header: "==> Check Rust formatting"},
 		{stack: "Swift", header: "==> Check Swift formatting"},
-		{stack: "Terraform", header: "==> Check Terraform formatting"},
 	} {
 		t.Run(tc.stack, func(t *testing.T) {
 			files, err := canon.Render(canon.Config{Flavor: canon.Code, RepoName: "widget", Stack: tc.stack})
@@ -5369,11 +5333,9 @@ func TestGoPrepAndReleaseRunWithGoModAndNoGoFile(t *testing.T) {
 // markdownModeNotice is the line that a Markdown-only build prints before its checks.
 const markdownModeNotice = "==> Markdown checks only; run ./build.sh before Package"
 
-// markdownModeProfiles extends the no-package stacks with Terraform, which has
-// no manifest, for the Markdown-only build tests.
+// markdownModeProfiles returns the supported CODE profiles for Markdown-only builds.
 func markdownModeProfiles() []noPackageProfile {
-	return append(noPackageProfiles(), noPackageProfile{stack: "Terraform", source: "main.tf",
-		toolchain: []string{"terraform", "tflint"}})
+	return noPackageProfiles()
 }
 
 // writeMarkdownModeFixture renders one stack into a Git repository and commits
@@ -5548,17 +5510,7 @@ func TestBuildRefusesUnsupportedOptionNamingEveryBuildFlag(t *testing.T) {
 	}
 }
 
-// fakeTerraformPath returns a PATH whose terraform exits 0 without the real
-// toolchain.
-func fakeTerraformPath(t *testing.T, p noPackageProfile) string {
-	t.Helper()
-	fake := filepath.Join(t.TempDir(), "fakebin")
-	writeBuildFixture(t, filepath.Join(fake, "terraform"), []byte("#!/bin/sh\nexit 0\n"), 0o755)
-	return fake + string(os.PathListSeparator) + toolchainFreePath(t, p.toolchain)
-}
-
-// gitMetadataSnapshot reads every path under the fixture's Git directory with
-// its file type, mode, symlink target, and file content; it ignores timestamps.
+// gitMetadataSnapshot reads Git file types, modes, link targets, and contents without timestamps.
 func gitMetadataSnapshot(t *testing.T, dir string) string {
 	t.Helper()
 	return pathSnapshot(t, filepath.Join(dir, ".git"))
@@ -5613,14 +5565,8 @@ func TestOrdinaryBuildsLeaveGitMetadataUnchanged(t *testing.T) {
 	t.Parallel()
 	for _, p := range markdownModeProfiles() {
 		t.Run(p.stack, func(t *testing.T) {
-			var dir, path string
-			if p.stack == "Terraform" {
-				dir = writeMarkdownModeFixture(t, p)
-				path = fakeTerraformPath(t, p)
-			} else {
-				dir = writeNoPackageFixture(t, p)
-				path = toolchainFreePath(t, p.toolchain)
-			}
+			dir := writeNoPackageFixture(t, p)
+			path := toolchainFreePath(t, p.toolchain)
 			appendFixtureLine(t, filepath.Join(dir, "README.md"), "One more line.")
 			appendFixtureLine(t, filepath.Join(dir, "notes.md"), "Untracked note.")
 			runs := []struct {
@@ -5630,13 +5576,7 @@ func TestOrdinaryBuildsLeaveGitMetadataUnchanged(t *testing.T) {
 			}{
 				{"full build", nil, 0},
 				{"Markdown pass", []string{"--markdown"}, 0},
-			}
-			if p.stack != "Terraform" {
-				runs = append(runs, struct {
-					name string
-					args []string
-					code int
-				}{"refused targeted build", []string{"widget"}, 2})
+				{"refused targeted build", []string{"widget"}, 2},
 			}
 			for _, r := range runs {
 				before := gitMetadataSnapshot(t, dir)

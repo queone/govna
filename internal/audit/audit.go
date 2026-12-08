@@ -13,7 +13,6 @@ import (
 	"path"
 	"path/filepath"
 	"regexp"
-	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -419,6 +418,9 @@ func inspect(cfg Config, root string) (Report, bool, error) {
 	if err != nil {
 		return report, false, err
 	}
+	if err := repository.CheckRetiredStack(root, cfg.Stack); err != nil {
+		return report, false, err
+	}
 	flavorSource := "explicit"
 	flavor, err := repository.Flavor(root, cfg.Flavor)
 	if err != nil {
@@ -441,7 +443,7 @@ func inspect(cfg Config, root string) (Report, bool, error) {
 		}
 		canonical, ok := canon.CanonicalStack(stack)
 		if !ok {
-			return report, false, fmt.Errorf("unsupported CODE stack %q: use %s", stack, canon.SupportedStackChoices)
+			return report, false, canon.StackError(stack)
 		}
 		stack = canonical
 	} else if stack != "" {
@@ -2029,17 +2031,7 @@ func stackManifestReachable(root, stack string) bool {
 			return true
 		}
 	}
-	if stack != "Terraform" {
-		return false
-	}
-	if regularFile(filepath.Join(root, ".terraform.lock.hcl")) {
-		return true
-	}
-	matches, err := filepath.Glob(filepath.Join(root, "*.tf"))
-	if err != nil {
-		return false
-	}
-	return slices.ContainsFunc(matches, regularFile)
+	return false
 }
 
 func regularFile(path string) bool {

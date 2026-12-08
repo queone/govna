@@ -28,7 +28,7 @@ To pin a release instead of the newest one, replace `@latest` with its tag, such
 
 ### 2. Adopt Govna in a disposable clone
 
-Pick a Go, Rust, Swift, or Terraform code repository, or a documentation repository; other stacks are not yet selectable. Clone it to a new directory so your real checkout, including uncommitted work, is never touched:
+Pick a Go, Rust, or Swift code repository, or a documentation repository; other stacks are not yet selectable. Clone it to a new directory so your real checkout, including uncommitted work, is never touched:
 
 ```bash
 git clone /path/to/your-repo govna-trial
@@ -123,7 +123,7 @@ Govna carries a versioned set of governance files inside one dependency-free Go 
 - Deterministic embedded canon for CODE and DOC repositories.
 - A two-role Director and Operator collaboration model.
 - An Acceptance Criteria workflow for bounded, reviewable changes.
-- Stack-aware CODE overlays for Go, Rust, Terraform, and Swift.
+- Stack-aware CODE overlays for Go, Rust, and Swift.
 - A contract for each repository that holds only the rules that repository acts on.
 - Rules for one kind of repository, such as a parent with child repositories, only where they apply.
 - Non-interactive `apply`, `audit`, `rm`, and `render` commands.
@@ -296,7 +296,7 @@ Govna provides two overlay flavors:
 - **CODE** — governance, architecture, development, build, and release support for software repositories.
 - **DOC** — governance and editing support for documentation repositories.
 
-CODE repositories can select only Go, Rust, Swift, and Terraform because those stacks have complete canonical build adapters. Each supported stack defines inference, canonical validation, installation, scoped-build, and release behavior. See [`govna/canon-spec.md`](govna/canon-spec.md) for the complete contracts; consumers do not receive that specification.
+CODE repositories can select only Go, Rust, and Swift because those stacks have complete canonical build adapters. Terraform support is retired: current commands refuse retired consumers before writes, while their installed files and build tooling remain unchanged. For the historical restoration guide and a separately compiled older executable for guarded removal, see [`arch.md`](arch.md#stack-retirement-and-restoration). Each supported stack defines inference, canonical validation, installation, scoped-build, and release behavior. See [`govna/canon-spec.md`](govna/canon-spec.md) for the complete contracts; consumers do not receive that specification.
 
 ## Choosing a DOC Kind and Page Types
 

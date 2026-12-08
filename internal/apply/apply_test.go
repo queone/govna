@@ -369,7 +369,7 @@ func TestUnsupportedCODEStacksNameSupportedChoices(t *testing.T) {
 	for _, stack := range []string{"Java", "Node", "Python"} {
 		t.Run(stack, func(t *testing.T) {
 			_, stderr, code := runAt(t, t.TempDir(), "--flavor", "code", "--stack", stack)
-			if code != 1 || !strings.Contains(stderr, "use Go, Rust, Swift, or Terraform") {
+			if code != 1 || !strings.Contains(stderr, "use Go, Rust, or Swift") {
 				t.Fatalf("code=%d stderr=%q", code, stderr)
 			}
 		})
@@ -593,7 +593,7 @@ func TestApplyRejectsUnsafeDestinationsBeforeWriting(t *testing.T) {
 		want  string
 	}{
 		{"escaping leaf link", link(sentinel, "plan.md"), "apply: check destination plan.md: plan.md is a symbolic link; replace the link with a regular file and retry"},
-		{"linked intermediate directory", link(outside, "govna"), "apply: check destination govna/README.md: govna is a symbolic link; replace the link with a real directory and retry"},
+		{"linked intermediate directory", link(outside, "govna"), "apply: read govna/metadata.txt: govna is a symbolic link; replace the link with a real directory and retry"},
 		{"dangling link", link("missing.md", "plan.md"), "apply: check destination plan.md: plan.md is a symbolic link; replace the link with a regular file and retry"},
 		{"multi-hop link", func(d string) { link("hop.md", "plan.md")(d); link(sentinel, "hop.md")(d) }, "apply: check destination plan.md: plan.md is a symbolic link; replace the link with a regular file and retry"},
 		{"in-repository link", func(d string) {
@@ -813,10 +813,9 @@ func normalizeTarget(out string) string {
 
 // childManifests names one manifest per CODE stack for child-mode fixtures.
 var childManifests = map[string][2]string{
-	"Go":        {"go.mod", "module example.com/engine\n\ngo 1.27.0\n"},
-	"Rust":      {"Cargo.toml", "[package]\nname = \"engine\"\nversion = \"0.1.0\"\n"},
-	"Swift":     {"Package.swift", "// swift-tools-version: 6.0\n"},
-	"Terraform": {".terraform.lock.hcl", "# fixture\n"},
+	"Go":    {"go.mod", "module example.com/engine\n\ngo 1.27.0\n"},
+	"Rust":  {"Cargo.toml", "[package]\nname = \"engine\"\nversion = \"0.1.0\"\n"},
+	"Swift": {"Package.swift", "// swift-tools-version: 6.0\n"},
 }
 
 // childParentFixture writes an adopted CODE parent named zq-private-parent and an

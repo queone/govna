@@ -293,7 +293,7 @@ func TestRemovalRejectsUnsupportedCODEStacks(t *testing.T) {
 		t.Run(stack, func(t *testing.T) {
 			root := fixture(t)
 			var stdout, stderr bytes.Buffer
-			if code := Run([]string{"--flavor", "code", "--stack", stack}, &stdout, &stderr, root, testProgramVersion); code != 1 || !strings.Contains(stderr.String(), "use Go, Rust, Swift, or Terraform") {
+			if code := Run([]string{"--flavor", "code", "--stack", stack}, &stdout, &stderr, root, testProgramVersion); code != 1 || !strings.Contains(stderr.String(), "use Go, Rust, or Swift") {
 				t.Fatalf("code=%d stdout=%q stderr=%q", code, stdout.String(), stderr.String())
 			}
 		})

@@ -486,7 +486,7 @@ func TestPrepDryRunWritesNoGitObjectsPerStack(t *testing.T) {
 func TestPrepOptionalLockfiles(t *testing.T) {
 	t.Parallel()
 	for _, stack := range changelogStacks() {
-		if stack.name != "Rust" && stack.name != "Terraform" {
+		if stack.name != "Rust" {
 			continue
 		}
 		for _, mode := range []string{"unchanged", "changed", "current-version", "bad-version"} {
@@ -495,10 +495,7 @@ func TestPrepOptionalLockfiles(t *testing.T) {
 			}
 			t.Run(stack.name+"/"+mode, func(t *testing.T) {
 				dir, path := stack.fixture(t)
-				lock := ".terraform.lock.hcl"
-				if stack.name == "Rust" {
-					lock = "Cargo.lock"
-				}
+				lock := "Cargo.lock"
 				commitChangelogFixture(t, dir, func() {
 					writeBuildFixture(t, filepath.Join(dir, lock), []byte("old lock\n"), 0o644)
 					if stack.name == "Rust" {

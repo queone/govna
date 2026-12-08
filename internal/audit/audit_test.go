@@ -802,14 +802,14 @@ func TestAuditRejectsUnsupportedCODEStacks(t *testing.T) {
 			root := fixture(t)
 			replaceFileText(t, filepath.Join(root, "govna", "metadata.txt"), "code_stack = Go\n", "code_stack = "+stack+"\n")
 			var stdout, stderr bytes.Buffer
-			if code := Run([]string{"--json"}, &stdout, &stderr, root, testProgramVersion); code != 1 || !strings.Contains(stderr.String(), "use Go, Rust, Swift, or Terraform") {
+			if code := Run([]string{"--json"}, &stdout, &stderr, root, testProgramVersion); code != 1 || !strings.Contains(stderr.String(), "use Go, Rust, or Swift") {
 				t.Fatalf("code=%d stdout=%q stderr=%q", code, stdout.String(), stderr.String())
 			}
 		})
 		t.Run(stack+" explicit", func(t *testing.T) {
 			root := fixture(t)
 			var stdout, stderr bytes.Buffer
-			if code := Run([]string{"--json", "--flavor", "code", "--stack", stack}, &stdout, &stderr, root, testProgramVersion); code != 1 || !strings.Contains(stderr.String(), "use Go, Rust, Swift, or Terraform") {
+			if code := Run([]string{"--json", "--flavor", "code", "--stack", stack}, &stdout, &stderr, root, testProgramVersion); code != 1 || !strings.Contains(stderr.String(), "use Go, Rust, or Swift") {
 				t.Fatalf("code=%d stdout=%q stderr=%q", code, stdout.String(), stderr.String())
 			}
 		})
@@ -1487,8 +1487,6 @@ func TestValidationManifestReachability(t *testing.T) {
 		{"go", "Go", "go.mod"},
 		{"rust", "Rust", "Cargo.toml"},
 		{"swift", "Swift", "Package.swift"},
-		{"terraform lock", "Terraform", ".terraform.lock.hcl"},
-		{"terraform root file", "Terraform", "main.tf"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			root := t.TempDir()
@@ -1509,6 +1507,8 @@ func TestValidationManifestReachability(t *testing.T) {
 		{"directory", "Go", "go.mod", true},
 		{"other stack only", "Go", "Cargo.toml", false},
 		{"terraform directory", "Terraform", "main.tf", true},
+		{"retired terraform lock", "Terraform", ".terraform.lock.hcl", false},
+		{"retired terraform source", "Terraform", "main.tf", false},
 		{"unsupported Node", "Node", "package.json", false},
 		{"unsupported Python", "Python", "pyproject.toml", false},
 		{"unsupported Java", "Java", "pom.xml", false},
@@ -2856,7 +2856,6 @@ func TestPreviousCanonUpgradeNeedsGovernanceUpdates(t *testing.T) {
 		{"CODE/Go", "Go", canon.Code},
 		{"CODE/Rust", "Rust", canon.Code},
 		{"CODE/Swift", "Swift", canon.Code},
-		{"CODE/Terraform", "Terraform", canon.Code},
 		{"DOC", "", canon.Doc},
 	}
 	for _, profile := range profiles {
@@ -3869,9 +3868,92 @@ func TestAuditOffersCommandLineRulesBeforeTheFirstUtility(t *testing.T) {
 		t.Fatalf("a repository with its first utility is not clean: code=%d stdout=%s stderr=%s", code, stdout.String(), stderr.String())
 	}
 
-	terraform := fixtureFor(t, canon.Code, "Terraform")
-	stderr.Reset()
-	if code := Run([]string{"--check", "--with-utilities"}, &stdout, &stderr, terraform, testProgramVersion); code != 1 || !strings.Contains(stderr.String(), "--with-utilities applies only to a Go, Rust, or Swift repository") {
-		t.Fatalf("Terraform code=%d stderr=%s", code, stderr.String())
+}
+
+func TestRetiredConsumerKeepsHistoricalBuildTooling(t *testing.T) {
+	const pin = "d363088e75a195ca9e459997197134b0f627118e"
+	top, err := exec.Command("git", "rev-parse", "--show-toplevel").Output()
+	if err != nil {
+		t.Fatal(err)
 	}
+	prior := buildReleaseExecutable(t, strings.TrimSpace(string(top)), pin)
+	root := t.TempDir()
+	cmd := exec.Command(prior, "render", "--flavor", "code", "--stack", "Terraform", root)
+	if out, err := cmd.CombinedOutput(); err != nil {
+		t.Fatalf("pinned render: %v %s", err, out)
+	}
+	if err := os.WriteFile(filepath.Join(root, "main.tf"), []byte("terraform {}\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	git(t, root, "init", "-q")
+	before := snapshotConsumerTree(t, root)
+	var out, errOut bytes.Buffer
+	if code := Run([]string{"--check"}, &out, &errOut, root, testProgramVersion); code != 1 || !strings.Contains(errOut.String(), "Terraform support is retired") {
+		t.Fatalf("code=%d stderr=%s", code, errOut.String())
+	}
+	after := snapshotConsumerTree(t, root)
+	if fmt.Sprint(before) != fmt.Sprint(after) {
+		t.Fatal("refusal changed installed tooling")
+	}
+	fake := t.TempDir()
+	log := filepath.Join(t.TempDir(), "terraform-calls")
+	if err := os.WriteFile(filepath.Join(fake, "terraform"), []byte("#!/bin/sh\nprintf '%s\\n' \"$*\" >> \"$TERRAFORM_CALL_LOG\"\nexit 0\n"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	build := exec.Command("bash", "./build.sh")
+	build.Dir = root
+	build.Env = append(os.Environ(), "PATH="+fake+string(os.PathListSeparator)+os.Getenv("PATH"), "TERRAFORM_CALL_LOG="+log)
+	if data, err := build.CombinedOutput(); err != nil {
+		t.Fatalf("installed build: %v %s", err, data)
+	}
+	calls, err := os.ReadFile(log)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{"fmt -check -recursive", "init -backend=false -input=false", "validate"} {
+		if !strings.Contains(string(calls), want) {
+			t.Errorf("installed build omitted %s: %s", want, calls)
+		}
+	}
+	removal := exec.Command(prior, "rm")
+	removal.Dir = root
+	if data, err := removal.CombinedOutput(); err != nil {
+		t.Fatalf("pinned executable cannot prepare guarded removal: %v %s", err, data)
+	}
+	// Follow the emitted comparison recipe with the same pinned executable.
+	plans, err := filepath.Glob(filepath.Join(root, "govna/ac*-govna-rm-*.md"))
+	if err != nil || len(plans) != 1 {
+		t.Fatalf("removal plans=%v err=%v", plans, err)
+	}
+	body, err := os.ReadFile(plans[0])
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(body), "govna render --flavor code --stack Terraform") {
+		t.Fatalf("missing Terraform comparison recipe: %s", body)
+	}
+	for _, mode := range []string{"comparison", "orphan"} {
+		target := filepath.Join(t.TempDir(), mode)
+		args := []string{"render", "--flavor", "code", "--stack", "Terraform", target}
+		if mode == "orphan" {
+			args = []string{"render", "--orphan", target}
+		}
+		followup := exec.Command(prior, args...)
+		followup.Dir = root
+		if data, err := followup.CombinedOutput(); err != nil {
+			t.Fatalf("pinned %s render: %v %s", mode, err, data)
+		}
+		name := "build.sh"
+		if mode == "orphan" {
+			name = "AGENTS.md"
+		}
+		if _, err := os.Stat(filepath.Join(target, name)); err != nil {
+			t.Fatalf("pinned %s render omitted %s: %v", mode, name, err)
+		}
+	}
+
+	if _, err := os.Stat(filepath.Join(root, "build.sh")); err != nil {
+		t.Fatalf("guarded removal preparation removed consumer build tooling: %v", err)
+	}
+
 }

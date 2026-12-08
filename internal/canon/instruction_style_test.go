@@ -1355,7 +1355,7 @@ func TestCandidateCanonAndPackageInstructions(t *testing.T) {
 			"Block Implement completion on any unresolved Govna-canon finding.",
 		},
 		"govna/canon-spec.md": {
-			"Use only Go, Rust, Swift, or Terraform as selectable CODE stacks.",
+			"Use only Go, Rust, or Swift as selectable CODE stacks.",
 		},
 		"internal/canon/assets/overlays/code/files/govna/build-release.md.tmpl": {
 			"End the structured Package completion report with `Run below to release:`.",
@@ -1840,7 +1840,7 @@ func TestStateEachRuleOnceRules(t *testing.T) {
 			release := "govna/release.md"
 			if p.config.Flavor == Code {
 				release = "govna/build-release.md"
-				rules["govna/canon-spec.md"] = append(rules["govna/canon-spec.md"], "Reject a Rust, Terraform, or Swift release whose tag, message, or CHANGELOG row prep did not prepare in the current repository before the approval prompt.")
+				rules["govna/canon-spec.md"] = append(rules["govna/canon-spec.md"], "Reject a Rust or Swift release whose tag, message, or CHANGELOG row prep did not prepare in the current repository before the approval prompt.")
 			}
 			rules["AGENTS.md"] = append(rules["AGENTS.md"], "Follow the Pre-Release Checklist in `"+release+"` during Package.")
 			for path, list := range rules {
