@@ -7,33 +7,6 @@ rules for these items.
 
 ### Deferred
 
-- IE47: Explore a mini monorepo that holds govna and its companion tools, such as `parle`, as independent
-  `cmd/<tool>` utilities, like gkit; each tool keeps its own version line, `arch.md`, `CHANGELOG.md`, `history.md`,
-  `plan.md`, and `README.md`; the canon would render the per-tool rules only into repos with more than one
-  `cmd/*/main.go`; gkit runs 31 utilities under one repo tag, so per-tool tags and records would be new; settle the Go
-  module layout first: nested modules tagged `cmd/<tool>/vX.Y.Z` make each version real for `go install`, while one
-  module makes per-tool tags labels only; a move changes each tool's install path and needs a final release in the old
-  repo that points to the new one; unlike IE7, which shares one `AGENTS.md` across projects, each tool stays its own
-  product; deferred by the Director because retiring `gard` already eased the cross-repo work.
-
-- IE49: Explore porting the shared bash core to a rendered `build.go` or `build.py`; deferred by the Director
-  as optional.
-
-- IE1: Add complete canonical build adapters for Java, Node, and Python before making those CODE stacks selectable
-  again; a child repository on those stacks may also need a registry publish step for npm, PyPI, or Maven Central, which
-  no stack has today.
-
-- IE3: Explore adopting, loading, reviewing, and removing Govna through IDE extensions and the vendors' desktop, mobile,
-  and web agent apps; support stays limited to the Claude Code and Codex CLIs until then.
-
-- IE7: Explore a monorepo version of Govna: one root `AGENTS.md` holding the canon once, and each project directory with
-  its own `AGENTS.md` holding only its project rules; weigh the alternatives and whether Sapling, Jujutsu, Josh, or
-  git's own subtree, sparse checkout, and worktrees help; research in `brainstorm.md`.
-
-- IE19: Explore distribution child repositories, such as a Homebrew tap, a GitHub Action, or a docs site, which use the
-  parent's release and so release after it with no pin; most have no govna stack and so no canonical `build.sh`;
-  research in `brainstorm.md`.
-
 ### Open
 
 - IE29: Explore measuring an agent with and without Govna on the same prompts in one repository: two worktrees at one
