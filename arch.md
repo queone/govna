@@ -271,7 +271,7 @@ Accepted costs of in-repository delivery:
 
 - Each adopted repository carries its own copy of the governance text.
 - Each canon update produces a diff in every adopted repository.
-- The contract loads in full only where the CLI's instruction size limit allows it. Codex CLI's `project_doc_max_bytes` defaults to 32 KiB, and the canon sections of `AGENTS.md` are about 49 KB at canon v0.103.0 for a Go repository without children, so a Codex user must raise that limit.
+- The contract loads in full only where the CLI's instruction size limit allows it. Codex CLI's `project_doc_max_bytes` defaults to 32 KiB, and the canon sections of `AGENTS.md` are about 48.8 KB at canon v0.132.0 for a Go repository without children, so a Codex user must raise that limit. Govna does not aim to fit the default limit: the cut it needs would move rules behind file reads, which drops safeguards.
 
 ### Canon Audiences
 

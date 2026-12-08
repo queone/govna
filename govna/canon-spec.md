@@ -252,8 +252,8 @@ Before comparing anything against the target, audit checks that Govna's rendered
 
 - Require `govna/roles.md` to reference the release document present in the selected flavor.
 - Reject a `govna/roles.md` reference to the absent opposite-flavor release document.
-- Require `AGENTS.md` to define the structured Package completion report.
-- Require the selected release guide to end that structured report with the exact release command.
+- Require `AGENTS.md` to point the Package report to the lines that `./build.sh prep` prints.
+- Require the rendered `build.sh` to print that Package report.
 - Reject retired command-only Package wording.
 - Require `AGENTS.md` to carry the integrated-audit Refine-entry exemption and pre-Implement stop.
 

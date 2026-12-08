@@ -142,14 +142,9 @@ var sharedContentCoherenceRules = []contentCoherenceRule{{
 	Reference: "AGENTS.md",
 	Required: []string{
 		"Ask the Director about the `govna audit` recommendation that `govna version` prints, at the end of the same response, before any final `Awaiting` line.",
-		"Start every Package completion report with the plain, unbulleted, unindented line `Package complete.`.",
-		"Keep `Verified:`, `Red-teamed:`, `Not checked:`, and `Run below to release:` in the Package completion report.",
-		"Present the exact drafted release command.",
-		"Apply these rules to the Package completion report's self-review in place of roles.md's self-review reporting rules.",
-		"Limit each self-review heading to one sentence.",
-		"State the semver reason under `Verified:`.",
-		"State what changed after the Package evidence under `Red-teamed:`.",
-		"State the remaining check that needs a Director action or a new Director authorization, or that none remains, under `Not checked:`.",
+		"Report Package with the lines that `./build.sh prep` prints, with `<reason>` replaced by the version reason.",
+		"Add a line before `Run below to release:` only for a change after the Package evidence beyond Package's own writes, or for a check that needs the Director.",
+		"Add nothing after the release command in a Package report.",
 		"Exempt integrated audit adoption, eligible automatic Refine entry, and an eligible bounded completeness correction from a fresh Refine action instruction.",
 		"Exempt only an eligible bounded completeness correction and an eligible decision re-entry from a fresh Implement action instruction.",
 		"Resume Refine after the Director resolves every blocking finding and decision.",
@@ -158,7 +153,7 @@ var sharedContentCoherenceRules = []contentCoherenceRule{{
 		"End scratch-review authority when Audit ends.",
 		"Run `./build.sh fit` on one private provisional prefix-plus-summary string for the projected complete pending release batch before another AC enters Implement.",
 		"Start another Implement only when the projected complete pending release batch can fit one compliant release message.",
-		"Recheck the complete pending release batch and exact release message before Package runs prep.",
+		"Recheck the complete pending release batch and exact release message rigorously before Package runs prep.",
 		"Reject an oversized or partial release batch.",
 	},
 }, {
@@ -169,14 +164,16 @@ var sharedContentCoherenceRules = []contentCoherenceRule{{
 		"Render the selected canon into that scratch directory once with the resolved executable.",
 		"Compare every actionable path through the emitted `### Audit Review` instructions.",
 	},
+}, {
+	// The AGENTS.md Package report rules point to the lines that prep prints.
+	Reference: "build.sh",
+	Required: []string{
+		"_prep_emit_package_report() {",
+		"\n  _prep_emit_package_report \"$version\" \"$message\"\n",
+	},
 }}
 
 var releaseContentCoherenceRule = contentCoherenceRule{
-	Required: []string{
-		"End the structured Package completion report with `Run below to release:`.",
-		"Place the exact release command immediately after that line.",
-		"Add nothing after the release command.",
-	},
 	Forbidden: []string{
 		"Present only the release command after prep.",
 		"Do not add trailing commentary about wrapper routing or prompts.",

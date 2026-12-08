@@ -550,6 +550,46 @@ _prep_plan_verify() { # root vtargets ctargets version message acfiles ielines o
   _prep_verify_shared_result "$root" "$ctargets" "$version" "$message" "$acfiles" "$ielines"
 }
 
+# _prep_release_class prints the release class of a version: dated release for
+# a dated vYY.MM.DDa version; otherwise MAJOR, MINOR, or PATCH by the first
+# part that differs from the tag git describe reports, or first release when
+# that tag is missing or is not strict vX.Y.Z without leading zeros.
+_prep_release_class() { # $1=version
+  local latest old new part a b
+  if printf '%s' "$1" | LC_ALL=C grep -Eq '^v[0-9]{2}\.(0[1-9]|1[0-2])\.(0[1-9]|[12][0-9]|3[01])[a-z]$'; then
+    printf 'dated release'
+    return 0
+  fi
+  latest=$(git describe --tags --abbrev=0 2>/dev/null) || latest=''
+  local strict='^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$'
+  if ! printf '%s' "$latest" | LC_ALL=C grep -Eq "$strict" ||
+    ! printf '%s' "$1" | LC_ALL=C grep -Eq "$strict"; then
+    printf 'first release'
+    return 0
+  fi
+  old="${latest#v}."
+  new="${1#v}."
+  for part in MAJOR MINOR PATCH; do
+    # Compare digit strings, which strict SemVer keeps free of leading zeros,
+    # so no part can overflow.
+    a="${old%%.*}" b="${new%%.*}"
+    if [ "$a" != "$b" ]; then
+      printf '%s' "$part"
+      return 0
+    fi
+    old="${old#*.}"
+    new="${new#*.}"
+  done
+  printf 'PATCH'
+}
+
+# _prep_emit_package_report prints the lean Package report after a prep that
+# wrote files. The agent replaces the literal <reason> with the version reason.
+_prep_emit_package_report() { # $1=version $2=message
+  printf '\nPackage complete: %s, %s because <reason>.\n\n' "$1" "$(_prep_release_class "$1")"
+  printf 'Run below to release:\n./build.sh %s %s\n' "$1" "$(_shell_quote "$2")"
+}
+
 fit_usage() {
   printf '%s\n' 'Usage: fit "release message"'
   printf '  %-16s %s\n' '-h, -?, --help' 'show this help'

@@ -410,7 +410,7 @@ Note: this rule does not prohibit batching independent commands.
 - Discard the provisional string after the fit check.
 - Start another Implement only when the projected complete pending release batch can fit one compliant release message.
 - Require Package for the current fitting batch before another Implement when the projection cannot fit.
-- Recheck the complete pending release batch and exact release message before Package runs prep.
+- Recheck the complete pending release batch and exact release message rigorously before Package runs prep.
 - Reject an oversized or partial release batch.
 - Prohibit automatic release-batch splitting.
 - Treat a compound request as authorization for only the named action.
@@ -436,7 +436,7 @@ Note: this rule does not prohibit batching independent commands.
 - Retry nothing after a release failure.
 - Report the failure output and the printed recovery command to the Director.
 - Report Package and the release result in one completion report.
-- Replace `No commit or release command executed.` and `Run below to release:` with the release result in that report.
+- Replace `Run below to release:` and the release command with the release result in that report.
 - Treat a successful agent-run release as a completed release under `### Completed Release` unless `## Project Rules` name a later step that completes a release.
 
 ### Primary And Ancillary Scope
@@ -540,21 +540,11 @@ Note: the Director triggers those actions; Ratify names what is pending.
 - Report successful routine gates only when they materially affect confidence.
 - Always report failures and skipped required gates.
 - Present editorial decisions to the director as: a recommendation when one viable option exists; two bounded options plus a recommendation when two exist; the best two plus a one-line note on the rest when more than two exist.
-- Include the three-part self-review structure (Verified / Red-teamed / Not checked) defined in `govna/roles.md` in every substantial completion report except a clean Ratify report.
+- Include the three-part self-review structure (Verified / Red-teamed / Not checked) defined in `govna/roles.md` in every substantial completion report except a clean Ratify report and a Package report.
 - Color `Verified:`, `Red-teamed:`, and `Not checked:` cyan only when the response channel explicitly supports native color or ANSI color and color is enabled.
-- Start every Package completion report with the plain, unbulleted, unindented line `Package complete.`.
-- Insert exactly one blank line after `Package complete.` before `Verified:`.
-- Keep `Verified:`, `Red-teamed:`, `Not checked:`, and `Run below to release:` in the Package completion report.
-- State `No commit or release command executed.`.
-- Present the exact drafted release command.
-
-### Package Self-review
-
-- Apply these rules to the Package completion report's self-review in place of roles.md's self-review reporting rules.
-- Limit each self-review heading to one sentence.
-- State the semver reason under `Verified:`.
-- State what changed after the Package evidence under `Red-teamed:`.
-- State the remaining check that needs a Director action or a new Director authorization, or that none remains, under `Not checked:`.
+- Report Package with the lines that `./build.sh prep` prints, with `<reason>` replaced by the version reason.
+- Add a line before `Run below to release:` only for a change after the Package evidence beyond Package's own writes, or for a check that needs the Director.
+- Add nothing after the release command in a Package report.
 
 ### Completed Release
 
@@ -579,12 +569,10 @@ Note: the Director triggers those actions; Ratify names what is pending.
 - Use product or vendor names only when an identifier names a real product-specific artifact or compatibility surface.
 
 - Name test identifiers, output labels, comments, and errors by behavior.
-- Reserve bare AC and AT identifiers for CHANGELOG rows, commit messages, active `govna/ac<N>-<slug>.md` documents, literal examples in `govna/ac-template.md`, and `Historical:` comments.
-- Reserve bare Class and Round identifiers for CHANGELOG rows, commit messages, and `Historical:` comments.
-- Reserve bare Part and IE identifiers for CHANGELOG rows, commit messages, active `govna/ac<N>-<slug>.md` documents, and `Historical:` comments.
+- Reserve bare AC, AT, Part, and IE identifiers for CHANGELOG rows, commit messages, active `govna/ac<N>-<slug>.md` documents, literal examples in `govna/ac-template.md`, and `Historical:` comments.
 - Allow bare IE identifiers anywhere in `plan.md`.
 - Treat root `AGENTS.md`, `README.md`, `plan.md`, `CHANGELOG.md`, and every Markdown file under `govna/` as governed Markdown.
-- Treat every other bare AC, AT, Class, Part, Round, or IE identifier in governed Markdown as out of bounds.
+- Treat every other bare AC, AT, Part, or IE identifier in governed Markdown as out of bounds.
 - Apply no bare-identifier rule to any other Markdown file.
 - Use the `Historical:` prefix only for a relevant shipped-AC comment.
 - Delete an irrelevant shipped-AC reference.

@@ -460,33 +460,46 @@ func TestAuditValidationContract(t *testing.T) {
 	}
 }
 
+// TestPackageCompletionContract checks that AGENTS.md points the lean Package
+// report to the lines that prep prints, that the retired report rules and
+// Package Self-review are gone, and that the release guides drop the
+// report-ending rules and classify semver changes rigorously.
 func TestPackageCompletionContract(t *testing.T) {
 	agentRules := []string{
+		"Report Package with the lines that `./build.sh prep` prints, with `<reason>` replaced by the version reason.",
+		"Add a line before `Run below to release:` only for a change after the Package evidence beyond Package's own writes, or for a check that needs the Director.",
+		"Add nothing after the release command in a Package report.",
+		"in every substantial completion report except a clean Ratify report and a Package report.",
+		"Recheck the complete pending release batch and exact release message rigorously before Package runs prep.",
+		"Replace `Run below to release:` and the release command with the release result in that report.",
+	}
+	retiredAgentRules := []string{
 		"Start every Package completion report with the plain, unbulleted, unindented line `Package complete.`.",
+		"Insert exactly one blank line after `Package complete.` before `Verified:`.",
 		"Keep `Verified:`, `Red-teamed:`, `Not checked:`, and `Run below to release:` in the Package completion report.",
+		"State `No commit or release command executed.`.",
 		"Present the exact drafted release command.",
+		"### Package Self-review",
 		"Apply these rules to the Package completion report's self-review in place of roles.md's self-review reporting rules.",
 		"Limit each self-review heading to one sentence.",
 		"State the semver reason under `Verified:`.",
 		"State what changed after the Package evidence under `Red-teamed:`.",
 		"State the remaining check that needs a Director action or a new Director authorization, or that none remains, under `Not checked:`.",
 	}
-	const reportGroupings = "- Present the exact drafted release command.\n\n### Package Self-review\n\n" +
-		"- Apply these rules to the Package completion report's self-review in place of roles.md's self-review reporting rules.\n" +
-		"- Limit each self-review heading to one sentence.\n" +
-		"- State the semver reason under `Verified:`.\n" +
-		"- State what changed after the Package evidence under `Red-teamed:`.\n" +
-		"- State the remaining check that needs a Director action or a new Director authorization, or that none remains, under `Not checked:`.\n\n### Completed Release\n\n" +
+	const reportGroupings = "- Add nothing after the release command in a Package report.\n\n### Completed Release\n\n" +
 		"- Treat the Director's `shipped` as a completed release.\n" +
 		"- Treat the successful end of a `## Project Rules` step that completes a release as a completed release.\n" +
 		"- Run no git or gh command to confirm a completed release.\n" +
 		"- Acknowledge a completed release in one line.\n" +
 		"- Name the next one to three `plan.md` items after that line.\n" +
 		"- Recommend one of those items.\n\n## "
-	releaseRules := []string{
+	retiredReleaseRules := []string{
 		"End the structured Package completion report with `Run below to release:`.",
 		"Place the exact release command immediately after that line.",
 		"Add nothing after the release command.",
+		"Complete the Package report.",
+		"Classify the AC scope under semver.",
+		"Classify a semver change set as",
 	}
 	retired := []string{
 		"Present only the release command after prep.",
@@ -500,19 +513,36 @@ func TestPackageCompletionContract(t *testing.T) {
 				t.Errorf("%s AGENTS rule count=%d, want 1: %s", name, count, rule)
 			}
 		}
-		if strings.Count(agents, reportGroupings) != 1 {
-			t.Errorf("%s AGENTS lacks the Package Self-review and Completed Release groupings after the release-command rule", name)
+		for _, rule := range retiredAgentRules {
+			if strings.Contains(agents, rule) {
+				t.Errorf("%s AGENTS still holds retired Package report text: %s", name, rule)
+			}
 		}
-		position := -1
-		for _, rule := range releaseRules {
+		if strings.Count(agents, reportGroupings) != 1 {
+			t.Errorf("%s AGENTS lacks the Completed Release grouping after the Package report rules", name)
+		}
+		reviewStyle := sectionText(t, agents, "## Review Style\n")
+		for _, rule := range agentRules[:4] {
+			if !strings.Contains(reviewStyle, rule) {
+				t.Errorf("%s ## Review Style lacks the Package report rule: %s", name, rule)
+			}
+		}
+		for _, rule := range retiredReleaseRules {
+			if strings.Contains(release, rule) {
+				t.Errorf("%s release guide still holds %q", name, rule)
+			}
+		}
+		rigorous := []string{"Classify the AC scope rigorously under semver."}
+		if strings.Contains(release, "dated version") {
+			rigorous = []string{
+				"Classify a semver change set rigorously as PATCH for formatting, fixes, or user-invisible refactors.",
+				"Classify a semver change set rigorously as MINOR for user-visible structure, navigation, or schema changes.",
+			}
+		}
+		for _, rule := range rigorous {
 			if count := strings.Count(release, rule); count != 1 {
-				t.Errorf("%s release rule count=%d, want 1: %s", name, count, rule)
+				t.Errorf("%s release guide rule count=%d, want 1: %s", name, count, rule)
 			}
-			next := strings.Index(release, rule)
-			if next <= position {
-				t.Errorf("%s release rule is out of order: %s", name, rule)
-			}
-			position = next
 		}
 		for _, phrase := range retired {
 			if strings.Contains(release, phrase) {
@@ -575,7 +605,7 @@ func TestAgentReleaseContract(t *testing.T) {
 		"- Retry nothing after a release failure.\n" +
 		"- Report the failure output and the printed recovery command to the Director.\n" +
 		"- Report Package and the release result in one completion report.\n" +
-		"- Replace `No commit or release command executed.` and `Run below to release:` with the release result in that report.\n" +
+		"- Replace `Run below to release:` and the release command with the release result in that report.\n" +
 		"- Treat a successful agent-run release as a completed release under `### Completed Release` unless `## Project Rules` name a later step that completes a release.\n\n###"
 	retired := []string{
 		"No EXCEPTION.",
@@ -917,7 +947,7 @@ func TestRatifiedReleaseBatchContract(t *testing.T) {
 			"- Discard the provisional string after the fit check.",
 			"- Start another Implement only when the projected complete pending release batch can fit one compliant release message.",
 			"- Require Package for the current fitting batch before another Implement when the projection cannot fit.",
-			"- Recheck the complete pending release batch and exact release message before Package runs prep.",
+			"- Recheck the complete pending release batch and exact release message rigorously before Package runs prep.",
 			"- Reject an oversized or partial release batch.",
 			"- Prohibit automatic release-batch splitting.",
 		} {
@@ -1407,7 +1437,7 @@ func TestPhaseEligibleACRoutingRules(t *testing.T) {
 		"- Accept only Package, release, or rel followed by a plus-joined list of uppercase AC<number> references as the named-batch form.",
 		"- Apply standalone Package, package, pack, or prep to the established Ratified release batch.",
 		"- Ask the Director to name the release batch when multiple ungrouped Ratified ACs can enter Package.",
-		"- Recheck the complete pending release batch and exact release message before Package runs prep.",
+		"- Recheck the complete pending release batch and exact release message rigorously before Package runs prep.",
 		"- Reject an oversized or partial release batch.",
 		"- Prohibit automatic release-batch splitting.",
 	}
@@ -2238,8 +2268,8 @@ func TestDocReleaseAcceptsDatedVersions(t *testing.T) {
 	steps := []string{
 		"   - Use today's zero-padded `YY.MM.DD` for a dated version.\n",
 		"   - Append `a` for the first dated release of the day and the next letter for each later one.\n",
-		"   - Classify a semver change set as PATCH for formatting, fixes, or user-invisible refactors.\n",
-		"   - Classify a semver change set as MINOR for user-visible structure, navigation, or schema changes.\n",
+		"   - Classify a semver change set rigorously as PATCH for formatting, fixes, or user-invisible refactors.\n",
+		"   - Classify a semver change set rigorously as MINOR for user-visible structure, navigation, or schema changes.\n",
 		"   - Bump the semver version from the latest tag.\n",
 	}
 	last := -1
@@ -2413,7 +2443,8 @@ func TestNotCheckedListsOnlyDirectorChecks(t *testing.T) {
 		"- Name that Director action or authorization in each `Not checked` item.\n",
 		"\nNote: checks the Operator runs itself include a read-only command, a file inspection, or a render check that current authorization covers.\n",
 	}
-	const packageRule = "- State the remaining check that needs a Director action or a new Director authorization, or that none remains, under `Not checked:`.\n"
+	// The lean Package report names a check only when it needs the Director.
+	const packageRule = "- Add a line before `Run below to release:` only for a change after the Package evidence beyond Package's own writes, or for a check that needs the Director.\n"
 	configs := map[string]Config{"DOC": {Flavor: Doc, RepoName: "handbook"}}
 	for _, stack := range Stacks() {
 		configs["CODE/"+stack] = Config{Flavor: Code, RepoName: "widget", Stack: stack, ModulePath: "example.com/widget"}
@@ -2430,8 +2461,8 @@ func TestNotCheckedListsOnlyDirectorChecks(t *testing.T) {
 			}
 		}
 		agents := fileText(t, files, "AGENTS.md")
-		if count := strings.Count(sectionText(t, agents, "### Package Self-review\n"), packageRule); count != 1 {
-			t.Errorf("%s AGENTS.md Package Self-review Not checked rule count=%d, want 1", name, count)
+		if count := strings.Count(sectionText(t, agents, "## Review Style\n"), packageRule); count != 1 {
+			t.Errorf("%s AGENTS.md Review Style Package report exception rule count=%d, want 1", name, count)
 		}
 		if strings.Contains(agents, "State the remaining manual check") {
 			t.Errorf("%s AGENTS.md keeps the manual-check Not checked rule", name)

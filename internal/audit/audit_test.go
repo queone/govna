@@ -409,8 +409,22 @@ func TestRenderedContractCoherenceRejectsConsumerVisibleMutations(t *testing.T) 
 		{
 			name:        "command-only Package report",
 			path:        "govna/build-release.md",
-			old:         "End the structured Package completion report with `Run below to release:`.",
+			old:         "Classify the AC scope rigorously under semver.",
 			replacement: "Present only the release command after prep.",
+			want:        "retains conflicting instruction",
+		},
+		{
+			name:        "prep does not print the Package report",
+			path:        "build.sh",
+			old:         `_prep_emit_package_report "$version" "$message"`,
+			replacement: `_prep_emit_release_command "$version" "$message"`,
+			want:        "must contain exactly one",
+		},
+		{
+			name:        "prep comments out the Package report",
+			path:        "build.sh",
+			old:         `_prep_emit_package_report "$version" "$message"`,
+			replacement: `#  _prep_emit_package_report "$version" "$message"`,
 			want:        "must contain exactly one",
 		},
 		{
@@ -456,11 +470,11 @@ func TestRenderedContractCoherenceRejectsConsumerVisibleMutations(t *testing.T) 
 			want:        "Start another Implement only when",
 		},
 		{
-			name:        "multi-sentence Package self-review is allowed",
+			name:        "Package report ignores the prep lines",
 			path:        "AGENTS.md",
-			old:         "Limit each self-review heading to one sentence.",
-			replacement: "Report every self-review item under its heading.",
-			want:        "Limit each self-review heading to one sentence.",
+			old:         "Report Package with the lines that `./build.sh prep` prints, with `<reason>` replaced by the version reason.",
+			replacement: "Report Package with the full self-review.",
+			want:        "Report Package with the lines that `./build.sh prep` prints",
 		},
 	}
 	for _, tc := range tests {

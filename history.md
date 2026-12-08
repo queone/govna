@@ -1,5 +1,34 @@
 # govna History
 
+## v0.95.0
+
+Added:
+- `./build.sh prep` ends with a lean Package report: the version, its release class, a `<reason>` to fill in,
+  and the release command.
+- An audit coherence rule requires the rendered `build.sh` to call that report on its own line.
+
+Changed:
+- Canon v0.132.0 replaces ten Package report rules with three; the canon part of `AGENTS.md` is 48,780 bytes.
+- A Package report skips the routine `Verified:`, `Red-teamed:`, and `Not checked:` self-review.
+- The batch recheck and both release guides' semver classification rules now say "rigorously".
+- One rule reserves AC, AT, Part, and IE identifiers, and it allows Part and IE in `govna/ac-template.md` examples.
+
+Removed:
+- `### Package Self-review`, and the release-guide rules that ended the Package report.
+- The Class and Round identifier rule: no file or commit in Govna or its consumers used them.
+
+Decisions:
+- Govna drops the goal to fit the canon part in Codex's 32 KiB default: the cut would move rules behind file reads.
+- `README.md` keeps its `project_doc_max_bytes = 65536` setting for Codex.
+- A dated DOC version gets the class `dated release`.
+- Only a strict semver tag sets a class; any other tag gives `first release`.
+- Nothing follows the release command in a Package report.
+- The report asks for the version reason, so a dated release fits it.
+
+Risks:
+- A consumer that keeps a locally edited `build.sh` gets the new report rules without the report lines.
+- The class compares with the tag that `git describe` reports, which is the nearest tag, not the highest.
+
 ## v0.94.0
 
 Changed:

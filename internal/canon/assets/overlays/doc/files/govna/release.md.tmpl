@@ -46,8 +46,8 @@ Source axis (`[Automated]` / `[Manual]`) names who verifies. Timing axis (`[Pre-
 2. **Determine the version.**
    - Use today's zero-padded `YY.MM.DD` for a dated version.
    - Append `a` for the first dated release of the day and the next letter for each later one.
-   - Classify a semver change set as PATCH for formatting, fixes, or user-invisible refactors.
-   - Classify a semver change set as MINOR for user-visible structure, navigation, or schema changes.
+   - Classify a semver change set rigorously as PATCH for formatting, fixes, or user-invisible refactors.
+   - Classify a semver change set rigorously as MINOR for user-visible structure, navigation, or schema changes.
    - Bump the semver version from the latest tag.
 3. **Derive the release message.**
    - Summarize the delivered user-visible result in no more than 80 bytes.
@@ -58,10 +58,6 @@ Source axis (`[Automated]` / `[Manual]`) names who verifies. Timing axis (`[Pre-
 4. **Run release prep.**
    - Run `./build.sh prep vX.Y.Z "derived message"`.
    - Use `--dry-run` or `-n` to inspect without writes.
-5. **Complete the Package report.**
-   - End the structured Package completion report with `Run below to release:`.
-   - Place the exact release command immediately after that line.
-   - Add nothing after the release command.
 
 Example release command:
 

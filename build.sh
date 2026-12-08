@@ -986,7 +986,7 @@ _lint_regex_hits() { # $1=ERE; input on stdin -> numbered matching lines
 
 # _lint_test_naming FILE... — AT/AC-only subset: flags _at/_ac identifier forms
 # and _ok/_fail/t.Run label call sites beginning with AT or AC numbers.
-# Class, Part, and Round numbers are not covered by this lint.
+# Part numbers are not covered by this lint.
 # Identifier-shaped fixture strings are a known false-positive: assemble them
 # from string fragments so test source does not trigger this check.
 _lint_test_naming() {
@@ -1433,8 +1433,8 @@ EOF
 $vtargets
 EOF
 
-  # Phase 9: emit release command.
-  _prep_emit_release_command "$version" "$message"
+  # Phase 9: emit the Package report.
+  _prep_emit_package_report "$version" "$message"
 }
 
 _prep_validate_git_state() { # $1=root $2=version
@@ -2136,8 +2136,8 @@ EOF
 # AGENTS.md, README.md, arch.md, plan.md, history.md, and CHANGELOG.md, plus
 # every Markdown file under govna/. A link counts by its own path. Every other
 # Markdown file is outside the scan. A child repository gets no allowance, as
-# its parent's AGENTS.md requires. Class, Part, and Round numbers are not
-# scanned because canon defines no written form for them.
+# its parent's AGENTS.md requires. Part numbers are not scanned because canon
+# defines no written form for them.
 
 # _bare_id_is_child succeeds when AGENTS.md is the Govna child pointer.
 _bare_id_is_child() {
@@ -3107,6 +3107,46 @@ _prep_plan_verify() { # root vtargets ctargets version message acfiles ielines o
   _prep_check_planned_paths "$_prep_before_tree" "$after" "$_prep_required_paths" "$optional" || return 1
   _prep_verify_expected_files "$root" "$vtargets" "$ctargets" "$ielines" || return 1
   _prep_verify_shared_result "$root" "$ctargets" "$version" "$message" "$acfiles" "$ielines"
+}
+
+# _prep_release_class prints the release class of a version: dated release for
+# a dated vYY.MM.DDa version; otherwise MAJOR, MINOR, or PATCH by the first
+# part that differs from the tag git describe reports, or first release when
+# that tag is missing or is not strict vX.Y.Z without leading zeros.
+_prep_release_class() { # $1=version
+  local latest old new part a b
+  if printf '%s' "$1" | LC_ALL=C grep -Eq '^v[0-9]{2}\.(0[1-9]|1[0-2])\.(0[1-9]|[12][0-9]|3[01])[a-z]$'; then
+    printf 'dated release'
+    return 0
+  fi
+  latest=$(git describe --tags --abbrev=0 2>/dev/null) || latest=''
+  local strict='^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$'
+  if ! printf '%s' "$latest" | LC_ALL=C grep -Eq "$strict" ||
+    ! printf '%s' "$1" | LC_ALL=C grep -Eq "$strict"; then
+    printf 'first release'
+    return 0
+  fi
+  old="${latest#v}."
+  new="${1#v}."
+  for part in MAJOR MINOR PATCH; do
+    # Compare digit strings, which strict SemVer keeps free of leading zeros,
+    # so no part can overflow.
+    a="${old%%.*}" b="${new%%.*}"
+    if [ "$a" != "$b" ]; then
+      printf '%s' "$part"
+      return 0
+    fi
+    old="${old#*.}"
+    new="${new#*.}"
+  done
+  printf 'PATCH'
+}
+
+# _prep_emit_package_report prints the lean Package report after a prep that
+# wrote files. The agent replaces the literal <reason> with the version reason.
+_prep_emit_package_report() { # $1=version $2=message
+  printf '\nPackage complete: %s, %s because <reason>.\n\n' "$1" "$(_prep_release_class "$1")"
+  printf 'Run below to release:\n./build.sh %s %s\n' "$1" "$(_shell_quote "$2")"
 }
 
 fit_usage() {

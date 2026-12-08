@@ -582,12 +582,14 @@ func TestPlainLanguageContractAndMirrors(t *testing.T) {
 	}
 }
 
+// TestPartAndIdeaIdentifiersAllowedInActiveACDocuments checks that AC, AT,
+// Part, and IE identifiers share one reservation rule that allows active AC
+// documents, and that the unused Class and Round identifiers have no rule.
 func TestPartAndIdeaIdentifiersAllowedInActiveACDocuments(t *testing.T) {
-	const rules = "- Reserve bare Class and Round identifiers for CHANGELOG rows, commit messages, and `Historical:` comments.\n" +
-		"- Reserve bare Part and IE identifiers for CHANGELOG rows, commit messages, active `govna/ac<N>-<slug>.md` documents, and `Historical:` comments.\n" +
+	const rules = "- Reserve bare AC, AT, Part, and IE identifiers for CHANGELOG rows, commit messages, active `govna/ac<N>-<slug>.md` documents, literal examples in `govna/ac-template.md`, and `Historical:` comments.\n" +
 		"- Allow bare IE identifiers anywhere in `plan.md`.\n" +
 		"- Treat root `AGENTS.md`, `README.md`, %s`plan.md`, %s`CHANGELOG.md`, and every Markdown file under `govna/` as governed Markdown.\n" +
-		"- Treat every other bare AC, AT, Class, Part, Round, or IE identifier in governed Markdown as out of bounds.\n" +
+		"- Treat every other bare AC, AT, Part, or IE identifier in governed Markdown as out of bounds.\n" +
 		"- Apply no bare-identifier rule to any other Markdown file.\n"
 	contracts := map[string]string{"AGENTS.md": readSourceForLanguageTest(t, "AGENTS.md")}
 	for name, config := range map[string]Config{
@@ -609,8 +611,10 @@ func TestPartAndIdeaIdentifiersAllowedInActiveACDocuments(t *testing.T) {
 		if strings.Count(content, want) != 1 {
 			t.Errorf("%s requires one occurrence of the identifier rules:\n%s", name, want)
 		}
-		if strings.Contains(content, "Reserve bare Class, Part, and Round identifiers") {
-			t.Errorf("%s keeps the rule that bars Part identifiers from active AC documents", name)
+		for _, retired := range []string{"Reserve bare Class, Part, and Round identifiers", "Class and Round identifiers", "Reserve bare AC and AT identifiers", "Reserve bare Part and IE identifiers"} {
+			if strings.Contains(content, retired) {
+				t.Errorf("%s keeps the retired identifier rule %q", name, retired)
+			}
 		}
 	}
 }
@@ -1337,9 +1341,7 @@ func TestCandidateCanonAndPackageInstructions(t *testing.T) {
 			"Run the consumer-equivalent candidate-canon review in `govna/canon-maintenance.md` before completing any canon change.",
 		},
 		"govna/build-release.md": {
-			"End the structured Package completion report with `Run below to release:`.",
-			"Place the exact release command immediately after that line.",
-			"Add nothing after the release command.",
+			"Classify the AC scope rigorously under semver.",
 		},
 		"govna/canon-maintenance.md": {
 			"Render DOC and every registered CODE stack.",
@@ -1358,14 +1360,11 @@ func TestCandidateCanonAndPackageInstructions(t *testing.T) {
 			"Use only Go, Rust, or Swift as selectable CODE stacks.",
 		},
 		"internal/canon/assets/overlays/code/files/govna/build-release.md.tmpl": {
-			"End the structured Package completion report with `Run below to release:`.",
-			"Place the exact release command immediately after that line.",
-			"Add nothing after the release command.",
+			"Classify the AC scope rigorously under semver.",
 		},
 		"internal/canon/assets/overlays/doc/files/govna/release.md.tmpl": {
-			"End the structured Package completion report with `Run below to release:`.",
-			"Place the exact release command immediately after that line.",
-			"Add nothing after the release command.",
+			"Classify a semver change set rigorously as PATCH for formatting, fixes, or user-invisible refactors.",
+			"Classify a semver change set rigorously as MINOR for user-visible structure, navigation, or schema changes.",
 		},
 	}
 	corpus := governanceCorpus(t)
@@ -1709,11 +1708,9 @@ func TestInteractionSurfaceDocumentation(t *testing.T) {
 // change adds or rewrites, keyed by the rendered file that owns it.
 var stateEachRuleOnceRules = map[string][]string{
 	"AGENTS.md": {
-		"Apply these rules to the Package completion report's self-review in place of roles.md's self-review reporting rules.",
-		"Limit each self-review heading to one sentence.",
-		"State the semver reason under `Verified:`.",
-		"State what changed after the Package evidence under `Red-teamed:`.",
-		"State the remaining check that needs a Director action or a new Director authorization, or that none remains, under `Not checked:`.",
+		"Report Package with the lines that `./build.sh prep` prints, with `<reason>` replaced by the version reason.",
+		"Add a line before `Run below to release:` only for a change after the Package evidence beyond Package's own writes, or for a check that needs the Director.",
+		"Add nothing after the release command in a Package report.",
 		"Treat the Director's `shipped` as a completed release.",
 		"Treat the successful end of a `## Project Rules` step that completes a release as a completed release.",
 		"Run no git or gh command to confirm a completed release.",
@@ -1898,7 +1895,7 @@ var agentReleaseRules = map[string][]string{
 		"Retry nothing after a release failure.",
 		"Report the failure output and the printed recovery command to the Director.",
 		"Report Package and the release result in one completion report.",
-		"Replace `No commit or release command executed.` and `Run below to release:` with the release result in that report.",
+		"Replace `Run below to release:` and the release command with the release result in that report.",
 		"Treat a successful agent-run release as a completed release under `### Completed Release` unless `## Project Rules` name a later step that completes a release.",
 	},
 }
@@ -2049,7 +2046,7 @@ var shorterReportRules = map[string][]string{
 		"Keep completions terse with flat bullets and a final `Awaiting <specific Director-initiated next>.` line.",
 		"Summarize the settled AC scope in at most one line of an Implement completion report.",
 		"Report every change that differs from or adds to the settled AC.",
-		"Include the three-part self-review structure (Verified / Red-teamed / Not checked) defined in `govna/roles.md` in every substantial completion report except a clean Ratify report.",
+		"Include the three-part self-review structure (Verified / Red-teamed / Not checked) defined in `govna/roles.md` in every substantial completion report except a clean Ratify report and a Package report.",
 		"Record each effective-scope path, triggering in-scope change, and eligibility rule in the closure-audit working record.",
 		"Name each effective-scope path in one line of the applicable Implement or Ratify completion report.",
 	},

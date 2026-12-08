@@ -147,17 +147,34 @@ func TestPrepACSelectionPerStack(t *testing.T) {
 
 // TestPrepDeletesACAndSweepsPlanPerStack checks that prep in every stack
 // deletes the named AC file, sweeps its wrapped plan.md item, keeps plan.md's
-// mode, and reports each change once.
+// mode, reports each change once, and ends with the Package report against
+// the tagged release, while a dry run keeps its exact release-command output
+// and prints no Package report.
 func TestPrepDeletesACAndSweepsPlanPerStack(t *testing.T) {
 	t.Parallel()
+	const message = "AC7 Ship it's"
+	const command = "./build.sh v0.1.0 'AC7 Ship it'\\''s'\n"
 	for _, stack := range changelogStacks() {
 		t.Run(stack.name, func(t *testing.T) {
 			t.Parallel()
 			dir, path := stack.fixture(t)
+			gitFixture(t, dir, "tag", "v0.0.9")
+			gitFixture(t, dir, "commit", "-q", "--allow-empty", "-m", "after the tag")
 			addCleanupFixture(t, dir, true)
-			out, err := runNoPackageBuild(t, dir, path, "prep", "v0.1.0", "AC7 Ship it")
+			dryWant := "\nrelease command:\n  " + command
+			if stack.name == "Rust" {
+				dryWant = "\n" + command
+			}
+			dry, err := runNoPackageBuild(t, dir, path, "prep", "--dry-run", "v0.1.0", message)
+			if err != nil || !strings.HasSuffix(dry, dryWant) || strings.Contains(dry, "Package complete:") {
+				t.Errorf("dry run: err=%v, want it to end with %q and print no Package report:\n%s", err, dryWant, dry)
+			}
+			out, err := runNoPackageBuild(t, dir, path, "prep", "v0.1.0", message)
 			if err != nil {
 				t.Fatalf("prep: %v\n%s", err, out)
+			}
+			if want := "\nPackage complete: v0.1.0, MINOR because <reason>.\n\nRun below to release:\n" + command; !strings.HasSuffix(out, want) {
+				t.Errorf("prep does not end with %q:\n%s", want, out)
 			}
 			if _, err := os.Stat(filepath.Join(dir, "govna", "ac7-ship.md")); !os.IsNotExist(err) {
 				t.Errorf("AC file survived prep: %v", err)
@@ -175,6 +192,40 @@ func TestPrepDeletesACAndSweepsPlanPerStack(t *testing.T) {
 			}
 			if got := strings.Count(out, "prep: removed plan.md IE line: - IE2: ship the change\n"); got != 1 {
 				t.Errorf("prep reported the swept item %d times, want once:\n%s", got, out)
+			}
+		})
+	}
+}
+
+// TestPrepReportClassPerStack runs a writing prep in every stack against a
+// tagged fixture and checks the release class that ends its Package report:
+// MAJOR, PATCH, first release after a tag that is not vX.Y.Z, and DOC's dated
+// release. The sweep test above covers MINOR.
+func TestPrepReportClassPerStack(t *testing.T) {
+	t.Parallel()
+	const message = "Ship it's"
+	cases := []struct{ tag, version, class string }{
+		{"v0.0.9", "v1.0.0", "MAJOR"},
+		{"v0.0.9", "v0.0.10", "PATCH"},
+		{"release-1", "v0.1.0", "first release"},
+		{"v0.0.9", "v26.12.08a", "dated release"},
+	}
+	for _, stack := range changelogStacks() {
+		t.Run(stack.name, func(t *testing.T) {
+			t.Parallel()
+			for _, tc := range cases {
+				if tc.class == "dated release" && stack.name != "DOC" {
+					continue
+				}
+				dir, path := stack.fixture(t)
+				gitFixture(t, dir, "tag", tc.tag)
+				gitFixture(t, dir, "commit", "-q", "--allow-empty", "-m", "after the tag")
+				out, err := runNoPackageBuild(t, dir, path, "prep", tc.version, message)
+				want := "\nPackage complete: " + tc.version + ", " + tc.class + " because <reason>.\n\n" +
+					"Run below to release:\n./build.sh " + tc.version + " 'Ship it'\\''s'\n"
+				if err != nil || !strings.HasSuffix(out, want) {
+					t.Errorf("tag %s version %s: err=%v, want it to end with %q:\n%s", tc.tag, tc.version, err, want, out)
+				}
 			}
 		})
 	}
@@ -203,7 +254,7 @@ func TestPrepStopsOnCleanupFailurePerStack(t *testing.T) {
 				}
 				t.Cleanup(func() { os.Chmod(target, restore) })
 				out, err := runNoPackageBuild(t, dir, path, "prep", "v0.1.0", "AC7 Ship it")
-				if err == nil || strings.Contains(out, "release command:") {
+				if err == nil || strings.Contains(out, "release command:") || strings.Contains(out, "Package complete:") {
 					t.Errorf("%s: prep did not stop: err=%v\n%s", label, err, out)
 				}
 			}

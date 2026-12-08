@@ -950,7 +950,7 @@ _lint_regex_hits() { # $1=ERE; input on stdin -> numbered matching lines
 
 # _lint_test_naming FILE... — AT/AC-only subset: flags _at/_ac identifier forms
 # and _ok/_fail/t.Run label call sites beginning with AT or AC numbers.
-# Class, Part, and Round numbers are not covered by this lint.
+# Part numbers are not covered by this lint.
 # Identifier-shaped fixture strings are a known false-positive: assemble them
 # from string fragments so test source does not trigger this check.
 _lint_test_naming() {
@@ -1397,8 +1397,8 @@ EOF
 $vtargets
 EOF
 
-  # Phase 9: emit release command.
-  _prep_emit_release_command "$version" "$message"
+  # Phase 9: emit the Package report.
+  _prep_emit_package_report "$version" "$message"
 }
 
 _prep_validate_git_state() { # $1=root $2=version

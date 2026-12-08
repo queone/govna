@@ -1404,7 +1404,7 @@ EOF
   GOVNA_PREP_CARGO_TARGET_DIR='' _run_isolated \
     _prep_apply "$stripped" "$message" "$refs" "$acfiles" "$fallback" || { _prep_owned_close; return 1; }
   _prep_owned_close
-  _prep_emit_release_command "$version" "$message"
+  _prep_emit_package_report "$version" "$message"
 }
 
 prep_main() {

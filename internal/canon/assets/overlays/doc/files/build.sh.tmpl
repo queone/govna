@@ -296,7 +296,7 @@ EOF
   _prep_plan_verify "$root" '' "$ctargets" "$vstripped" "$message" "$acfiles" "$ielines" '' || return 1
   _prep_owned_close
 
-  _prep_emit_release_command "$version" "$message"
+  _prep_emit_package_report "$version" "$message"
 }
 
 {{BARE_ID_SCAN}}

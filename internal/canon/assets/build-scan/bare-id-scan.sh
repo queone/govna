@@ -4,8 +4,8 @@
 # {{BARE_ID_SCAN_FILE_NAMES}}, plus
 # every Markdown file under govna/. A link counts by its own path. Every other
 # Markdown file is outside the scan. A child repository gets no allowance, as
-# its parent's AGENTS.md requires. Class, Part, and Round numbers are not
-# scanned because canon defines no written form for them.
+# its parent's AGENTS.md requires. Part numbers are not scanned because canon
+# defines no written form for them.
 
 # _bare_id_is_child succeeds when AGENTS.md is the Govna child pointer.
 _bare_id_is_child() {

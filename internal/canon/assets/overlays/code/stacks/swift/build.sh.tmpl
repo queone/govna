@@ -918,6 +918,8 @@ prep_main() {
       printf '  plan.md: remove matching AC-pointer IE lines\n'
     fi
     printf '  Package.swift: unchanged\n  Package.resolved: unchanged\n'
+    _prep_emit_release_command "$version" "$message"
+    return 0
   else
     # Capture the tree before the first build or write, and check it after the
     # post-change build.
@@ -930,7 +932,7 @@ prep_main() {
       { _prep_owned_close; return 1; }
     _prep_owned_close
   fi
-  _prep_emit_release_command "$version" "$message"
+  _prep_emit_package_report "$version" "$message"
 }
 
 _shell_quote() { # $1=single shell argument

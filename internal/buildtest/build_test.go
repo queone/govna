@@ -392,6 +392,7 @@ func TestRenderedGoHelperClosure(t *testing.T) {
 		"_prep_delete_ac_files",
 		"_prep_detect_changelog_targets",
 		"_prep_detect_version_targets",
+		"_prep_emit_package_report",
 		"_prep_emit_release_command",
 		"_prep_expected_paths",
 		"_prep_find_ac_files",
@@ -403,6 +404,7 @@ func TestRenderedGoHelperClosure(t *testing.T) {
 		"_prep_plan_verify",
 		"_prep_prepare_expected_files",
 		"_prep_print_dry_run",
+		"_prep_release_class",
 		"_prep_remove_ie_lines",
 		"_prep_run_inner",
 		"_prep_strip_module_major",
@@ -1252,7 +1254,7 @@ func TestGoPrepIsBookkeepingOnlyAndEmitsShellSafeCommand(t *testing.T) {
 
 	var commandLine string
 	for line := range strings.SplitSeq(output, "\n") {
-		if after, ok := strings.CutPrefix(line, "  ./build.sh "); ok {
+		if after, ok := strings.CutPrefix(line, "./build.sh "); ok {
 			commandLine = after
 		}
 	}
@@ -1323,8 +1325,8 @@ func TestGoPrepReleasesDirectHandledChangesWithoutACReferences(t *testing.T) {
 	if err != nil {
 		t.Fatalf("prep without AC references: %v:\n%s", err, out)
 	}
-	if !strings.Contains(out, "release command:") {
-		t.Fatalf("prep omitted the release command:\n%s", out)
+	if !strings.HasSuffix(out, "\nPackage complete: v1.2.3, first release because <reason>.\n\nRun below to release:\n./build.sh v1.2.3 'fix help typo'\n") {
+		t.Fatalf("prep omitted the Package report:\n%s", out)
 	}
 	if got := string(mustRead(t, filepath.Join(dir, "cmd/widget/main.go"))); !strings.Contains(got, `programVersion = "1.2.3"`) {
 		t.Fatalf("prepared version=%s", got)
@@ -1816,18 +1818,21 @@ func TestReleaseCommandEmissionStandardized(t *testing.T) {
 		name, path, loader string
 		helperCount        int
 	}{
-		{name: "root Go", path: "build.sh", loader: sourceLoader, helperCount: 3},
-		{name: "Go", path: "internal/canon/assets/overlays/code/stacks/go/build.sh.tmpl", loader: sourceLoader, helperCount: 3},
-		{name: "Rust", path: "internal/canon/assets/overlays/code/stacks/rust/build.sh.tmpl", loader: sourceLoader, helperCount: 3},
+		{name: "root Go", path: "build.sh", loader: sourceLoader, helperCount: 2},
+		{name: "Go", path: "internal/canon/assets/overlays/code/stacks/go/build.sh.tmpl", loader: sourceLoader, helperCount: 2},
+		{name: "Rust", path: "internal/canon/assets/overlays/code/stacks/rust/build.sh.tmpl", loader: sourceLoader, helperCount: 2},
 		{name: "Swift", path: "internal/canon/assets/overlays/code/stacks/swift/build.sh.tmpl", loader: swiftLoader, helperCount: 2},
-		{name: "DOC", path: "internal/canon/assets/overlays/doc/files/build.sh.tmpl", loader: sourceLoader, helperCount: 3},
+		{name: "DOC", path: "internal/canon/assets/overlays/doc/files/build.sh.tmpl", loader: sourceLoader, helperCount: 2},
 	}
 	for _, profile := range profiles {
 		t.Run(profile.name, func(t *testing.T) {
 			script := mustRead(t, filepath.Join(root, profile.path))
 			text := string(script)
 			if got := strings.Count(text, "_prep_emit_release_command"); got != profile.helperCount {
-				t.Errorf("release-command emit routing count=%d, want %d (one helper definition plus call sites)", got, profile.helperCount)
+				t.Errorf("release-command emit routing count=%d, want %d (one helper definition plus the dry-run call)", got, profile.helperCount)
+			}
+			if got := strings.Count(text, `_prep_emit_package_report "$version" "$message"`); got != 1 {
+				t.Errorf("Package report call count=%d, want 1 at the end of a writing prep", got)
 			}
 			if !strings.Contains(text, `_shell_quote "$2"`) {
 				t.Error("emit helper does not single-quote the message")
@@ -1843,6 +1848,53 @@ func TestReleaseCommandEmissionStandardized(t *testing.T) {
 			out, err := run(t, dir, "", "-c", profile.loader+probe, "_", message)
 			if err != nil {
 				t.Fatalf("standardized emission probe: %v: %s", err, out)
+			}
+		})
+	}
+}
+
+// TestPackageReportNamesReleaseClass runs every build script's Package report
+// against tagged fixtures and checks the exact lines: the release class from
+// the tag that git describe reports, the literal <reason>, and the quoted
+// release command.
+func TestPackageReportNamesReleaseClass(t *testing.T) {
+	t.Parallel()
+	root := repoRoot(t)
+	const message = "it's ready"
+	cases := []struct{ tag, version, class string }{
+		{"v1.2.3", "v2.0.0", "MAJOR"},
+		{"v1.2.3", "v1.3.0", "MINOR"},
+		{"v1.2.3", "v1.2.4", "PATCH"},
+		{"", "v1.0.0", "first release"},
+		{"release-1", "v1.0.0", "first release"},
+		{"v1.2.3", "v26.12.08a", "dated release"},
+		{"v1.2.3", "v18446744073709551617.3.0", "MAJOR"},
+		{"v1.02.3", "v1.2.4", "first release"},
+	}
+	for _, profile := range []struct{ name, path string }{
+		{"root Go", "build.sh"},
+		{"Go", "internal/canon/assets/overlays/code/stacks/go/build.sh.tmpl"},
+		{"Rust", "internal/canon/assets/overlays/code/stacks/rust/build.sh.tmpl"},
+		{"Swift", "internal/canon/assets/overlays/code/stacks/swift/build.sh.tmpl"},
+		{"DOC", "internal/canon/assets/overlays/doc/files/build.sh.tmpl"},
+	} {
+		t.Run(profile.name, func(t *testing.T) {
+			t.Parallel()
+			script := mustRead(t, filepath.Join(root, profile.path))
+			for _, tc := range cases {
+				dir := t.TempDir()
+				writeBuildFixture(t, filepath.Join(dir, "build.sh"), script, 0o755)
+				gitFixture(t, dir, "init", "-q")
+				gitFixture(t, dir, "-c", "user.name=t", "-c", "user.email=t@example.com", "commit", "-q", "--allow-empty", "-m", "base")
+				if tc.tag != "" {
+					gitFixture(t, dir, "tag", tc.tag)
+				}
+				out, err := run(t, dir, "", "-c", "source ./build.sh\n_prep_emit_package_report \"$1\" \"$2\"\n", "_", tc.version, message)
+				want := "\nPackage complete: " + tc.version + ", " + tc.class + " because <reason>.\n\n" +
+					"Run below to release:\n./build.sh " + tc.version + " 'it'\\''s ready'\n"
+				if err != nil || out != want {
+					t.Errorf("tag %q version %s: %v\ngot  %q\nwant %q", tc.tag, tc.version, err, out, want)
+				}
 			}
 		})
 	}
@@ -2054,7 +2106,7 @@ func TestGoReleaseCreatesFirstCommitInRepositoryWithoutCommits(t *testing.T) {
 	}
 
 	prepared, err := run(t, dir, "", "./build.sh", "prep", "v1.0.0", message)
-	if err != nil || !strings.Contains(prepared, "release command:") {
+	if err != nil || !strings.Contains(prepared, "Run below to release:\n./build.sh v1.0.0 ") {
 		t.Fatalf("prep without commits: %v: %s", err, prepared)
 	}
 	if got := string(mustRead(t, mainPath)); !strings.Contains(got, `programVersion = "1.0.0"`) {
@@ -4002,7 +4054,7 @@ func TestPrepWithoutCommits(t *testing.T) {
 			dir := t.TempDir()
 			prepareUnbornReleaseFixture(t, p.config, dir, "", "")
 			out, err := run(t, dir, "", append([]string{"./build.sh"}, args...)...)
-			if err != nil || !strings.Contains(out, "release command:") {
+			if err != nil || !strings.HasSuffix(out, "\nPackage complete: v1.0.0, first release because <reason>.\n\nRun below to release:\n./build.sh v1.0.0 'first release'\n") {
 				t.Fatalf("prep without commits: %v:\n%s", err, out)
 			}
 			if got := string(mustRead(t, filepath.Join(dir, "CHANGELOG.md"))); !strings.Contains(got, "| Unreleased | |\n| 1.0.0 | first release |\n") {
