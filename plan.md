@@ -16,8 +16,8 @@ rules for these items.
   repo that points to the new one; unlike IE7, which shares one `AGENTS.md` across projects, each tool stays its own
   product; deferred by the Director because retiring `gard` already eased the cross-repo work.
 
-- IE49: Explore porting the shared bash core from IE48 to a rendered `build.go` or `build.py`; deferred by the Director
-  as optional until that core exists.
+- IE49: Explore porting the shared bash core to a rendered `build.go` or `build.py`; deferred by the Director
+  as optional.
 
 - IE1: Add complete canonical build adapters for Java, Node, and Python before making those CODE stacks selectable
   again; a child repository on those stacks may also need a registry publish step for npm, PyPI, or Maven Central, which
@@ -49,23 +49,7 @@ rules for these items.
   rule complete without any harness tool, and name no tool in the canon except `parle`, the default consultation tool;
   investigation only, with no implementation authorized.
 
-- IE41: Explore giving Rust, Swift, and Terraform release the same guarantees as Go: prep changes only the files and
-  content it planned, release detects changes between the approval prompt and staging, and the commit matches the
-  captured candidate; Go has them only because Govna added them there first; assess each stack's validation and release
-  sequence, and keep dry runs free of Git objects and Govna state.
-
 - IE44: Make `govna audit` warn about an `AGENTS.override.md` in an adopted repository, not fail: Codex reads it in
   place of `AGENTS.md` in the same directory, so a repository can pass audit while Codex follows other rules; the Codex
   docs present the file as a legitimate temporary override, so the Director may keep one on purpose; decide whether to
   check only the repository root or every directory.
-
-- IE48: Explore a shared bash core for the canon `build.sh` templates, with a small adapter per stack, so one copy
-  of the release flow replaces five; open with a bash 5 requirement through a version gate with an install hint,
-  ending the Bash 3.2 promise in `arch.md`, `govna/canon-spec.md`, and the templates, and keep stock `awk`, whose one
-  UTF-8 gap a byte-count trick covers; the five templates hold about 8,000 lines of bash in 367 functions, mostly
-  separate implementations of one flow: of the four CODE templates' function names, 122 appear in one template and 30
-  in all four, and the copies drift, as IE41 shows; render the core into every template like the `plan.md` check, so
-  each repo keeps one self-contained, canon-pinned `build.sh`; after the CHANGELOG checks, move the rest in two ACs
-  (AC deletion and the `plan.md` sweep; then git-state checks, tag, and push, with IE41) and keep observable behavior
-  unless the Director approves a difference, such as giving other stacks Go's snapshot checks; make every template
-  sourceable with a guard around `main`, so tests call core functions directly against a stub adapter.
