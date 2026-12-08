@@ -314,6 +314,23 @@ Pass `--json` to print a machine-readable report (`header`: invocation, canon SH
 - Push the branch with `git push -u origin HEAD` when it has no upstream.
 - Keep each stack's branch push when the branch has an upstream.
 
+- Accept a repository with no commits during release prep.
+- Skip the pre-write Git tree capture during a release-prep dry run.
+- Capture the complete candidate Git tree without changing the repository index.
+- Create the first commit during release in a repository with no commits.
+- Display the candidate files and exact release sequence before approval.
+- Reject a changed candidate tree after approval.
+- Verify the staged and committed trees against the approved candidate.
+- Require the release commit to use the exact approved message.
+- Reuse an approved retry commit only when the tag is absent, Git state is clean, the full commit message matches, and prepared metadata matches.
+- Keep release and prep safety checks in one fragment that every build script renders.
+- Keep prep and release temporary state outside the resolved worktree when `TMPDIR` points inside it.
+- Accept only `y` or `Y` at the release approval prompt.
+- Require a clean working tree after the release commit.
+- Require the release tag to identify the verified commit before pushing.
+- Compare prep's resulting paths with its planned transformations after its last write and post-change build.
+- Verify each planned version bump, CHANGELOG row, AC deletion, and `plan.md` sweep against its expected result.
+
 ## Child Repositories
 
 - Read `govna/children.txt` at the start of every build in every stack.
@@ -368,8 +385,8 @@ Pass `--json` to print a machine-readable report (`header`: invocation, canon SH
 - Keep every prep dry run from creating Git objects.
 
 Note: ordinary builds give a stronger guarantee than the boundary needs, so a build leaves `.git` byte-identical.
-Go prep's first snapshot holds content that prep then replaces or deletes, such as old version lines and the AC file.
-Go release captures its candidate before the approval prompt, so a declined release leaves unreachable objects for Git to prune.
+Prep's first snapshot holds content that prep then replaces or deletes, such as old version lines and the AC file.
+Release captures its candidate before the approval prompt, so a declined release leaves unreachable objects for Git to prune.
 The snapshots prove that the candidate stays the same through staging and commit; they do not replace build validation.
 
 ## Go
@@ -401,17 +418,8 @@ The snapshots prove that the candidate stays the same through staging and commit
 - Bump the single detected `programVersion` during release prep.
 - Derive the primary utility name from the `go.mod` module path without its major-version suffix.
 - Reject a release tag at v2 or later when the `go.mod` module path lacks the matching `/v<major>` suffix.
-- Accept a repository with no commits during release prep.
-- Skip the pre-write Git tree capture during a release-prep dry run.
 - Accept command names for scoped builds while retaining package-wide shared validation.
-- Capture the complete candidate Git tree without changing the repository index.
-- Create the first commit during release in a repository with no commits.
-- Display the candidate files and exact release sequence before approval.
-- Reject a changed candidate tree after approval.
-- Verify the staged and committed trees against the approved candidate.
-- Require the release commit to use the exact approved message.
 - Require clean committed `HEAD` before release compilation.
-- Reuse an approved retry commit only when the tag is absent, Git state is clean, the full commit message matches, and prepared metadata matches.
 - Compile each discovered utility once in byte order with `go build -mod=readonly -buildvcs=true -o <temporary-output> -ldflags '-s -w' ./cmd/<target>`.
 - Run no canonical validation phase during release compilation.
 - Validate every compiled utility version and committed-HEAD provenance before installation.
@@ -437,6 +445,7 @@ The snapshots prove that the candidate stays the same through staging and commit
 - Install binaries into `$CARGO_HOME/bin`, or `$HOME/.cargo/bin` when `CARGO_HOME` is unset.
 - Bump the root package version during release prep.
 - Refresh `Cargo.lock` during release prep.
+- Allow `Cargo.lock` to change or stay unchanged during release prep.
 - Accept declared binary names for scoped builds.
 - Preserve package-wide shared validation during scoped builds.
 - Require one literal `PROGRAM_VERSION: &str` strict stable SemVer declaration in each declared binary path.
@@ -449,6 +458,7 @@ The snapshots prove that the candidate stays the same through staging and commit
 - Run recursive formatting checks and module validation.
 - Keep Terraform working data in repository-local ignored artifact directories.
 - Derive release versions from Git tags without a source version bump.
+- Allow `.terraform.lock.hcl` files to change during release prep.
 - Reject scoped builds because Terraform validation is repository-wide.
 
 ## Swift
@@ -488,7 +498,7 @@ The snapshots prove that the candidate stays the same through staging and commit
 `./build.sh prep` performs release bookkeeping in every CODE stack. Go and Terraform prep perform bookkeeping only. Rust prep adds a fallback pre-change full build when validation evidence is missing or stale and one post-change full build after its writes. Swift prep runs the canonical build before its writes and again with installation after them unless `-B` skips both. Every stack follows these bookkeeping phases:
 
 1. **Validate inputs.** Require strict stable SemVer and one non-empty, single-line, table-safe message of no more than 80 bytes.
-2. **Validate git state.** Inside a git work tree, target tag does not exist yet, HEAD is not at the latest tag with a clean working tree. Go accepts a repository with no commits.
+2. **Validate git state.** Inside a git work tree, target tag does not exist yet, HEAD is not at the latest tag with a clean working tree. Every stack accepts a repository with no commits.
 3. **Scan Markdown identifiers.** Run the scan in `## Markdown Identifier Check` and stop on any finding before any write, including under `--dry-run` or `-n`.
 4. **Process version targets.**
    - Detect every version target.

@@ -2,6 +2,37 @@
 
 One section per release, newest first: what the release added, changed, removed, or deferred in the product, its design, and its code, and why. Governance, toolchain, and release mechanics stay in `CHANGELOG.md` and git. Settled design is in `arch.md`. Search it to learn why a release changed the product.
 
+## v0.91.0
+
+Added:
+- One shared release and prep core renders into every supported stack and Govna's own build script.
+- Adversarial tests cover staged trees, committed content, commit messages, dirty worktrees, and incorrect tag targets.
+
+Changed:
+- Rust, Swift, Terraform, and DOC releases verify approved candidates and commits before tagging or pushing.
+- Every stack supports first releases and retries that reuse an approved release commit.
+- Prep verifies its planned paths and exact transformations after its final writes and builds.
+- Rust and Terraform lockfiles may change without requiring a lockfile change.
+- Prep and release keep temporary state outside the worktree, including repository-local or symlinked temporary roots.
+- Rust build tokens remain current during prep when the temporary root points inside the repository.
+- Swift release approval accepts only `y` or `Y`, matching the other stacks.
+- Canon v0.128.0 carries the shared core and its safety checks.
+- The roadmap retains existing deferrals for language adapters, IDE integrations, monorepos, and distribution children.
+- The previous history entry correctly identifies `terraform init` as the pre-check operation that can write.
+
+Removed:
+- Separate copies of shared release and prep verification functions from stack templates.
+
+Decisions:
+- Every stack adopts Go's release and prep safety checks while retaining its own builds, parsing, branch push, and tag
+  style.
+- External temporary roots protect snapshots, token stability, and compiler provenance from temporary files.
+- Existing local roadmap deferrals remain in this release to preserve the Director's changes.
+
+Risks:
+- Cross-stack release tests use fixture toolchains and local Git remotes.
+- Sourced-shell temporary-environment restoration has reviewed local scoping but no dedicated regression assertion.
+
 ## v0.90.0
 
 Added:
@@ -17,8 +48,8 @@ Changed:
 - Rust and Swift print Go's `prep: deleted <path>` and `prep: removed plan.md IE line:` lines with absolute paths,
   and Rust's `--dry-run` lists AC files by absolute path.
 - Swift rewrites `plan.md` in place; before, its `mv` of a `mktemp` file left `plan.md` with mode 0600.
-- Terraform prep runs its version-target, CHANGELOG, and AC checks before the pre-check build, whose `terraform fmt`
-  and `init` can write; this also makes the previous release's CHANGELOG checks run before any write in Terraform.
+- Terraform prep runs its version-target, CHANGELOG, and AC checks before the pre-check build, whose `terraform init`
+  can write; this also makes the previous release's CHANGELOG checks run before any write in Terraform.
 - The shared bash core idea in `plan.md` moves its remaining steps in two changes: AC deletion with the `plan.md`
   sweep, then git-state checks, tag, and push together with the idea of giving every stack Go's release guarantees.
 - Canon v0.127.0.

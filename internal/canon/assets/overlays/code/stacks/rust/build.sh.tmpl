@@ -837,17 +837,18 @@ _hex_stream() {
 }
 
 _validation_fingerprints() {
-  local records reduced paths path path_hex index mode type content
-  records=$(mktemp "${TMPDIR:-/tmp}/govna-validation.XXXXXX") || {
+  local records reduced paths path path_hex index mode type content temp_root
+  temp_root=$(_release_temp_root 'build: create validation token') || return 1
+  records=$(mktemp "$temp_root/govna-validation.XXXXXX") || {
     _failure 'build: create validation token: create temporary manifest failed'
     return 1
   }
-  paths=$(mktemp "${TMPDIR:-/tmp}/govna-validation-paths.XXXXXX") || {
+  paths=$(mktemp "$temp_root/govna-validation-paths.XXXXXX") || {
     rm -f "$records"
     _failure 'build: create validation token: create temporary path list failed'
     return 1
   }
-  reduced=$(mktemp "${TMPDIR:-/tmp}/govna-validation-reduced.XXXXXX") || {
+  reduced=$(mktemp "$temp_root/govna-validation-reduced.XXXXXX") || {
     rm -f "$records" "$paths"
     _failure 'build: create validation token: create reduced manifest failed'
     return 1
@@ -1307,7 +1308,12 @@ _prep_phase() {
 
 _prep_apply() {
   local stripped="$1" message="$2" refs="$3" acfiles="$4" fallback="$5"
-  local file
+  local root="$PWD" vtargets='' ctargets="$PWD/CHANGELOG.md" ielines
+  _no_package || vtargets="$PWD/Cargo.toml"$'\t'cargoVersion
+  ielines=$(_prep_find_ie_lines "$root" "$refs") || return 1
+  # Capture the tree before the first build or write; Cargo decides
+  # Cargo.lock, so it may change but need not.
+  _prep_plan_begin "$root" "$vtargets" "$ctargets" "$stripped" "$message" "$acfiles" "$ielines" || return 1
   if [ "$fallback" -eq 1 ]; then
     _prep_phase 'fallback pre-change build' _build_all_phases 0 0 || return 1
   fi
@@ -1324,12 +1330,11 @@ _prep_apply() {
 
   _prep_apply_changelog_insert CHANGELOG.md "$stripped" "$message" || { _failure "prep: $_prep_cl_err"; return 1; }
   _prep_delete_ac_files "$acfiles" || return 1
-  local ielines
-  ielines=$(_prep_find_ie_lines "$PWD" "$refs") || return 1
-  _prep_sweep_plan "$PWD" "$ielines" || return 1
+  _prep_sweep_plan "$root" "$ielines" || return 1
 
   _prep_phase 'post-change build' env \
     GOVNA_PREP_CARGO_TARGET_DIR="$_cargo_target" ./build.sh || return 1
+  _prep_plan_verify "$root" "$vtargets" "$ctargets" "$stripped" "$message" "$acfiles" "$ielines" 'Cargo.lock'
 }
 
 prep_run() {
@@ -1394,8 +1399,11 @@ EOF
   fi
   _prep_verbose="$verbose"
   _prep_phase_index=0
+  local TMPDIR="${TMPDIR:-/tmp}"
+  _prep_owned_open || return 1
   GOVNA_PREP_CARGO_TARGET_DIR='' _run_isolated \
-    _prep_apply "$stripped" "$message" "$refs" "$acfiles" "$fallback" || return 1
+    _prep_apply "$stripped" "$message" "$refs" "$acfiles" "$fallback" || { _prep_owned_close; return 1; }
+  _prep_owned_close
   _prep_emit_release_command "$version" "$message"
 }
 
@@ -1452,42 +1460,6 @@ rel_usage() {
   printf '\n%s\n' 'Release message must be 80 bytes or fewer.'
 }
 
-_git_err=''
-_release_version=''
-
-_run_git() {
-  local name="$1"
-  shift
-  printf '%s %s\n' "$(yel7 'running:')" "$(grn3 "git $*")"
-  local rc=0
-  git "$@" || rc=$?
-  if [ "$rc" -ne 0 ]; then
-    _git_err="$name failed: exit status $rc"
-    return 1
-  fi
-}
-
-_release_step() {
-  local name="$1" completed="$2"
-  shift 2
-  if _run_git "$name" "$@"; then
-    return 0
-  fi
-  _failure "release: $_git_err"
-  if [ -n "$completed" ]; then
-    _failure "release: completed before failure: $completed"
-    case ",$completed," in
-    *", git push tag,"*)
-      _failure "release: tag $_release_version was pushed but the branch push failed; retry with git ${_rel_push_branch_args[*]}"
-      ;;
-    *", git tag,"*)
-      _failure "release: tag exists locally but was not pushed; retry with git push origin or remove it with git tag -d"
-      ;;
-    esac
-  fi
-  _failure 'release: inspect git status and remote state before retrying any step'
-  return 1
-}
 
 # ── release prepared-state guard ────────────────────────────────────────────
 
@@ -1531,14 +1503,6 @@ _release_validate_prepared() { # $1=tag $2=message
     { _release_refuse "prepared Cargo.toml [package].version is $cargo_version; require $version" "$tag" "$message"; return 1; }
 }
 
-# _rel_refuse_detached_head — fail before the approval prompt when HEAD is
-# detached, because the branch push cannot succeed after the tag push.
-_rel_refuse_detached_head() {
-  git symbolic-ref -q HEAD >/dev/null 2>&1 && return 0
-  _failure 'release: HEAD is detached; check out the release branch and rerun the release command'
-  return 1
-}
-
 # _rel_choose_branch_push — set _rel_push_branch_args to the branch push: the
 # stack's push when the branch tracks an upstream, or a push that sets origin
 # as the upstream when it has none.
@@ -1550,48 +1514,29 @@ _rel_choose_branch_push() {
   fi
 }
 
+# Release hooks for the shared release core.
+_release_stack_validate() { # $1=tag $2=message
+  _validate_release_inputs release "$1" "$2" || return 1
+  _validate_git_state release "$1"
+}
+
+_release_stack_sequence() { :; }
+
+_release_stack_after_commit() { :; }
+
+
+_release_stack_tag() { # $1=tag $2=message $3=completed steps
+  _rel_step 'git tag' "$3" tag "$1"
+}
+
 rel_run() {
-  local version="$1" message="$2" answer completed=''
-  _release_version="$version"
-  _validate_release_inputs release "$version" "$message" || return 1
-  _validate_git_state release "$version" || return 1
-  _rel_refuse_detached_head || return 1
-  _rel_choose_branch_push
-  _release_validate_prepared "$version" "$message" || return 1
-  printf '%s %s\n' "$(yel7 'release tag:')" "$(grn3 "$version")"
-  printf '%s %s\n' "$(yel7 'release message:')" "$(grn3 "$(_quote "$message")")"
-  printf '%s %s\n' "$(yel7 'remote:')" "$(cya4 'origin')"
-  printf '%s\n' "$(yel7 "$(printf '\nFiles that will be staged (git status):')")"
-  _run_git 'git status preview' status --short || {
-    _failure "release: $_git_err"
-    return 1
-  }
-  printf '%s\n' "$(yel7 "$(printf '\nplan:')")"
-  printf '%s\n' '- git add .'
-  printf -- '- git commit -m %s\n' "$(_quote "$message")"
-  printf '%s\n' "- git tag $version"
-  printf '%s\n' "- git push origin $version"
-  printf '%s\n' "- git ${_rel_push_branch_args[*]}"
-  printf '%s' "$(yel7 'Review the file list above. Proceed with release? (y/N): ')"
-  if [ "$_rel_assume_yes" -eq 1 ]; then
-    answer=y
-    printf '%s\n' 'y (--yes)'
-  else
-    IFS= read -r answer || true
-  fi
-  case "$answer" in
-  y | Y) ;;
-  *) _failure 'release aborted'; return 1 ;;
-  esac
-  _release_step 'git add' "$completed" add . || return 1
-  completed='git add'
-  _release_step 'git commit' "$completed" commit -m "$message" || return 1
-  completed='git add, git commit'
-  _release_step 'git tag' "$completed" tag "$version" || return 1
-  completed='git add, git commit, git tag'
-  _release_step 'git push tag' "$completed" push origin "$version" || return 1
-  completed='git add, git commit, git tag, git push tag'
-  _release_step 'git push branch' "$completed" "${_rel_push_branch_args[@]}" || return 1
+  _release_core_main "$1" "$2"
+}
+
+# _prep_apply_version_bump writes the release version into Cargo.toml, for the
+# release core's expected files.
+_prep_apply_version_bump() { # $1=path $2=kind $3=version
+  _replace_cargo_version "$1" "$3"
 }
 
 rel_main() {
@@ -1850,6 +1795,8 @@ EOF
 {{CHANGELOG_CHECKS}}
 
 {{AC_CLEANUP}}
+
+{{RELEASE_CORE}}
 
 main() {
   _color_init

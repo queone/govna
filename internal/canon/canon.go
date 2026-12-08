@@ -12,7 +12,7 @@ import (
 	"github.com/queone/govna/internal/usererr"
 )
 
-const Version = "0.127.0"
+const Version = "0.128.0"
 
 const SupportedStackChoices = "Go, Rust, Swift, or Terraform"
 
@@ -161,6 +161,11 @@ func Render(cfg Config) ([]File, error) {
 		return nil, usererr.Errorf("Govna could not load the AC cleanup block: %w", err)
 	}
 	values[acCleanupKey] = strings.TrimSuffix(string(acCleanup), "\n")
+	releaseCore, err := fs.ReadFile(assets, "assets/build-scan/release-core.sh")
+	if err != nil {
+		return nil, usererr.Errorf("Govna could not load the release core: %w", err)
+	}
+	values[releaseCoreKey] = strings.TrimSuffix(string(releaseCore), "\n")
 	out := map[string][]byte{}
 	base, err := renderAsset("assets/base/AGENTS.md.tmpl", values)
 	if err != nil {
@@ -250,6 +255,10 @@ const changelogChecksKey = "{{CHANGELOG_CHECKS}}"
 // acCleanupKey is the placeholder that every build script template carries in
 // place of the shared AC reference parsing, AC deletion, and plan.md sweep.
 const acCleanupKey = "{{AC_CLEANUP}}"
+
+// releaseCoreKey is the placeholder that every build script template carries
+// in place of the shared release and prep safety checks.
+const releaseCoreKey = "{{RELEASE_CORE}}"
 
 // planCheckKey is the placeholder that every build script template carries in
 // place of the plan.md width and layout check.

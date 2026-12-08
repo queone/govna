@@ -164,6 +164,25 @@ func TestSupportedProfileCommandParity(t *testing.T) {
 	}
 	for i := range profiles {
 		profiles[i].bindings = append(profiles[i].bindings, sharedScan...)
+		profiles[i].bindings = append(profiles[i].bindings,
+			binding{claim: "Accept a repository with no commits during release prep.", implementation: "_head_is_unborn", regression: "TestPrepWithoutCommits"},
+			binding{claim: "Capture the complete candidate Git tree without changing the repository index.", implementation: "GIT_INDEX_FILE=", regression: "TestReleaseCoreCandidateAndRetry"},
+			binding{claim: "Display the candidate files and exact release sequence before approval.", implementation: "Candidate tree files:", regression: "TestReleaseCoreCandidateAndRetry"},
+			binding{claim: "Verify the staged and committed trees against the approved candidate.", implementation: "_verify_release_commit", regression: "TestReleaseCoreRejectsCorruptedResults"},
+			binding{claim: "Require the release commit to use the exact approved message.", implementation: "new commit message differs from the approved release message", regression: "TestReleaseCoreRejectsCorruptedResults"},
+			binding{claim: "Require the release tag to identify the verified commit before pushing.", implementation: "created tag does not identify verified HEAD", regression: "TestReleaseCoreRejectsCorruptedResults"},
+			binding{claim: "Require a clean working tree after the release commit.", implementation: "working tree is not clean after commit", regression: "TestReleaseCoreRejectsCorruptedResults"},
+			binding{claim: "Keep prep and release temporary state outside the resolved worktree when `TMPDIR` points inside it.", implementation: "_release_temp_root", regression: "TestPrepAndReleaseKeepTemporaryStateOutsideWorktree"},
+		)
+		profiles[i].bindings = append(profiles[i].bindings,
+			binding{claim: "Keep release and prep safety checks in one fragment that every build script renders.", implementation: "# --- release core (one fragment in every build script) ---", regression: "TestReleaseCoreIsSharedByEveryScript"},
+			binding{claim: "Reject a changed candidate tree after approval.", implementation: "candidate tree changed after approval; nothing was staged", regression: "TestReleaseCoreCandidateAndRetry"},
+			binding{claim: "Reuse an approved retry commit only when the tag is absent, Git state is clean, the full commit message matches, and prepared metadata matches.", implementation: "reuse the displayed clean HEAD commit", regression: "TestReleaseCoreCandidateAndRetry"},
+			binding{claim: "Create the first commit during release in a repository with no commits.", implementation: "_head_is_unborn", regression: "TestFirstReleaseWithoutCommitsSetsUpstream"},
+			binding{claim: "Compare prep's resulting paths with its planned transformations after its last write and post-change build.", implementation: "_prep_plan_verify", regression: "TestPrepCoreRejectsUnplannedChanges"},
+			binding{claim: "Verify each planned version bump, CHANGELOG row, AC deletion, and `plan.md` sweep against its expected result.", implementation: "_prep_verify_expected_files", regression: "TestPrepCoreRejectsUnplannedChanges"},
+			binding{claim: "Skip the pre-write Git tree capture during a release-prep dry run.", implementation: "_prep_plan_begin", regression: "TestPrepDryRunWritesNoGitObjectsPerStack"},
+		)
 		if profiles[i].name == "DOC" {
 			profiles[i].bindings = append(profiles[i].bindings,
 				binding{claim: "Scan only root `AGENTS.md`, `README.md`, `plan.md`, `CHANGELOG.md`, and every Markdown file under `govna/` for bare AC, AT, and IE identifiers.", implementation: "AGENTS.md | README.md | plan.md | CHANGELOG.md | govna/*) ;;", regression: scanTest},
@@ -204,7 +223,7 @@ func TestSupportedProfileCommandParity(t *testing.T) {
 	}
 
 	root := repoRoot(t)
-	goRegressions := string(mustRead(t, filepath.Join(root, "internal/buildtest/build_test.go"))) + string(mustRead(t, filepath.Join(root, "internal/buildtest/plan_check_test.go"))) + string(mustRead(t, filepath.Join(root, "internal/buildtest/changelog_test.go"))) + string(mustRead(t, filepath.Join(root, "internal/buildtest/ac_cleanup_test.go")))
+	goRegressions := string(mustRead(t, filepath.Join(root, "internal/buildtest/release_core_test.go"))) + string(mustRead(t, filepath.Join(root, "internal/buildtest/build_test.go"))) + string(mustRead(t, filepath.Join(root, "internal/buildtest/plan_check_test.go"))) + string(mustRead(t, filepath.Join(root, "internal/buildtest/changelog_test.go"))) + string(mustRead(t, filepath.Join(root, "internal/buildtest/ac_cleanup_test.go")))
 	rustRegressions := string(mustRead(t, filepath.Join(root, "internal/buildtest/testdata/rust-build-cli.sh")))
 	spec := string(mustRead(t, filepath.Join(root, "govna/canon-spec.md")))
 	for _, profile := range profiles {
@@ -384,6 +403,7 @@ func TestRenderedGoHelperClosure(t *testing.T) {
 		"_prep_apply_changelog_insert",
 		"_prep_apply_readme_usage",
 		"_prep_apply_version_bump",
+		"_prep_check_planned_paths",
 		"_prep_delete_ac_files",
 		"_prep_detect_changelog_targets",
 		"_prep_detect_version_targets",
@@ -394,12 +414,15 @@ func TestRenderedGoHelperClosure(t *testing.T) {
 		"_prep_module_basename",
 		"_prep_module_path",
 		"_prep_parse_ac_refs",
+		"_prep_plan_begin",
+		"_prep_plan_verify",
 		"_prep_prepare_expected_files",
 		"_prep_print_dry_run",
 		"_prep_remove_ie_lines",
 		"_prep_run_inner",
 		"_prep_strip_module_major",
 		"_prep_sweep_plan",
+		"_prep_trim_line",
 		"_prep_validate_ac_selection",
 		"_prep_validate_git_state",
 		"_prep_validate_module_major",
@@ -407,17 +430,24 @@ func TestRenderedGoHelperClosure(t *testing.T) {
 		"_prep_validate_readme_usage",
 		"_prep_validate_version_plan",
 		"_prep_verify_expected_files",
-		"_prep_verify_result",
+		"_prep_verify_shared_result",
+		"_prep_verify_version_targets",
 		"_print_coverage_summary",
 		"_readme_usage_line",
 		"_readme_usage_version",
 		"_recovery_error",
 		"_rel_choose_branch_push",
 		"_rel_refuse_detached_head",
-		"_rel_run_inner",
 		"_rel_step",
 		"_release_compile_validate_install",
+		"_release_core_cleanup",
+		"_release_core_run",
 		"_release_has_utilities",
+		"_release_stack_after_commit",
+		"_release_stack_sequence",
+		"_release_stack_tag",
+		"_release_stack_validate",
+		"_release_temp_root",
 		"_release_validate_prepared",
 		"_run_git",
 		"_scan_nested_fences",
@@ -3077,7 +3107,8 @@ func renderedBuildScript(t *testing.T, path string) []byte {
 
 func gitFixture(t *testing.T, dir string, args ...string) {
 	t.Helper()
-	cmd := exec.Command("git", append([]string{"-C", dir}, args...)...)
+	// Keep fixture setup from leaving background writes in object-store snapshots.
+	cmd := exec.Command("git", append([]string{"-c", "maintenance.auto=false", "-c", "gc.auto=0", "-C", dir}, args...)...)
 	if out, err := cmd.CombinedOutput(); err != nil {
 		t.Fatalf("git %v: %v: %s", args, err, out)
 	}
@@ -3360,6 +3391,8 @@ func prepareProfileReleaseFixture(t *testing.T, config canon.Config, dir, versio
 	gitFixture(t, dir, "config", "user.email", "fixture@example.com")
 	gitFixture(t, dir, "add", ".")
 	gitFixture(t, dir, "commit", "-qm", "baseline")
+	// A prepared release leaves its changes uncommitted for release to commit.
+	writeBuildFixture(t, filepath.Join(dir, "notes.txt"), []byte("pending release change\n"), 0o644)
 }
 
 func gitState(t *testing.T, dir string) string {
@@ -3821,6 +3854,9 @@ func prepareUnbornReleaseFixture(t *testing.T, config canon.Config, dir, version
 		if file.Path == "build.sh" {
 			script = file.Content
 		}
+		if file.Path == ".gitignore" {
+			writeBuildFixture(t, filepath.Join(dir, file.Path), file.Content, 0o644)
+		}
 	}
 	if len(script) == 0 {
 		t.Fatal("render omits build.sh")
@@ -3942,7 +3978,7 @@ func TestReleaseKeepsBranchPushWithUpstream(t *testing.T) {
 			}
 			want := "- git push origin\n"
 			if p.config.Stack == "Swift" {
-				want = "  git push origin HEAD\n"
+				want = "- git push origin HEAD\n"
 			}
 			if view := approvalView(out); !strings.Contains(view, want) || strings.Contains(out, "push -u") {
 				t.Fatalf("release with upstream changed the branch push, want %q:\n%s", want, out)

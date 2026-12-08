@@ -19,8 +19,6 @@ rules for these items.
 - IE49: Explore porting the shared bash core from IE48 to a rendered `build.go` or `build.py`; deferred by the Director
   as optional until that core exists.
 
-### Open
-
 - IE1: Add complete canonical build adapters for Java, Node, and Python before making those CODE stacks selectable
   again; a child repository on those stacks may also need a registry publish step for npm, PyPI, or Maven Central, which
   no stack has today.
@@ -35,6 +33,8 @@ rules for these items.
 - IE19: Explore distribution child repositories, such as a Homebrew tap, a GitHub Action, or a docs site, which use the
   parent's release and so release after it with no pin; most have no govna stack and so no canonical `build.sh`;
   research in `brainstorm.md`.
+
+### Open
 
 - IE29: Explore measuring an agent with and without Govna on the same prompts in one repository: two worktrees at one
   commit, one with the contract files removed; compare tokens, turns, time, diff, build result, and unrequested writes.

@@ -14,8 +14,7 @@ if [ "${BASH_VERSINFO[0]}" -lt 5 ]; then
 fi
 set -euo pipefail
 
-_git_err=''
-_rel_tag_for_recovery=''
+_rel_tag_annotate=1
 _rel_assume_yes=0
 _rel_push_branch_args=(push origin)
 _prep_ctargets=''
@@ -79,30 +78,6 @@ _trim() {
 
 _byte_len() { LC_ALL=C printf '%s' "$1" | LC_ALL=C wc -c | tr -d ' '; }
 
-_go_quote() {
-  printf '%s' "$1" | LC_ALL=C awk '
-    BEGIN { for (i = 1; i < 256; i++) ord[sprintf("%c", i)] = i; printf "\"" }
-    { if (NR > 1) printf "\\n"
-      n = length($0)
-      for (i = 1; i <= n; i++) {
-        c = substr($0, i, 1); b = ord[c]
-        if (c == "\\") printf "\\\\"
-        else if (c == "\"") printf "\\\""
-        else if (b == 7) printf "\\a"
-        else if (b == 8) printf "\\b"
-        else if (b == 9) printf "\\t"
-        else if (b == 10) printf "\\n"
-        else if (b == 11) printf "\\v"
-        else if (b == 12) printf "\\f"
-        else if (b == 13) printf "\\r"
-        else if (b < 32 || b == 127) printf "\\x%02x", b
-        else printf "%s", c
-      }
-    }
-    END { printf "\"" }
-  '
-}
-
 build_usage() {
   printf '%s\n' "$(bold "$(whi5 'Usage:')")"
   printf '  %s\n' 'build prep [flags] vX.Y.Z "release message"'
@@ -130,43 +105,6 @@ _ensure_git_repo() {
     printf 'current directory is not inside a git work tree\n' >&2
     return 1
   }
-}
-
-_run_git() {
-  local name="$1" rc=0
-  shift
-  printf '%s %s\n' "$(yel7 'running:')" "$(grn3 "git $*")"
-  git "$@" || rc=$?
-  if [ "$rc" -ne 0 ]; then
-    _git_err="$name failed: exit status $rc"
-    return 1
-  fi
-}
-
-_recovery_error() {
-  local step="$1" tag="$2" completed="$3" giterr="$4"
-  printf '%s failed: %s\n' "$step" "$giterr"
-  [ -z "$completed" ] && return 0
-  printf '\ncompleted before failure: %s\n' "$completed"
-  case ",$completed," in
-  *", git push tag,"*)
-    printf '\nrecovery: tag %s was pushed but the branch push failed\n' "$tag"
-    printf '  to retry: git %s\n' "${_rel_push_branch_args[*]}"
-    ;;
-  *", git tag,"*)
-    printf '\nrecovery: tag %s exists locally but was not pushed\n' "$tag"
-    printf '  to retry push: git push origin %s && git %s\n' "$tag" "${_rel_push_branch_args[*]}"
-    printf '  to remove tag: git tag -d %s\n' "$tag"
-    ;;
-  esac
-}
-
-_rel_step() {
-  local name="$1" completed="$2"
-  shift 2
-  if _run_git "$name" "$@"; then return 0; fi
-  _recovery_error "$name" "$_rel_tag_for_recovery" "$completed" "$_git_err" >&2
-  return 1
 }
 
 # ── release prepared-state guard ────────────────────────────────────────────
@@ -212,14 +150,6 @@ _release_validate_prepared() { # $1=tag $2=message
     { _release_refuse "CHANGELOG.md must contain the exact row | $version | $message | immediately after Unreleased" "$tag" "$message"; return 1; }
 }
 
-# _rel_refuse_detached_head — fail before the approval prompt when HEAD is
-# detached, because the branch push cannot succeed after the tag push.
-_rel_refuse_detached_head() {
-  git symbolic-ref -q HEAD >/dev/null 2>&1 && return 0
-  printf '%s\n' 'release: HEAD is detached; check out the release branch and rerun the release command' >&2
-  return 1
-}
-
 # _rel_choose_branch_push — set _rel_push_branch_args to the branch push: the
 # stack's push when the branch tracks an upstream, or a push that sets origin
 # as the upstream when it has none.
@@ -229,51 +159,6 @@ _rel_choose_branch_push() {
   else
     _rel_push_branch_args=(push -u origin HEAD)
   fi
-}
-
-rel_run() {
-  local tag="$1" message="$2" completed=''
-  _rel_tag_for_recovery="$tag"
-  _ensure_git_repo || return 1
-  _rel_refuse_detached_head || return 1
-  _rel_choose_branch_push
-  _release_validate_prepared "$tag" "$message" || return 1
-
-  printf '%s %s\n' "$(yel7 'release tag:')" "$(grn3 "$tag")"
-  printf '%s %s\n' "$(yel7 'release message:')" "$(grn3 "$(_go_quote "$message")")"
-  printf '%s %s\n' "$(yel7 'remote:')" "$(cya4 'origin')"
-  printf '%s\n' "$(yel7 "$(printf '\nFiles that will be staged (git status):')")"
-  _run_git 'git status preview' status --short || {
-    printf '%s\n' "$_git_err" >&2
-    return 1
-  }
-
-  printf '%s\n' "$(yel7 "$(printf '\nplan:')")"
-  printf '%s\n' '- git add .'
-  printf -- '- git commit -m %s\n' "$(_go_quote "$message")"
-  printf -- '- git tag -a %s -m %s\n' "$tag" "$(_go_quote "$message")"
-  printf '%s\n' "- git push origin $tag"
-  printf '%s\n' "- git ${_rel_push_branch_args[*]}"
-  printf '%s' "$(yel7 'Review the file list above. Proceed with release? (y/N): ')"
-
-  local answer=''
-  if [ "$_rel_assume_yes" -eq 1 ]; then
-    answer=y
-    printf '%s\n' 'y (--yes)'
-  else
-    IFS= read -r answer || true
-  fi
-  case "$answer" in y | Y) ;; *) printf 'release aborted\n' >&2; return 1 ;; esac
-
-  _rel_step 'git add' "$completed" add . || return 1
-  completed='git add'
-  _rel_step 'git commit' "$completed" commit -m "$message" || return 1
-  completed='git add, git commit'
-  _rel_step 'git tag' "$completed" tag -a "$tag" -m "$message" || return 1
-  completed='git add, git commit, git tag'
-  _rel_step 'git push tag' "$completed" push origin "$tag" || return 1
-  completed='git add, git commit, git tag, git push tag'
-  _rel_step 'git push branch' "$completed" "${_rel_push_branch_args[@]}" || return 1
 }
 
 # ── release prep ────────────────────────────────────────────────────────────
@@ -390,6 +275,11 @@ prep_run() {
     return 0
   fi
 
+  # Capture the tree before the first write and prepare every planned file;
+  # the dry run above skips it, so a dry run writes no Git objects.
+  local TMPDIR="${TMPDIR:-/tmp}"
+  _prep_owned_open || return 1
+  _prep_plan_begin "$root" '' "$ctargets" "$vstripped" "$message" "$acfiles" "$ielines" || return 1
   local path
   while IFS= read -r path; do
     [ -n "$path" ] || continue
@@ -402,6 +292,8 @@ $ctargets
 EOF
   _prep_delete_ac_files "$acfiles" || return 1
   _prep_sweep_plan "$root" "$ielines" || return 1
+  _prep_plan_verify "$root" '' "$ctargets" "$vstripped" "$message" "$acfiles" "$ielines" '' || return 1
+  _prep_owned_close
 
   _prep_emit_release_command "$version" "$message"
 }
@@ -414,6 +306,8 @@ EOF
 
 {{AC_CLEANUP}}
 
+{{RELEASE_CORE}}
+
 # ── dispatch ────────────────────────────────────────────────────────────────
 
 build_main() {
@@ -423,6 +317,29 @@ build_main() {
   fi
   printf 'usage: build\n' >&2
   return 2
+}
+
+# _failure prints a release core failure on stderr.
+_failure() {
+  printf '%s\n' "$1" >&2
+}
+
+# Release hooks for the shared release core.
+_release_stack_validate() { # $1=tag $2=message
+  _ensure_git_repo
+}
+
+_release_stack_sequence() { :; }
+
+_release_stack_after_commit() { :; }
+
+
+_release_stack_tag() { # $1=tag $2=message $3=completed steps
+  _rel_step 'git tag' "$3" tag -a "$1" -m "$2"
+}
+
+rel_run() {
+  _release_core_main "$1" "$2"
 }
 
 rel_main() {

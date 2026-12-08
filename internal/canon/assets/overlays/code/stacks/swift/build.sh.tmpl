@@ -893,6 +893,16 @@ prep_main() {
   local acnums
   acnums=$(_prep_parse_ac_refs "$message")
   _prep_validate_ac_selection "$PWD" "$acnums" "$(_prep_find_ac_files "$PWD" "$acnums")" || return 1
+  # Dependency resolution may write, so capture the plan before it too.
+  if [ "$dry" -ne 1 ]; then
+    local acfiles ielines
+    acfiles=$(_prep_find_ac_files "$PWD" "$acnums")
+    ielines=$(_prep_find_ie_lines "$PWD" "$acnums")
+    local TMPDIR="${TMPDIR:-/tmp}"
+    _prep_owned_open || return 1
+    _prep_plan_begin "$PWD" '' "$PWD/CHANGELOG.md" "${version#v}" "$message" "$acfiles" "$ielines" ||
+      { _prep_owned_close; return 1; }
+  fi
   if ! _no_package; then
     _require_swift
     _require_package
@@ -909,11 +919,16 @@ prep_main() {
     fi
     printf '  Package.swift: unchanged\n  Package.resolved: unchanged\n'
   else
+    # Capture the tree before the first build or write, and check it after the
+    # post-change build.
     [ "$no_build" -eq 1 ] ||
       GOVERNA_SWIFT_PREP=1 GOVERNA_SWIFT_INSTALL=0 build_main
     _prep_apply "$version" "$message"
     [ "$no_build" -eq 1 ] ||
       GOVERNA_SWIFT_PREP=1 GOVERNA_SWIFT_INSTALL=1 build_main
+    _prep_plan_verify "$PWD" '' "$PWD/CHANGELOG.md" "${version#v}" "$message" "$acfiles" "$ielines" '' ||
+      { _prep_owned_close; return 1; }
+    _prep_owned_close
   fi
   _prep_emit_release_command "$version" "$message"
 }
@@ -947,6 +962,33 @@ _release_refuse() { # $1=condition $2=tag $3=message
 
 # Refuse a release that prep did not prepare in this repository: strict tag,
 # message shape, no existing tag, and the exact CHANGELOG row after Unreleased.
+# _failure prints a release core failure in red on stderr.
+_failure() {
+  printf '%s\n' "$(red3 "$1")" >&2
+}
+
+# Release hooks for the shared release core.
+_release_stack_validate() { # $1=tag $2=message
+  _validate_release_inputs release "$1" "$2" || return 1
+  _validate_git_state release "$1"
+}
+
+_release_stack_sequence() { :; }
+
+_release_stack_after_commit() { :; }
+
+_release_stack_tag() { # $1=tag $2=message $3=completed steps
+  _rel_step 'git tag' "$3" tag "$1"
+}
+
+release_main() {
+  if [ "$#" -eq 3 ]; then
+    case "$3" in -y | --yes) _rel_assume_yes=1; set -- "$1" "$2" ;; esac
+  fi
+  [ "$#" -eq 2 ] || { release_usage >&2; return 2; }
+  _release_core_main "$1" "$2"
+}
+
 _release_validate_prepared() { # $1=tag $2=message
   local tag="$1" message="$2" version="${1#v}"
   _children_check_overrides release || return 1
@@ -969,14 +1011,6 @@ _release_validate_prepared() { # $1=tag $2=message
     { _release_refuse "CHANGELOG.md must contain the exact row | $version | $message | immediately after Unreleased" "$tag" "$message"; return 1; }
 }
 
-# _rel_refuse_detached_head — fail before the approval prompt when HEAD is
-# detached, because the branch push cannot succeed after the tag push.
-_rel_refuse_detached_head() {
-  git symbolic-ref -q HEAD >/dev/null 2>&1 && return 0
-  _fail 'release: HEAD is detached; check out the release branch and rerun the release command'
-  return 1
-}
-
 # _rel_choose_branch_push — set _rel_push_branch_args to the branch push: the
 # stack's push when the branch tracks an upstream, or a push that sets origin
 # as the upstream when it has none.
@@ -986,47 +1020,6 @@ _rel_choose_branch_push() {
   else
     _rel_push_branch_args=(push -u origin HEAD)
   fi
-}
-
-release_main() {
-  if [ "$#" -eq 3 ]; then
-    case "$3" in -y | --yes) _rel_assume_yes=1; set -- "$1" "$2" ;; esac
-  fi
-  [ "$#" -eq 2 ] || { release_usage >&2; return 2; }
-  local version="$1" message="$2" answer quoted_message quoted_version line
-  _validate_release_inputs release "$version" "$message" || return 1
-  _validate_git_state release "$version" || return 1
-  _rel_refuse_detached_head || return 1
-  _rel_choose_branch_push
-  _release_validate_prepared "$version" "$message" || return 1
-  git status --short
-  printf '%s\n' "$(yel7 'release plan:')"
-  quoted_message=$(_quote "$message")
-  quoted_version=$(_quote "$version")
-  for line in \
-    'git add -A' \
-    "git commit -m $quoted_message" \
-    "git tag $quoted_version" \
-    "git push origin $quoted_version" \
-    "git ${_rel_push_branch_args[*]}"; do
-    printf '  %s\n' "$(yel5 "$line")"
-  done
-  printf '%s ' "$(bold "$(whi5 'Proceed? [y/N]')")"
-  if [ "$_rel_assume_yes" -eq 1 ]; then
-    answer=y
-    printf '%s\n' 'y (--yes)'
-  else
-    IFS= read -r answer || true
-  fi
-  case "$answer" in
-  y | Y | yes | YES) ;;
-  *) _fail 'release aborted'; return 1 ;;
-  esac
-  git add -A
-  git commit -m "$message" || { _fail 'release: commit failed; fix Git state and retry'; return 1; }
-  git tag "$version" || { _fail 'release: tag failed; remove any partial tag and retry'; return 1; }
-  git push origin "$version" || { _fail 'release: tag push failed; inspect the remote before retrying'; return 1; }
-  git "${_rel_push_branch_args[@]}" || { _fail "release: branch push failed; the tag may already be remote; retry with git ${_rel_push_branch_args[*]}"; return 1; }
 }
 
 # _child_override_candidates prints "<override><TAB><path>" for each Swift local
@@ -1256,6 +1249,8 @@ EOF
 {{CHANGELOG_CHECKS}}
 
 {{AC_CLEANUP}}
+
+{{RELEASE_CORE}}
 
 main() {
   _color_init
