@@ -3,6 +3,7 @@ package main
 import (
 	"bytes"
 	"crypto/sha256"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"os"
@@ -71,7 +72,7 @@ func topLevelPage() string {
 		"  audit    check a repository with Govna for updates and local changes\n" +
 		"  rm       write a reviewable AC for removing Govna files\n" +
 		"  render   write the selected built-in Govna files to a directory\n" +
-		"  version  print versions and whether a newer release exists\n" +
+		"  version  print versions and whether an update or audit is due\n" +
 		"  help     show this help\n" +
 		"\n" +
 		"  Run 'govna COMMAND -h' for command-specific options.\n" +
@@ -398,6 +399,194 @@ func TestDetailedVersionUpdateLine(t *testing.T) {
 			assertResult(t, stdout, stderr, code, want, "", 0)
 		})
 	}
+}
+
+// versionFixture applies Govna to a new Go repository, commits it, and returns
+// its root with the working directory moved there.
+func versionFixture(t *testing.T) string {
+	t.Helper()
+	root := filepath.Join(t.TempDir(), "widget")
+	if err := os.MkdirAll(root, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(root, "go.mod"), []byte("module example.com/widget\n\ngo 1.27.0\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	t.Chdir(root)
+	if stdout, stderr, code := execute("apply", "--flavor", "code", "--stack", "go"); code != 0 {
+		t.Fatalf("apply code=%d stdout=%q stderr=%q", code, stdout, stderr)
+	}
+	if err := os.Remove(filepath.Join(root, "govna", "ac1-govna-apply.md")); err != nil {
+		t.Fatal(err)
+	}
+	gitMainTest(t, root, "init", "-q")
+	gitMainTest(t, root, "config", "user.email", "fixture@example.invalid")
+	gitMainTest(t, root, "config", "user.name", "Fixture")
+	gitMainTest(t, root, "add", ".")
+	gitMainTest(t, root, "commit", "-qm", "adopt")
+	return root
+}
+
+// ageCanonStamps rewrites both version stamps to version, as a version-only
+// update leaves them.
+func ageCanonStamps(t *testing.T, root, version string) {
+	t.Helper()
+	metaPath := filepath.Join(root, "govna", "metadata.txt")
+	meta, err := os.ReadFile(metaPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	aged := strings.Replace(string(meta), "canon_version = v"+canonVersion, "canon_version = "+version, 1)
+	basePath := filepath.Join(root, "govna", "canon-baseline.txt")
+	baseline, err := os.ReadFile(basePath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	lines := strings.Split(string(baseline), "\n")
+	lines[1] = "canon_version = " + version
+	for i, line := range lines {
+		if fields := strings.Split(line, "\t"); len(fields) == 3 && fields[0] == "govna/metadata.txt" {
+			lines[i] = fmt.Sprintf("%s\t%s\t%x", fields[0], fields[1], sha256.Sum256([]byte(aged)))
+		}
+	}
+	if err := os.WriteFile(metaPath, []byte(aged), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(basePath, []byte(strings.Join(lines, "\n")), 0o644); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestVersionRecommendsAuditForOlderCanonWithUpdates(t *testing.T) {
+	root := versionFixture(t)
+	ageCanonStamps(t, root, "v0.1.0")
+	rolesPath := filepath.Join(root, "govna", "roles.md")
+	roles, err := os.ReadFile(rolesPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(rolesPath, append(roles, []byte("\nA local edit.\n")...), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	stdout, stderr, code := execute("version")
+	want := fmt.Sprintf("govna v%s\nEmbedded governance-file version (canon version): v%s\nupdate: skipped (test stub)\nrecommend: run govna audit (repository canon v0.1.0, installed v%s)\n", programVersion, canonVersion, canonVersion)
+	assertResult(t, stdout, stderr, code, want, "", 0)
+}
+
+func TestVersionStaysQuietWithoutAuditWork(t *testing.T) {
+	plain := fmt.Sprintf("govna v%s\nEmbedded governance-file version (canon version): v%s\nupdate: skipped (test stub)\n", programVersion, canonVersion)
+	t.Run("no metadata", func(t *testing.T) {
+		t.Chdir(t.TempDir())
+		stdout, stderr, code := execute("version")
+		assertResult(t, stdout, stderr, code, plain, "", 0)
+	})
+	t.Run("embedded canon", func(t *testing.T) {
+		versionFixture(t)
+		stdout, stderr, code := execute("version")
+		assertResult(t, stdout, stderr, code, plain, "", 0)
+	})
+	t.Run("newer canon", func(t *testing.T) {
+		root := versionFixture(t)
+		ageCanonStamps(t, root, "v999.0.0")
+		stdout, stderr, code := execute("version")
+		assertResult(t, stdout, stderr, code, plain, "", 0)
+	})
+	t.Run("version-only update", func(t *testing.T) {
+		root := versionFixture(t)
+		ageCanonStamps(t, root, "v0.1.0")
+		if stdout, stderr, code := execute("audit", "--check"); code != 0 || !strings.HasPrefix(stdout, "Only the canon version changed: ") {
+			t.Fatalf("fixture is not a version-only update: code=%d stdout=%q stderr=%q", code, stdout, stderr)
+		}
+		stdout, stderr, code := execute("version")
+		assertResult(t, stdout, stderr, code, plain, "", 0)
+	})
+}
+
+func TestVersionReportsFailedAuditCheckOnce(t *testing.T) {
+	plain := fmt.Sprintf("govna v%s\nEmbedded governance-file version (canon version): v%s\nupdate: skipped (test stub)\n", programVersion, canonVersion)
+	cases := map[string]func(t *testing.T, root string){
+		"malformed baseline": func(t *testing.T, root string) {
+			ageCanonStamps(t, root, "v0.1.0")
+			if err := os.WriteFile(filepath.Join(root, "govna", "canon-baseline.txt"), []byte("not a baseline\n"), 0o644); err != nil {
+				t.Fatal(err)
+			}
+		},
+		"unreadable metadata": func(t *testing.T, root string) {
+			path := filepath.Join(root, "govna", "metadata.txt")
+			if err := os.Chmod(path, 0); err != nil {
+				t.Fatal(err)
+			}
+			t.Cleanup(func() { _ = os.Chmod(path, 0o644) })
+			if _, err := os.ReadFile(path); err == nil {
+				t.Skip("running with privileges that read a mode-0 file")
+			}
+		},
+		"invalid canon version": func(t *testing.T, root string) {
+			path := filepath.Join(root, "govna", "metadata.txt")
+			meta, err := os.ReadFile(path)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if err := os.WriteFile(path, []byte(strings.Replace(string(meta), "canon_version = v"+canonVersion, "canon_version = 0.1", 1)), 0o644); err != nil {
+				t.Fatal(err)
+			}
+		},
+	}
+	for name, breakRepo := range cases {
+		t.Run(name, func(t *testing.T) {
+			root := versionFixture(t)
+			breakRepo(t, root)
+			stdout, stderr, code := execute("version")
+			if stdout != plain || code != 0 {
+				t.Fatalf("stdout=%q code=%d, want %q and 0", stdout, code, plain)
+			}
+			if !strings.HasPrefix(stderr, "audit check: ") || strings.Count(stderr, "\n") != 1 || !strings.HasSuffix(stderr, "\n") {
+				t.Fatalf("stderr=%q, want exactly one audit check line", stderr)
+			}
+		})
+	}
+}
+
+// TestAuditReportsConsumerStillCarryingToolRules checks that a consumer whose
+// AGENTS.md keeps the rules this canon moved into its tools sees AGENTS.md as
+// an update.
+func TestAuditReportsConsumerStillCarryingToolRules(t *testing.T) {
+	root := versionFixture(t)
+	path := filepath.Join(root, "AGENTS.md")
+	data, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	current := "- Run `./build.sh fit` on one private provisional prefix-plus-summary string for the projected complete pending release batch before another AC enters Implement.\n"
+	retired := "- Measure the projected complete pending release batch with one private provisional prefix-plus-summary string before another AC enters Implement.\n"
+	if strings.Count(string(data), current) != 1 {
+		t.Fatal("fixture AGENTS.md lacks the current fit-check rule")
+	}
+	if err := os.WriteFile(path, []byte(strings.Replace(string(data), current, retired, 1)), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	stdout, stderr, code := execute("audit", "--check", "--json")
+	if code != 3 {
+		t.Fatalf("audit --check --json code=%d, want 3\nstdout=%q\nstderr=%q", code, stdout, stderr)
+	}
+	var report struct {
+		Files []struct {
+			Relpath        string `json:"relpath"`
+			Classification string `json:"classification"`
+		} `json:"files"`
+	}
+	if err := json.Unmarshal([]byte(stdout), &report); err != nil {
+		t.Fatalf("audit JSON: %v\n%s", err, stdout)
+	}
+	for _, file := range report.Files {
+		if file.Relpath == "AGENTS.md" {
+			if file.Classification == "match" {
+				t.Fatalf("AGENTS.md classified match, want drift")
+			}
+			return
+		}
+	}
+	t.Fatalf("audit report omits AGENTS.md: %s", stdout)
 }
 
 func TestVersionOnlyRepositoryStillRemovesAndAddsChildren(t *testing.T) {

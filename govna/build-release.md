@@ -28,7 +28,15 @@ To scope the run to selected commands:
 
 Use space-separated target names. Supported CODE stacks may retain package-wide shared-code validation while limiting target-specific checks, tests, artifacts, and installation to the selected targets.
 
-Run `./build.sh` without targets for repository-wide validation. Follow the applicable stack guidance above for release-prep evidence, pre-change validation, and build-state reuse. Release-prep validation uses the package-wide form.
+To check a provisional release message before another AC enters Implement:
+
+```bash
+./build.sh fit "release message"
+```
+
+It applies every release-message check and writes nothing.
+
+Run `./build.sh` without targets for repository-wide validation. Run `./build.sh --markdown` (`-m`) for a change pass that edits only Markdown files: it runs only the Markdown checks, refuses when any file other than a Markdown file changed since the last commit, and never counts as Package evidence. Follow the applicable stack guidance above for release-prep evidence, pre-change validation, and build-state reuse. Release-prep validation uses the package-wide form.
 
 ## Independent Utility Versions
 

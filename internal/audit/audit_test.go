@@ -435,11 +435,18 @@ func TestRenderedContractCoherenceRejectsConsumerVisibleMutations(t *testing.T) 
 			want:        "Require the emitted AC marker versions",
 		},
 		{
-			name:        "scratch cleanup is optional",
+			name:        "release-message fit check is skipped",
 			path:        "AGENTS.md",
-			old:         "Remove the exact scratch directory before reporting Audit completion or a blocker.",
-			replacement: "Keep the scratch directory for later review.",
-			want:        "Remove the exact scratch directory",
+			old:         "Run `./build.sh fit` on one private provisional prefix-plus-summary string for the projected complete pending release batch before another AC enters Implement.",
+			replacement: "Estimate the projected release message length before another AC enters Implement.",
+			want:        "Run `./build.sh fit`",
+		},
+		{
+			name:        "session audit recommendation is dropped",
+			path:        "AGENTS.md",
+			old:         "Ask the Director about the `govna audit` recommendation that `govna version` prints, at the end of the same response, before any final `Awaiting` line.",
+			replacement: "Ignore the version command's output.",
+			want:        "Ask the Director about the `govna audit` recommendation",
 		},
 		{
 			name:        "unfitted AC accumulation is allowed",

@@ -1,5 +1,39 @@
 # govna History
 
+## v0.93.0
+
+Added:
+- `./build.sh fit "message"` checks a provisional release message against every release-message rule and writes
+  nothing.
+- `govna version` prints a `govna audit` recommendation when the repository records an older canon and the audit
+  check finds work.
+- Plan ideas: the rest of the canon trim with the 32 KiB goal, and a `### Four-Phase Workflow` trim review.
+
+Changed:
+- Canon v0.130.0 moves four tool-use rule groups out of `AGENTS.md`; the canon part shrinks by 906 bytes.
+- Session Entry keeps `govna version` and asks the Director about the recommendation it prints.
+- The fit-check rule runs `./build.sh fit`; the rules on message content and Package timing stay.
+- `govna version` help says that it reports whether an update or audit is due.
+- This repository's `govna/build-release.md` gains the `--markdown` sentence that an earlier sync missed.
+
+Removed:
+- Three Audit Adoption rules that the emitted adoption AC already states.
+- Three Consultation rules: the limit refusal, the reviewer request for a tool that needs one,
+  and adding a reviewer to `## Project Rules`.
+- The deferred plan ideas, the `AGENTS.override.md` audit idea, and `brainstorm.md`.
+
+Decisions:
+- The Director reversed two settled consultation decisions: `parle` v0.11.0 states that a limit refusal ends the
+  exchange, and it selects a reviewer itself.
+- `### General Gates` already requires approval to add a reviewing agent to `## Project Rules`.
+- An independent review kept four fit-check rules, because `fit` checks only the message shape.
+- The emitted AC's scratch rules and the Refine no-implementation rule cover the removed Audit Adoption rules.
+
+Risks:
+- A consultation tool other than `parle` no longer gets limit-refusal or reviewer-request rules from the contract.
+- In the Govna source checkout, `govna version` prints an `audit check:` line while metadata lags the installed canon.
+- No test guards this repository's `govna/build-release.md` against drift from its template.
+
 ## v0.92.0
 
 Changed:

@@ -857,7 +857,7 @@ func TestScopedPlainLanguageReplacements(t *testing.T) {
 		{"cmd/govna/main.go", "drift scan an adopted repo against govna canon", "check a repository with Govna for updates and local changes"},
 		{"cmd/govna/main.go", "emit cleanup AC for removing govna canon", "write a reviewable AC for removing Govna files"},
 		{"cmd/govna/main.go", "render flavor-specific canon files into a target directory", "write the selected built-in Govna files to a directory"},
-		{"cmd/govna/main.go", "print binary and embedded canon versions", "print versions and whether a newer release exists"},
+		{"cmd/govna/main.go", "print binary and embedded canon versions", "print versions and whether an update or audit is due"},
 		{"internal/help/help.go", "print binary version", "print executable version"},
 		{"cmd/govna/main.go", "govna binary:", "govna v%s\\nEmbedded governance-file version"},
 		{"cmd/govna/main.go", "embedded canon:", "Embedded governance-file version (canon version):"},
@@ -2109,20 +2109,16 @@ func TestShorterReportRulesFollowInstructionStyle(t *testing.T) {
 	}
 }
 
-// sessionEntryAuditRules lists, in order, the Session Entry rules that suggest
-// govna audit when the installed govna ships newer canon.
+// sessionEntryAuditRules lists, in order, the Session Entry rules that relay
+// the govna audit recommendation that govna version prints.
 var sessionEntryAuditRules = []string{
 	"Run `govna version` once per session, right after the `Govna <canon_version> loaded.` line.",
-	"Compare the canon version it prints with `canon_version` in `govna/metadata.txt`.",
-	"Run `govna audit --check` once when the installed canon version is newer.",
-	"Recommend `govna audit` to the Director only when that check exits `3`.",
-	"Place that question at the end of the same response, before any final `Awaiting` line.",
-	"Skip the question when `govna` is absent, `govna version` or `govna audit --check` fails, either version is unreadable, the installed canon version is not newer, or the check exits `0`.",
+	"Ask the Director about the `govna audit` recommendation that `govna version` prints, at the end of the same response, before any final `Awaiting` line.",
 }
 
 // sessionEntryAuditRationale is the checkpoint paragraph that explains the
 // session-entry audit suggestion.
-const sessionEntryAuditRationale = "Right after the checkpoint, the agent compares the canon version that `govna version` prints with `canon_version` in `govna/metadata.txt`. When the installed canon is newer, the agent runs `govna audit --check` once and suggests `govna audit` only when that check finds real updates, so a release that changes nothing in the repository's own profile stays quiet. Session entry is when a stale repository matters most, because every later rule comes from the adopted canon. The comparison reads two local values, the check writes nothing, and the release check behind `govna version` runs at most once a day with a two-second limit, so session entry stays fast. The question waits until the end of the response, so it never blocks the requested work. `govna version` and `govna audit --check` run the installed govna, not a repository command, so the explicit-wording rule for repository commands does not apply to them."
+const sessionEntryAuditRationale = "Right after the checkpoint, the agent runs `govna version`. When the repository's `govna/metadata.txt` records an older canon than the installed one, `govna version` runs the audit check itself and prints a `govna audit` recommendation only when that check finds real updates, so a release that changes nothing in the repository's own profile stays quiet. Session entry is when a stale repository matters most, because every later rule comes from the adopted canon. The comparison reads two local values, the check writes nothing, and the release check behind `govna version` runs at most once a day with a two-second limit, so session entry stays fast. The question waits until the end of the response, so it never blocks the requested work. `govna version` runs the installed govna, not a repository command, so the explicit-wording rule for repository commands does not apply to it."
 
 func TestSessionEntryAuditRulesFollowInstructionStyle(t *testing.T) {
 	placement := "- State `Govna <canon_version> loaded.` from `govna/metadata.txt` before the first substantive govna-governed action of a session, and only after internalizing AGENTS.md.\n- " +

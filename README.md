@@ -50,7 +50,7 @@ Run one of these from `govna-trial`:
 
 The contract makes the agent begin its first substantive reply with a line such as `Govna v0.109.0 loaded.`, which names the canon version in `govna/metadata.txt`. If that line never appears, the rules did not load. The line does not prove a full load: the rule that prints it sits early in the file, so it can appear when Codex has loaded only the first 32 KiB. `apply` and `audit` print a hint for the two common causes. A Claude Code older than v2.1.277 cannot read `AGENTS.md`; upgrade it with `claude update`. A repository's own `CLAUDE.md` makes Claude Code skip `AGENTS.md`; it can now be deleted once anything you still need has moved into `AGENTS.md`. Anthropic's [`AGENTS.md` documentation](https://code.claude.com/docs/en/memory#agents-md) covers the remaining cases.
 
-After that line, the agent compares the canon version that `govna version` prints with `canon_version` in `govna/metadata.txt` and suggests `govna audit` when the installed canon is newer. Allow `govna version` in the agent's permissions to avoid a permission prompt at the start of each session.
+After that line, the agent runs `govna version` and passes on any `govna audit` recommendation it prints. Allow `govna version` in the agent's permissions to avoid a permission prompt at the start of each session.
 
 ### 4. Review the adoption, then try one change
 
@@ -173,7 +173,7 @@ Commands
   audit    check a repository with Govna for updates and local changes
   rm       write a reviewable AC for removing Govna files
   render   write the selected built-in Govna files to a directory
-  version  print versions and whether a newer release exists
+  version  print versions and whether an update or audit is due
   help     show this help
 
   Run 'govna COMMAND -h' for command-specific options.
@@ -270,16 +270,19 @@ Render writes embedded Govna files only and creates no adoption record. The targ
 
 ### `version`
 
-Inspect both version axes and check for a newer release. The executable version identifies the installed program; the canon version identifies its embedded governance files:
+Inspect both version axes, check for a newer release, and check whether the current repository needs `govna audit`. The executable version identifies the installed program; the canon version identifies its embedded governance files:
 
 ```text
 $ govna version
 govna v<executable-version>
 Embedded governance-file version (canon version): v<canon-version>
 update: v<newer-version> available; run go install github.com/queone/govna/cmd/govna@v<newer-version>
+recommend: run govna audit (repository canon v<older-canon-version>, installed v<canon-version>)
 ```
 
 The `update:` line asks the Go module proxy for the latest govna release at most once every 24 hours, from the first `GOPROXY` entry or `https://proxy.golang.org`, and waits two seconds at most. It keeps the answer in `govna/update-check` under the user cache directory (`~/Library/Caches` on macOS, `~/.cache` on Linux) and retries a failed check no sooner than one hour later. The first run after an upgrade asks the proxy again. It reads `none (...)` when no newer release exists, naming the latest release only when it equals the installed version, `skipped (...)` when the check did not run, and `unknown (...)` when the check failed. Set `NO_UPDATE_CHECK` to any non-empty value to skip the check. The check never changes the exit code and never installs anything, and no other command, including `govna -v`, makes a network request.
+
+The `recommend:` line appears only when the current directory's `govna/metadata.txt` records an older canon than the installed one and `govna audit --check` finds updates or Director choices. `govna version` compares the two versions first, so it runs no audit when they are equal, when the repository's canon is newer, or outside a repository with Govna. A version-only update stays quiet. A failed check prints one `audit check:` line on stderr. The exit code stays `0` in every case.
 
 ## Canon Model
 
@@ -392,6 +395,12 @@ Release preparation performs bookkeeping only, then prints the release command w
 
 ```bash
 ./build.sh prep vX.Y.Z "release message"
+```
+
+Before another AC enters Implement, the agent checks a provisional release message for the projected release batch, which writes nothing:
+
+```bash
+./build.sh fit "release message"
 ```
 
 Commits, tags, releases, and publication remain Director-controlled. The Director chooses one of two Package requests: `prep` has the agent run release prep and print the release command for the Director, and `release` or `rel` has the agent run release prep and then the printed release command with `--yes`, which skips the approval prompt. In a CODE repository, Package first writes the release's `history.md` section: what the release added, changed, removed, or deferred in the product, and why. In a parent with child repositories, the parent builds against a changed child through a local override, such as a Go `go.work`, during Implement and Ratify. `rel` then releases each changed child first, moves the parent's pin to the child's new tag, rebuilds the parent with every override removed, and releases the parent. Plain Package pauses after the child preps so the Director can run each child release, and the next Package request finishes the parent. Each stack's prep and release refuse a local override that points at a declared child. See [`govna/build-release.md`](govna/build-release.md) for the complete build and release contract.

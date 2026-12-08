@@ -16,6 +16,8 @@ Accept strict semver `vMAJOR.MINOR.PATCH` or the dated form `vYY.MM.DDa` as the 
 Keep DOC release prep repository-wide.
 Reject CODE target selection.
 Limit release messages to 80 bytes.
+Run `./build.sh fit "release message"` to check a provisional release message before another AC enters Implement.
+Expect `fit` to apply every release-message check and write nothing.
 Reject a release whose tag, message, or CHANGELOG row prep did not prepare in the current repository before the approval prompt.
 
 DOC repositories do not provide installable utilities, so the independent

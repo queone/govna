@@ -81,6 +81,7 @@ _byte_len() { LC_ALL=C printf '%s' "$1" | LC_ALL=C wc -c | tr -d ' '; }
 build_usage() {
   printf '%s\n' "$(bold "$(whi5 'Usage:')")"
   printf '  %s\n' 'build prep [flags] vX.Y.Z "release message"'
+  printf '  %s\n' 'build fit "release message"'
   printf '  %s\n' 'build vX.Y.Z "release message" [--yes|-y]'
   _emit_usage_line '-h, -?, --help' 'show this help'
 }
@@ -384,6 +385,7 @@ prep_main() {
 main() {
   _color_init
   if [ "${1:-}" = prep ]; then shift; prep_main "$@"; return $?; fi
+  if [ "${1:-}" = fit ]; then shift; fit_main "$@"; return $?; fi
   if [ "$#" -ge 1 ] && printf '%s' "$1" | grep -Eq '^v[0-9]+\.[0-9]+\.[0-9]+[A-Za-z]*$'; then rel_main "$@"; return $?; fi
   build_main "$@"
 }

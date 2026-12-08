@@ -3,6 +3,7 @@
 | Version | Summary |
 |---------|---------|
 | Unreleased | |
+| 0.93.0 | AC115 Tools carry four rule groups; plan trims; canon 0.130 |
 | 0.92.0 | AC114 Retire Terraform; preserve consumers and history guide |
 | 0.91.0 | AC113 Shared release safety across stacks; plan deferrals; canon 0.128 |
 | 0.90.0 | AC112 One shared AC cleanup in every build script; plan.md ideas; canon 0.127 |

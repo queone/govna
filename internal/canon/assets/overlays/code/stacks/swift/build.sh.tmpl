@@ -1255,6 +1255,7 @@ EOF
 main() {
   _color_init
   if [ "${1:-}" = prep ]; then shift; prep_main "$@"; return; fi
+  if [ "${1:-}" = fit ]; then shift; fit_main "$@"; return; fi
   case "${1:-}" in
   v[0-9]*.[0-9]*.[0-9]*) release_main "$@" ;;
   *) build_main "$@" ;;

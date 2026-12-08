@@ -3107,6 +3107,52 @@ _prep_plan_verify() { # root vtargets ctargets version message acfiles ielines o
   _prep_verify_expected_files "$root" "$vtargets" "$ctargets" "$ielines" || return 1
   _prep_verify_shared_result "$root" "$ctargets" "$version" "$message" "$acfiles" "$ielines"
 }
+
+fit_usage() {
+  printf '%s\n' 'Usage: fit "release message"'
+  printf '  %-16s %s\n' '-h, -?, --help' 'show this help'
+  printf '\n%s\n' 'Check a provisional release message against every release-message rule
+and write nothing: non-empty, 80 bytes or fewer, one line, and no |.'
+}
+
+# fit_main checks one provisional release message against every message rule
+# that release enforces. It reads and writes no file.
+fit_main() { # $1=message
+  if [ "$#" -eq 1 ]; then
+    case "$1" in -h | -\? | --help) fit_usage; return 0 ;; esac
+  fi
+  if [ "$#" -ne 1 ]; then
+    printf 'usage: fit "release message"\n' >&2
+    return 2
+  fi
+  local message="$1" mlen
+  case "$message" in
+  -*)
+    printf 'fit: unsupported option %s; pass one release message or -h, -?, --help\n' "$(_go_quote "$message")" >&2
+    return 2
+    ;;
+  esac
+  if [ -z "$message" ]; then
+    printf 'fit: message must be non-empty\n' >&2
+    return 1
+  fi
+  mlen=$(_byte_len "$message")
+  if [ "$mlen" -gt 80 ]; then
+    printf 'fit: message must be 80 bytes or fewer (got %d)\n' "$mlen" >&2
+    return 1
+  fi
+  case "$message" in
+  *'|'*)
+    printf 'fit: message must fit one Markdown table cell and cannot contain |\n' >&2
+    return 1
+    ;;
+  *$'\n'* | *$'\r'*)
+    printf 'fit: message must be one line\n' >&2
+    return 1
+    ;;
+  esac
+  printf 'fit: message fits (%d of 80 bytes)\n' "$mlen"
+}
 # --- end release core ---
 
 main() {
@@ -3116,6 +3162,11 @@ main() {
   if [ "${1:-}" = prep ]; then
     shift
     prep_main "$@"
+    return $?
+  fi
+  if [ "${1:-}" = fit ]; then
+    shift
+    fit_main "$@"
     return $?
   fi
 

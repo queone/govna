@@ -141,6 +141,7 @@ var coherenceRules = []coherenceRule{{
 var sharedContentCoherenceRules = []contentCoherenceRule{{
 	Reference: "AGENTS.md",
 	Required: []string{
+		"Ask the Director about the `govna audit` recommendation that `govna version` prints, at the end of the same response, before any final `Awaiting` line.",
 		"Start every Package completion report with the plain, unbulleted, unindented line `Package complete.`.",
 		"Keep `Verified:`, `Red-teamed:`, `Not checked:`, and `Run below to release:` in the Package completion report.",
 		"Present the exact drafted release command.",
@@ -154,10 +155,8 @@ var sharedContentCoherenceRules = []contentCoherenceRule{{
 		"Resume Refine after the Director resolves every blocking finding and decision.",
 		"Stop integrated audit adoption before Implement.",
 		"Authorize the bounded scratch-review procedure in `govna/audit.md` from the original explicit `govna audit` request.",
-		"Bind the scratch review to the resolved Govna executable and the emitted AC marker versions.",
-		"Remove the exact scratch directory before reporting Audit completion or a blocker.",
 		"End scratch-review authority when Audit ends.",
-		"Measure the projected complete pending release batch with one private provisional prefix-plus-summary string before another AC enters Implement.",
+		"Run `./build.sh fit` on one private provisional prefix-plus-summary string for the projected complete pending release batch before another AC enters Implement.",
 		"Start another Implement only when the projected complete pending release batch can fit one compliant release message.",
 		"Recheck the complete pending release batch and exact release message before Package runs prep.",
 		"Reject an oversized or partial release batch.",

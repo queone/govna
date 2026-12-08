@@ -1,9 +1,12 @@
 package main
 
 import (
+	"bytes"
 	"fmt"
 	"io"
 	"os"
+	"regexp"
+	"strconv"
 	"strings"
 	"time"
 
@@ -13,10 +16,11 @@ import (
 	"github.com/queone/govna/internal/help"
 	"github.com/queone/govna/internal/remove"
 	"github.com/queone/govna/internal/render"
+	"github.com/queone/govna/internal/repository"
 	"github.com/queone/govna/internal/update"
 )
 
-const programVersion = "0.92.0"
+const programVersion = "0.93.0"
 
 // canonVersion is the embedded canon version, owned by internal/canon.
 const canonVersion = canon.Version
@@ -66,6 +70,12 @@ func run(args []string, stdout, stderr io.Writer, env environment) int {
 		fmt.Fprintf(stdout, "govna v%s\nEmbedded governance-file version (canon version): v%s\n", programVersion, canonVersion)
 		result, err := env.checkUpdate()
 		fmt.Fprintf(stdout, "update: %s\n", updateStatus(result, err, env.stdoutColor()))
+		cwd, err := os.Getwd()
+		if err != nil {
+			fmt.Fprintf(stderr, "audit check: get cwd: %v; run govna version from the repository root\n", err)
+			return 0
+		}
+		auditRecommendation(cwd, stdout, stderr)
 		return 0
 	case "-h", "--help", "-?", "help", "h":
 		fmt.Fprint(stdout, topPage().Render(env.stdoutColor()))
@@ -126,6 +136,88 @@ func checkUpdate() (update.Result, error) {
 		return update.Result{Current: current}, err
 	}
 	return update.Check(update.Options{Module: modulePath, Current: current, CacheFile: cacheFile})
+}
+
+// strictVersion matches a strict vMAJOR.MINOR.PATCH canon version.
+var strictVersion = regexp.MustCompile(`^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$`)
+
+// auditRecommendation prints the session-entry govna audit recommendation when
+// the repository at root records an older canon version than the embedded one
+// and the audit check finds updates or Director choices. It compares the
+// versions before running any audit code, reports a failure in one stderr
+// line, and never changes the version command's exit code.
+func auditRecommendation(root string, stdout, stderr io.Writer) {
+	fail := func(format string, args ...any) {
+		fmt.Fprintf(stderr, "audit check: "+format+"\n", args...)
+	}
+	access, err := repository.Open(root)
+	if err != nil {
+		fail("open %s: %v; run govna version from the repository root", root, err)
+		return
+	}
+	defer access.Close()
+	data, present, err := access.ReadOptional("govna/metadata.txt")
+	if err != nil {
+		fail("read govna/metadata.txt: %v; make it a readable regular file", err)
+		return
+	}
+	if !present {
+		return
+	}
+	recorded := ""
+	for line := range strings.SplitSeq(string(data), "\n") {
+		if value, ok := strings.CutPrefix(strings.TrimSuffix(line, "\r"), "canon_version = "); ok {
+			recorded = value
+		}
+	}
+	repoVersion, ok := parseCanonVersion(recorded)
+	if !ok {
+		fail("govna/metadata.txt has no strict vMAJOR.MINOR.PATCH canon_version (%q); run govna audit for details", recorded)
+		return
+	}
+	embedded, _ := parseCanonVersion("v" + canonVersion)
+	if !versionLess(repoVersion, embedded) {
+		return
+	}
+	var report, problems bytes.Buffer
+	switch code := audit.Run([]string{"--check"}, &report, &problems, root, programVersion); code {
+	case 0:
+	case 3:
+		fmt.Fprintf(stdout, "recommend: run govna audit (repository canon %s, installed v%s)\n", recorded, canonVersion)
+	default:
+		detail := strings.Join(strings.Fields(problems.String()), " ")
+		if detail == "" {
+			detail = fmt.Sprintf("exit %d", code)
+		}
+		fail("govna audit --check failed: %s; run govna audit --check for details", detail)
+	}
+}
+
+// parseCanonVersion parses a strict vMAJOR.MINOR.PATCH version.
+func parseCanonVersion(raw string) ([3]uint64, bool) {
+	m := strictVersion.FindStringSubmatch(raw)
+	if m == nil {
+		return [3]uint64{}, false
+	}
+	var v [3]uint64
+	for i := range v {
+		n, err := strconv.ParseUint(m[i+1], 10, 64)
+		if err != nil {
+			return [3]uint64{}, false
+		}
+		v[i] = n
+	}
+	return v, true
+}
+
+// versionLess reports whether a sorts before b.
+func versionLess(a, b [3]uint64) bool {
+	for i := range a {
+		if a[i] != b[i] {
+			return a[i] < b[i]
+		}
+	}
+	return false
 }
 
 // updateStatus renders the value of the version command's update line. An
@@ -191,7 +283,7 @@ func topPage() help.Page {
 			{Form: "audit", Meaning: "check a repository with Govna for updates and local changes"},
 			{Form: "rm", Meaning: "write a reviewable AC for removing Govna files"},
 			{Form: "render", Meaning: "write the selected built-in Govna files to a directory"},
-			{Form: "version", Meaning: "print versions and whether a newer release exists"},
+			{Form: "version", Meaning: "print versions and whether an update or audit is due"},
 			{Form: "help", Meaning: "show this help"},
 		}, Note: "Run 'govna COMMAND -h' for command-specific options."},
 	)

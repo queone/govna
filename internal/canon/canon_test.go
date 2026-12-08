@@ -779,10 +779,7 @@ func TestIntegratedAuditAdoptionContract(t *testing.T) {
 		"- Keep a clean audit result or pre-emission failure outside the AC phases.",
 		"- Audit the emitted AC immediately.",
 		"- Authorize the bounded scratch-review procedure in `govna/audit.md` from the original explicit `govna audit` request.",
-		"- Bind the scratch review to the resolved Govna executable and the emitted AC marker versions.",
 		"- Limit scratch-review authority to one unique system-temporary directory outside the consumer repository.",
-		"- Keep the emitted AC and consumer repository unchanged during integrated Audit and Refine.",
-		"- Remove the exact scratch directory before reporting Audit completion or a blocker.",
 		"- End scratch-review authority when Audit ends.",
 		"- Pause integrated audit adoption while any blocking finding or Director decision remains unresolved.",
 		"- Resume Refine after the Director resolves every blocking finding and decision.",
@@ -917,7 +914,7 @@ func TestRatifiedReleaseBatchContract(t *testing.T) {
 			"- Accept only Package, `release`, or `rel` followed by a plus-joined list of uppercase AC<number> references as the named-batch form.",
 			"- Apply standalone Package, package, pack, or prep to the established Ratified release batch.",
 			"- Ask the Director to name the release batch when multiple ungrouped Ratified ACs can enter Package.",
-			"- Measure the projected complete pending release batch with one private provisional prefix-plus-summary string before another AC enters Implement.",
+			"- Run `./build.sh fit` on one private provisional prefix-plus-summary string for the projected complete pending release batch before another AC enters Implement.",
 			"- Use the provisional string only for the 80-byte fit check.",
 			"- Discard the provisional string after the fit check.",
 			"- Start another Implement only when the projected complete pending release batch can fit one compliant release message.",
@@ -1346,13 +1343,63 @@ func TestGovernanceScenarios(t *testing.T) {
 	}
 }
 
+// TestToolCarriedRulesLeaveContract checks that the rules now carried by
+// govna version, ./build.sh fit, the emitted adoption AC, and the consultation
+// tool are gone from every rendered contract, and that the retained and new
+// rules render once in their sections.
+func TestToolCarriedRulesLeaveContract(t *testing.T) {
+	removed := []string{
+		"Compare the canon version it prints with `canon_version` in `govna/metadata.txt`.",
+		"Run `govna audit --check` once when the installed canon version is newer.",
+		"Recommend `govna audit` to the Director only when that check exits `3`.",
+		"Place that question at the end of the same response, before any final `Awaiting` line.",
+		"Skip the question when `govna` is absent,",
+		"Measure the projected complete pending release batch with one private provisional prefix-plus-summary string before another AC enters Implement.",
+		"Bind the scratch review to the resolved Govna executable and the emitted AC marker versions.",
+		"Keep the emitted AC and consumer repository unchanged during integrated Audit and Refine.",
+		"Remove the exact scratch directory before reporting Audit completion or a blocker.",
+		"Treat a consultation tool's limit refusal as the end of the exchange, not as a failure.",
+		"Ask the Director to name the reviewing agent when the named tool needs one and neither names one.",
+		"Add a reviewing agent to `## Project Rules` only when the Director chooses that repository default.",
+	}
+	kept := map[string]string{
+		"- Run `govna version` once per session, right after the `Govna <canon_version> loaded.` line.":                                                                     "Session Entry",
+		"- Ask the Director about the `govna audit` recommendation that `govna version` prints, at the end of the same response, before any final `Awaiting` line.":         "Session Entry",
+		"- Run `./build.sh fit` on one private provisional prefix-plus-summary string for the projected complete pending release batch before another AC enters Implement.": "Phase-Advancement Rules",
+	}
+	for _, profile := range dedupProfiles() {
+		t.Run(profile.name, func(t *testing.T) {
+			files, err := Render(profile.config)
+			if err != nil {
+				t.Fatal(err)
+			}
+			contract := fileText(t, files, "AGENTS.md")
+			for _, rule := range removed {
+				if strings.Contains(contract, rule) {
+					t.Errorf("contract retains tool-carried rule %q", rule)
+				}
+			}
+			for rule, section := range kept {
+				if count := strings.Count(contract, rule+"\n"); count != 1 {
+					t.Errorf("rule count=%d, want 1: %s", count, rule)
+				}
+				_, body, ok := strings.Cut(contract, "\n### "+section+"\n")
+				body, _, _ = strings.Cut(body, "\n### ")
+				if !ok || !strings.Contains(body, rule+"\n") {
+					t.Errorf("rule is outside ### %s: %s", section, rule)
+				}
+			}
+		})
+	}
+}
+
 func TestPhaseEligibleACRoutingRules(t *testing.T) {
 	rules := []string{
 		"- Start an AC cycle only after the Director identifies the AC and authorizes Audit, integrated audit adoption identifies the emitted AC, or a completed Draft identifies the active AC.",
 		"- Apply an unnumbered Audit, Refine, Implement, or Ratify instruction when exactly one AC can enter the requested phase.",
 		"- Require the AC number when multiple ACs can enter the requested phase.",
 		"- Ask the Director for the AC number and last completed lifecycle action when phase eligibility cannot be established.",
-		"- Measure the projected complete pending release batch with one private provisional prefix-plus-summary string before another AC enters Implement.",
+		"- Run ./build.sh fit on one private provisional prefix-plus-summary string for the projected complete pending release batch before another AC enters Implement.",
 		"- Use the provisional string only for the 80-byte fit check.",
 		"- Discard the provisional string after the fit check.",
 		"- Start another Implement only when the projected complete pending release batch can fit one compliant release message.",
@@ -3028,8 +3075,8 @@ func TestAuditAdoptionKeepsOnlyRulesThatMustLoadFirst(t *testing.T) {
 		}
 	}
 	want := headingSection(t, repoFile(t, "AGENTS.md"), "### Audit Adoption")
-	if rules := strings.Count(want, "\n- "); rules != 23 {
-		t.Errorf("### Audit Adoption holds %d rules, want 23", rules)
+	if rules := strings.Count(want, "\n- "); rules != 20 {
+		t.Errorf("### Audit Adoption holds %d rules, want 20", rules)
 	}
 	for _, kept := range []string{
 		"- Apply integrated audit adoption only when the Director explicitly requests govna audit.\n",
@@ -3385,13 +3432,10 @@ func TestConsultationSectionRendersOnce(t *testing.T) {
 		"- Send the reviewer the plan or reply that the Director's message concerns, with settled decisions and resolved findings marked as settled.",
 		"- Send the review request to the agent that the `consult` request or `## Project Rules` names.",
 		"- Let the consultation tool select the reviewing agent when neither names one.",
-		"- Ask the Director to name the reviewing agent when the named tool needs one and neither names one.",
-		"- Add a reviewing agent to `## Project Rules` only when the Director chooses that repository default.",
 		"- Write the review request in chat for the Director to relay when the consultation tool is missing, older than its minimum version, or fails.",
 		"- State in one line why the request is relayed: the tool is missing, its installed and required versions, or the failed call's error.",
 		"- Leave the reviewer choice to the Director in a relayed request.",
 		"- Open each relayed review request by naming the requesting agent and stating that the review is read-only.",
-		"- Treat a consultation tool's limit refusal as the end of the exchange, not as a failure.",
 		"- Leave installing and upgrading the consultation tool to the Director.",
 		"- Address every point that a review raises.",
 		"- End each point one of three ways: apply it, explain the disagreement, or bring it to the Director as a decision.",
@@ -3415,6 +3459,9 @@ func TestConsultationSectionRendersOnce(t *testing.T) {
 		"- Close each exchange with one report to the Director.",
 		"- Relay the reviewer's final answer in that report, attributed by the reviewer's name.",
 		"- Report each unresolved finding and each incomplete review in that report.",
+		"- Ask the Director to name the reviewing agent when the named tool needs one and neither names one.",
+		"- Add a reviewing agent to `## Project Rules` only when the Director chooses that repository default.",
+		"- Treat a consultation tool's limit refusal as the end of the exchange, not as a failure.",
 	}
 	for _, profile := range dedupProfiles() {
 		files, err := Render(profile.config)

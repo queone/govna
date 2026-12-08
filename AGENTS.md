@@ -103,11 +103,7 @@ Note: an agent cannot see the terminal width, so a terminal narrower than 120 co
 - Read `govna/roles.md` before the first substantive govna-governed action of a session.
 - State `Govna <canon_version> loaded.` from `govna/metadata.txt` before the first substantive govna-governed action of a session, and only after internalizing AGENTS.md.
 - Run `govna version` once per session, right after the `Govna <canon_version> loaded.` line.
-- Compare the canon version it prints with `canon_version` in `govna/metadata.txt`.
-- Run `govna audit --check` once when the installed canon version is newer.
-- Recommend `govna audit` to the Director only when that check exits `3`.
-- Place that question at the end of the same response, before any final `Awaiting` line.
-- Skip the question when `govna` is absent, `govna version` or `govna audit --check` fails, either version is unreadable, the installed canon version is not newer, or the check exits `0`.
+- Ask the Director about the `govna audit` recommendation that `govna version` prints, at the end of the same response, before any final `Awaiting` line.
 - Treat planning, editing, reviewing, command choice, and implementation work as substantive actions.
 - Check the gate set silently before any primary-repository file change: AC status, explicit authorization, scoped edits, tests in the same pass, and no agent-run commits outside `### Agent Release`.
 - Route ancillary-repository and path changes through `### Primary And Ancillary Scope`.
@@ -199,13 +195,10 @@ Note: an agent cannot see the terminal width, so a terminal narrower than 120 co
 - Send the reviewer the plan or reply that the Director's message concerns, with settled decisions and resolved findings marked as settled.
 - Send the review request to the agent that the `consult` request or `## Project Rules` names.
 - Let the consultation tool select the reviewing agent when neither names one.
-- Ask the Director to name the reviewing agent when the named tool needs one and neither names one.
-- Add a reviewing agent to `## Project Rules` only when the Director chooses that repository default.
 - Write the review request in chat for the Director to relay when the consultation tool is missing, older than its minimum version, or fails.
 - State in one line why the request is relayed: the tool is missing, its installed and required versions, or the failed call's error.
 - Leave the reviewer choice to the Director in a relayed request.
 - Open each relayed review request by naming the requesting agent and stating that the review is read-only.
-- Treat a consultation tool's limit refusal as the end of the exchange, not as a failure.
 - Leave installing and upgrading the consultation tool to the Director.
 - Address every point that a review raises.
 - End each point one of three ways: apply it, explain the disagreement, or bring it to the Director as a decision.
@@ -423,7 +416,7 @@ Note: this rule does not prohibit batching independent commands.
 - Apply standalone Package, package, pack, or prep to the established Ratified release batch.
 - Apply standalone Package, package, pack, or prep to an established direct batch when no AC can enter Package.
 - Ask the Director to name the release batch when multiple ungrouped Ratified ACs can enter Package.
-- Measure the projected complete pending release batch with one private provisional prefix-plus-summary string before another AC enters Implement.
+- Run `./build.sh fit` on one private provisional prefix-plus-summary string for the projected complete pending release batch before another AC enters Implement.
 - Use the provisional string only for the 80-byte fit check.
 - Discard the provisional string after the fit check.
 - Start another Implement only when the projected complete pending release batch can fit one compliant release message.
@@ -486,10 +479,7 @@ Note: this rule does not prohibit batching independent commands.
 - Keep a clean audit result or pre-emission failure outside the AC phases.
 - Audit the emitted AC immediately.
 - Authorize the bounded scratch-review procedure in `govna/audit.md` from the original explicit `govna audit` request.
-- Bind the scratch review to the resolved Govna executable and the emitted AC marker versions.
 - Limit scratch-review authority to one unique system-temporary directory outside the consumer repository.
-- Keep the emitted AC and consumer repository unchanged during integrated Audit and Refine.
-- Remove the exact scratch directory before reporting Audit completion or a blocker.
 - End scratch-review authority when Audit ends.
 - Pause integrated audit adoption while any blocking finding or Director decision remains unresolved.
 - Resume Refine after the Director resolves every blocking finding and decision.

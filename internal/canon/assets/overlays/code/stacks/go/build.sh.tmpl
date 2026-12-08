@@ -2113,6 +2113,11 @@ main() {
     prep_main "$@"
     return $?
   fi
+  if [ "${1:-}" = fit ]; then
+    shift
+    fit_main "$@"
+    return $?
+  fi
 
   if [ "$#" -ge 1 ] && printf '%s' "$1" | grep -Eq '^v[0-9]+\.[0-9]+\.[0-9]+$'; then
     rel_main "$@"

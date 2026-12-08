@@ -1806,6 +1806,11 @@ main() {
     prep_main "$@"
     return $?
   fi
+  if [ "${1:-}" = fit ]; then
+    shift
+    fit_main "$@"
+    return $?
+  fi
   if [ "${1:-}" = refresh-validation-token ]; then
     shift
     refresh_validation_token_main "$@"

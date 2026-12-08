@@ -331,6 +331,23 @@ Pass `--json` to print a machine-readable report (`header`: invocation, canon SH
 - Compare prep's resulting paths with its planned transformations after its last write and post-change build.
 - Verify each planned version bump, CHANGELOG row, AC deletion, and `plan.md` sweep against its expected result.
 
+## Release-Message Fit Check
+
+- Provide `./build.sh fit "release message"` in every build script through the shared release core.
+- Apply every message check that release enforces: non-empty, 80 bytes or fewer, one line with no LF or CR, and no `|`.
+- Print `fit: message fits (<bytes> of 80 bytes)` and exit `0` for a passing message.
+- Print the matching refusal and exit `1` for a failing message.
+- Write no file.
+
+## Session Audit Recommendation
+
+- Print one `recommend: run govna audit (repository canon vX, installed vY)` line after the `update:` line of `govna version`.
+- Print it only when the current directory's `govna/metadata.txt` records a strict canon version older than the embedded canon and `govna audit --check` exits `3`.
+- Compare the two versions before running any audit code.
+- Print nothing more when the file is absent, the versions are equal, the repository's canon is newer, or the check exits `0`.
+- Print one `audit check:` line on stderr when the metadata is unreadable or malformed, or the check fails.
+- Keep the `govna version` exit code `0` in every case.
+
 ## Child Repositories
 
 - Read `govna/children.txt` at the start of every build in every stack.

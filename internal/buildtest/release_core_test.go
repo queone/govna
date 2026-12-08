@@ -1,7 +1,9 @@
 package buildtest
 
 import (
+	"crypto/sha256"
 	"fmt"
+	"io/fs"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -9,6 +11,91 @@ import (
 	"strings"
 	"testing"
 )
+
+// treeDigest maps every entry under dir, ignored files and .git included, to
+// its type and content hash.
+func treeDigest(t *testing.T, dir string) map[string]string {
+	t.Helper()
+	digest := map[string]string{}
+	err := filepath.WalkDir(dir, func(path string, entry fs.DirEntry, err error) error {
+		if err != nil {
+			return err
+		}
+		rel, _ := filepath.Rel(dir, path)
+		if entry.IsDir() {
+			digest[rel] = "dir"
+			return nil
+		}
+		data, err := os.ReadFile(path)
+		if err != nil {
+			return err
+		}
+		digest[rel] = fmt.Sprintf("%x", sha256.Sum256(data))
+		return nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return digest
+}
+
+// TestFitChecksReleaseMessageInEveryScript runs ./build.sh fit in every
+// rendered script and the root script: it passes 80-byte ASCII and multibyte
+// messages, refuses each message release refuses, and changes no file.
+func TestFitChecksReleaseMessageInEveryScript(t *testing.T) {
+	t.Parallel()
+	root := repoRoot(t)
+	multibyte80 := strings.Repeat("é", 40)
+	if len(multibyte80) != 80 {
+		t.Fatal("multibyte fixture has unexpected UTF-8 length")
+	}
+	cases := []struct {
+		name, message, want string
+		code                int
+	}{
+		{"ascii 80 bytes", strings.Repeat("a", 80), "fit: message fits (80 of 80 bytes)", 0},
+		{"multibyte 80 bytes", multibyte80, "fit: message fits (80 of 80 bytes)", 0},
+		{"81 bytes", strings.Repeat("a", 81), "fit: message must be 80 bytes or fewer (got 81)", 1},
+		{"empty", "", "fit: message must be non-empty", 1},
+		{"line feed", "AC1 first\nsecond", "fit: message must be one line", 1},
+		{"carriage return", "AC1 first\rsecond", "fit: message must be one line", 1},
+		{"pipe", "AC1 a | b", "fit: message must fit one Markdown table cell and cannot contain |", 1},
+	}
+	for _, profile := range []struct{ name, path string }{
+		{"Root Go", "build.sh"},
+		{"Go", "internal/canon/assets/overlays/code/stacks/go/build.sh.tmpl"},
+		{"Rust", "internal/canon/assets/overlays/code/stacks/rust/build.sh.tmpl"},
+		{"Swift", "internal/canon/assets/overlays/code/stacks/swift/build.sh.tmpl"},
+		{"DOC", "internal/canon/assets/overlays/doc/files/build.sh.tmpl"},
+	} {
+		t.Run(profile.name, func(t *testing.T) {
+			dir := t.TempDir()
+			writeBuildFixture(t, filepath.Join(dir, "build.sh"), mustRead(t, filepath.Join(root, profile.path)), 0o755)
+			writeBuildFixture(t, filepath.Join(dir, ".gitignore"), []byte("ignored.txt\n"), 0o644)
+			writeBuildFixture(t, filepath.Join(dir, "ignored.txt"), []byte("ignored\n"), 0o644)
+			gitFixture(t, dir, "init", "-q")
+			gitFixture(t, dir, "add", ".")
+			gitFixture(t, dir, "-c", "user.email=fixture@example.invalid", "-c", "user.name=Fixture", "commit", "-qm", "baseline")
+			before := treeDigest(t, dir)
+			for _, tc := range cases {
+				out, err := run(t, dir, "", "./build.sh", "fit", tc.message)
+				code := 0
+				if exitErr, ok := err.(*exec.ExitError); ok {
+					code = exitErr.ExitCode()
+				} else if err != nil {
+					t.Fatalf("%s: %v", tc.name, err)
+				}
+				if code != tc.code || strings.TrimSpace(out) != tc.want {
+					t.Fatalf("%s: code=%d output=%q, want %d and %q", tc.name, code, out, tc.code, tc.want)
+				}
+				after := treeDigest(t, dir)
+				if fmt.Sprint(after) != fmt.Sprint(before) {
+					t.Fatalf("%s: fit changed the fixture tree", tc.name)
+				}
+			}
+		})
+	}
+}
 
 // TestReleaseCoreRejectsCorruptedResults exercises each guard with a result
 // that would reach push if the corresponding verification were removed.
