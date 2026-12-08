@@ -23,5 +23,3 @@ rules for these items.
   dropped safeguards; its lessons hold: a rule that decides whether an action applies loads before that decision, and
   a read trigger names a state the agent can recognize.
 
-- IE51: Review a trim of `AGENTS.md` `### Four-Phase Workflow`, the largest canon section at 108 lines: find repeated,
-  merged, or mechanically enforceable rules under `### Rule Review`, and keep every authorization boundary.

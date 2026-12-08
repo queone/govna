@@ -319,8 +319,7 @@ Note: this rule does not prohibit batching independent commands.
 - Implement only the settled AC scope during Implement.
 - Return to Refine when Implement reveals a contract, scope, or Director decision change.
 - Return to Implement when Implement reveals an implementation-only correction.
-- Apply the bounded completeness exception only after the Director authorizes Implement.
-- Apply the exception only during Implement or its closure audit.
+- Apply the bounded completeness exception only during Implement or its closure audit.
 - Define the settled objective as the outcome in the active AC's `## Summary`.
 - Define the settled corrective behavior class as a correction required by an active acceptance test.
 - Define the settled repository surface as an existing artifact family named in the active AC.
@@ -334,14 +333,12 @@ Note: this rule does not prohibit batching independent commands.
 - Run Pre-Implementation Verification after each autonomous Refine correction.
 - Re-enter Implement automatically only after that verification passes.
 - Count one round for one automatic Implement-to-Refine transition, its AC correction, successful Pre-Implementation Verification, and one automatic Refine-to-Implement transition.
-- Reset the round counter only when the Director authorizes Implement again.
 - Limit the exception to three correction rounds per Director-authorized Implement.
 - Pause for the Director before a fourth correction round.
 - Define a decision re-entry as a return to Implement after a Refine that records only decisions the Director gave during that Implement.
 - Require the Director's message to name each change that the Refine records.
 - Require a clean Pre-Implementation Verification before a decision re-entry.
 - Re-enter Implement automatically when a decision re-entry is eligible.
-- Apply decision re-entry only after the Director authorizes Implement.
 - Prevent the exception and a decision re-entry from authorizing initial Implement, Audit, Ratify, Package, release preparation, publication, delegation, or commits.
 - Include tests, adversarial verification of each Summary promise, and defect correction in Implement.
 - Run one exhaustive, non-mutating closure audit after validation and defect correction.
@@ -354,18 +351,12 @@ Note: this rule does not prohibit batching independent commands.
 - Read `govna/editing-cycle.md` `### Closure Audit` before the closure audit.
 - Block Implement completion when any required implementation path is unmapped or unverified or any implementation finding remains open.
 - Record pending Director review for manual acceptance tests without treating that pending review as an implementation finding or a path gap that blocks Implement completion.
-- Return to Implement for implementation defects found by the closure audit.
-- Return to Refine for scope, contract, or Director decision changes found by the closure audit.
 - Report each failed, pending, manual, or unexercised acceptance test in the Implement completion report.
 - Cover every passing automated acceptance test in one line of that report.
 - Report every residual risk in the Implement completion report.
 - Pause after Implement and await Ratify.
 - Treat standalone `Ratify` or `ratify` after successful Implement completion as the Director's acceptance action.
-- Treat evidence as current only when the snapshot is present, complete, and identity-matching.
-- Treat every non-current snapshot as stale evidence.
-- Treat an unrecorded input as stale when a reused validation or acceptance check can read it.
-- Treat uncertainty about an input's relevance as stale evidence.
-- Distinguish evidence currentness from acceptance-test outcome.
+- Read `govna/editing-cycle.md` `### Implement Evidence Snapshot` at Ratify entry.
 - Preserve each recorded acceptance-test disposition exactly during reuse.
 - Apply existing Ratify routing to every current non-clean disposition.
 - Reuse current closure-audit findings, acceptance-test dispositions, render evidence, and final validation during Ratify.
@@ -392,10 +383,8 @@ Note: this rule does not prohibit batching independent commands.
 - Treat a direct batch as established only after an explicit Director Package request.
 - Require every pending release-batch member to complete Ratify before Package.
 - Require the established release batch to equal the complete pending release batch.
-- Reject Package while excluded implemented work remains in the unreleased repository state.
 - Require the release-message AC-reference set to equal the established release batch before Package runs prep.
 - Describe each direct-handled change in the release message for a direct batch.
-- Reject a release message without AC references while any unpackaged implemented AC exists.
 - Preserve release-prep mutations, release behavior, and approval boundaries during `Package`.
 
 ### Phase-Advancement Rules

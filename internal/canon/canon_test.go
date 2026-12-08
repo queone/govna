@@ -902,12 +902,10 @@ func TestRatifiedReleaseBatchContract(t *testing.T) {
 			"- Include an implemented AC in the pending release batch while it awaits Ratify.",
 			"- Require every pending release-batch member to complete Ratify before Package.",
 			"- Require the established release batch to equal the complete pending release batch.",
-			"- Reject Package while excluded implemented work remains in the unreleased repository state.",
 			"- Require the release-message AC-reference set to equal the established release batch before Package runs prep.",
 			"- Define a direct batch as one or more unreleased direct-handled changes while the pending release batch holds no AC.",
 			"- Treat a direct batch as established only after an explicit Director Package request.",
 			"- Describe each direct-handled change in the release message for a direct batch.",
-			"- Reject a release message without AC references while any unpackaged implemented AC exists.",
 			"- Apply standalone Package, package, pack, or prep to an established direct batch when no AC can enter Package.",
 			"- Treat one active Ratified AC as an established one-AC release batch only when it is the complete pending release batch.",
 			"- Treat only a Director-named complete pending release batch as an established multi-AC release batch.",
@@ -1579,7 +1577,6 @@ func TestPhaseAuthorizationMatrix(t *testing.T) {
 		"- Treat an explicit request to run govna audit as authorization for integrated audit adoption under ### Audit Adoption.",
 		"- Pause after Audit until the Director requests Refine unless integrated audit adoption or eligible automatic Refine entry applies.",
 		"- Pause after Refine and await explicit Director implementation-ready confirmation to Implement, except for an eligible bounded completeness correction or an eligible decision re-entry.",
-		"- Apply the bounded completeness exception only after the Director authorizes Implement.",
 		"- Prevent the exception and a decision re-entry from authorizing initial Implement, Audit, Ratify, Package, release preparation, publication, delegation, or commits.",
 		"- Treat only explicit Director action language as authorization to enter the named next action.",
 		"- Treat a compound request as authorization for only the named action.",
@@ -2627,7 +2624,6 @@ func audienceSplitRules(cycle string) map[string][]string {
 			"Require the Director's message to name each change that the Refine records.",
 			"Require a clean Pre-Implementation Verification before a decision re-entry.",
 			"Re-enter Implement automatically when a decision re-entry is eligible.",
-			"Apply decision re-entry only after the Director authorizes Implement.",
 			"Prevent the exception and a decision re-entry from authorizing initial Implement, Audit, Ratify, Package, release preparation, publication, delegation, or commits.",
 		},
 		"### Phase-Advancement Rules": {
@@ -3506,12 +3502,13 @@ func TestMarkdownBuildRulesRenderInCodeProfiles(t *testing.T) {
 	rules := []struct{ section, rule string }{
 		{"### Build Verification", "- Run `./build.sh --markdown` in place of the full `./build.sh`, as the first and final validation command, for any other change pass when every change since the last commit is in a Markdown file.\n"},
 		{"### Build Verification", "- Treat a `./build.sh --markdown` run as no full `./build.sh` for Implement completion or Package evidence.\n"},
-		{"### Four-Phase Workflow", "- Run `./build.sh --markdown` in that revalidation when every change since the last commit is in a Markdown file.\n"},
 	}
 	replaced := []string{
 		"- Skip `./build.sh` in that revalidation only when the correction is documentation-only and not covered by this repo's own build validation.\n",
 		"- Run the applicable document, render, or diff check in place of a skipped `./build.sh`.\n",
 	}
+	// Build Verification alone governs Ratify revalidation in CODE profiles.
+	retired := "- Run `./build.sh --markdown` in that revalidation when every change since the last commit is in a Markdown file.\n"
 	for _, profile := range dedupProfiles() {
 		files, err := Render(profile.config)
 		if err != nil {
@@ -3542,13 +3539,86 @@ func TestMarkdownBuildRulesRenderInCodeProfiles(t *testing.T) {
 				t.Errorf("%s: %s lacks %q", profile.name, r.section, r.rule)
 			}
 		}
-		for _, rule := range replaced {
+		for _, rule := range append(replaced, retired) {
 			if strings.Contains(agents, rule) {
 				t.Errorf("%s: AGENTS.md still holds %q", profile.name, rule)
 			}
 		}
 		if !strings.Contains(fileText(t, files, "govna/build-release.md"), "Run `./build.sh --markdown` (`-m`)") {
 			t.Errorf("%s: govna/build-release.md does not name the Markdown-only build", profile.name)
+		}
+	}
+}
+
+// TestRatifyEntryLoadsEvidenceCurrentnessRules checks that every profile
+// drops the restated Four-Phase Workflow rules, reads the evidence snapshot
+// section at Ratify entry, and keeps the currentness rules as one ordered
+// block at the end of the cycle guide's snapshot rules.
+func TestRatifyEntryLoadsEvidenceCurrentnessRules(t *testing.T) {
+	retired := []string{
+		"- Apply the bounded completeness exception only after the Director authorizes Implement.\n",
+		"- Apply the exception only during Implement or its closure audit.\n",
+		"- Reset the round counter only when the Director authorizes Implement again.\n",
+		"- Apply decision re-entry only after the Director authorizes Implement.\n",
+		"- Return to Implement for implementation defects found by the closure audit.\n",
+		"- Return to Refine for scope, contract, or Director decision changes found by the closure audit.\n",
+		"- Reject Package while excluded implemented work remains in the unreleased repository state.\n",
+		"- Reject a release message without AC references while any unpackaged implemented AC exists.\n",
+	}
+	moved := strings.Join([]string{
+		"- Treat evidence as current only when the snapshot is present, complete, and identity-matching.",
+		"- Treat every non-current snapshot as stale evidence.",
+		"- Treat an unrecorded input as stale when a reused validation or acceptance check can read it.",
+		"- Treat uncertainty about an input's relevance as stale evidence.",
+		"- Distinguish evidence currentness from acceptance-test outcome.",
+	}, "\n") + "\n"
+	snapshotCheck := "- Check the Implement evidence snapshot with non-mutating state, version, content-identity, and diff checks.\n"
+	exception := "- Apply the bounded completeness exception only during Implement or its closure audit.\n"
+	ratify := "- Treat standalone `Ratify` or `ratify` after successful Implement completion as the Director's acceptance action.\n"
+	for _, profile := range dedupProfiles() {
+		cycle := profile.cyclePath
+		files, err := Render(profile.config)
+		if err != nil {
+			t.Fatalf("%s: %v", profile.name, err)
+		}
+		agents := fileText(t, files, "AGENTS.md")
+		for _, rule := range retired {
+			if strings.Contains(agents, rule) {
+				t.Errorf("%s: AGENTS.md still holds %q", profile.name, rule)
+			}
+		}
+		for _, rule := range strings.SplitAfter(moved, "\n") {
+			if rule != "" && strings.Contains(agents, rule) {
+				t.Errorf("%s: AGENTS.md still holds moved rule %q", profile.name, rule)
+			}
+		}
+		_, workflow, ok := strings.Cut(agents, "\n### Four-Phase Workflow\n")
+		if !ok {
+			t.Fatalf("%s: AGENTS.md omits ### Four-Phase Workflow", profile.name)
+		}
+		workflow, _, _ = strings.Cut(workflow, "\n#")
+		trigger := "- Read `" + cycle + "` `### Implement Evidence Snapshot` at Ratify entry.\n"
+		for _, rule := range []string{exception, trigger} {
+			if strings.Count(agents, rule) != 1 || !strings.Contains(workflow, rule) {
+				t.Errorf("%s: want %q once, in ### Four-Phase Workflow", profile.name, rule)
+			}
+		}
+		if !strings.Contains(workflow, ratify+trigger) {
+			t.Errorf("%s: the Ratify entry trigger does not follow the Ratify acceptance rule", profile.name)
+		}
+		guide := fileText(t, files, cycle)
+		_, snapshot, ok := strings.Cut(guide, "\n### Implement Evidence Snapshot\n")
+		if !ok {
+			t.Fatalf("%s: %s omits ### Implement Evidence Snapshot", profile.name, cycle)
+		}
+		snapshot, _, _ = strings.Cut(snapshot, "\n#")
+		if strings.Count(guide, moved) != 1 || !strings.Contains(snapshot, snapshotCheck+moved) {
+			t.Errorf("%s: %s lacks the currentness rules as one block after the snapshot check", profile.name, cycle)
+		}
+		for _, rule := range strings.SplitAfter(moved, "\n") {
+			if rule != "" && strings.Count(guide, rule) != 1 {
+				t.Errorf("%s: %s holds %q %d times, want 1", profile.name, cycle, rule, strings.Count(guide, rule))
+			}
 		}
 	}
 }

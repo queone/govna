@@ -72,9 +72,10 @@ _prep_find_ie_lines() { # $1=root $2=acnums -> matching plan.md lines
   ' "$root/plan.md"
 }
 
-# Drops each listed plan.md line. When a blank line (or nothing) precedes the
-# dropped line, the blank line after it goes too, so a list with one blank
-# line between items keeps exactly one.
+# Drops each listed plan.md line. A listed IE item's first line takes its
+# indented continuation lines with it, so a wrapped item goes whole. When a
+# blank line (or nothing) precedes the dropped item, the blank line after it
+# goes too, so a list with one blank line between items keeps exactly one.
 _prep_remove_ie_lines() { # $1=root $2=ielines(newline-sep)
   local root="$1" lines="$2"
   [ -n "$lines" ] || return 0

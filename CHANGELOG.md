@@ -3,6 +3,7 @@
 | Version | Summary |
 |---------|---------|
 | Unreleased | |
+| 0.94.0 | AC116 Trim Four-Phase Workflow; prep comment on wrapped IEs; canon 0.131 |
 | 0.93.0 | AC115 Tools carry four rule groups; plan trims; canon 0.130 |
 | 0.92.0 | AC114 Retire Terraform; preserve consumers and history guide |
 | 0.91.0 | AC113 Shared release safety across stacks; plan deferrals; canon 0.128 |

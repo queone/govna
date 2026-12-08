@@ -1,5 +1,28 @@
 # govna History
 
+## v0.94.0
+
+Changed:
+- Canon v0.131.0 trims `### Four-Phase Workflow` by 980 bytes; the canon part of `AGENTS.md` is 49,530 bytes.
+- The five evidence-currentness rules move to the cycle guide's `### Implement Evidence Snapshot`.
+- A new rule reads that section at Ratify entry, before the agent decides whether to reuse evidence.
+- The bounded-exception rule names the exception and keeps its Implement and closure-audit limit.
+- The comment on `_prep_remove_ie_lines` now says that a wrapped IE item goes whole.
+
+Removed:
+- Seven workflow rules that other rules already state: two authorization limits, the round-counter reset,
+  two closure-audit routes, and two release-batch rejections.
+- The CODE rule that ran `./build.sh --markdown` in Ratify revalidation.
+
+Decisions:
+- The Director retired the CODE Ratify `--markdown` rule, so `### Build Verification` alone governs that revalidation.
+- An AC-only Ratify correction now uses the Session Entry document checks.
+- An independent review kept the release-batch, routing, and evidence-reuse rules in `AGENTS.md`.
+- The comment change rides as a direct companion change; a consumer agent misread the old comment.
+
+Risks:
+- The Ratify-entry pointer names its trigger, but not the evidence decision that waits for it.
+
 ## v0.93.0
 
 Added:
