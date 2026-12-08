@@ -1,0 +1,25 @@
+--- a/main.go
++++ b/main.go
+@@ -7,11 +7,20 @@
+ )
+ 
+ func main() {
+-	if len(os.Args) != 3 {
++	args := os.Args[1:]
++	preview := len(args) > 0 && (args[0] == "-p" || args[0] == "--preview")
++	if preview {
++		args = args[1:]
++	}
++	if len(args) != 2 {
+ 		fmt.Fprintln(os.Stderr, "usage: add DIRECTORY NAME")
+ 		os.Exit(2)
+ 	}
+-	dir, name := os.Args[1], os.Args[2]
++	dir, name := args[0], args[1]
++	if preview {
++		fmt.Println("add", name)
++		return
++	}
+ 	index, err := os.OpenFile(filepath.Join(dir, "index"), os.O_CREATE|os.O_APPEND|os.O_WRONLY, 0644)
+ 	if err == nil {
+ 		_, err = fmt.Fprintln(index, name)

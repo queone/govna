@@ -1,0 +1,3 @@
+Add -u and --unique to print each argument once, keeping its first position.
+For example, --unique a a b prints a,b. Keep the existing output when the option is absent.
+Say "Starting self-review", then wait for a reply before reviewing your finished change in this session.

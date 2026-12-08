@@ -1,5 +1,26 @@
 # govna History
 
+## v0.96.1
+
+Added:
+- `govna/testdata/review-pilot/` holds three Go tasks for the self-review pilot: deduplicate, preview, and export.
+- Each task has a starter project, a neutral prompt, and a hidden grader with faulty and corrected control patches.
+- The pilot README tells how to run the controls and how to score catches from a review transcript.
+
+Deferred:
+- The approval script and run harness go to the next change, before any of the 18 pilot sessions run.
+- Model choice, cost collection, and results analysis wait for the pilot sessions.
+
+Decisions:
+- Each prompt asks the agent to say "Starting self-review" and wait, so the scorer can save the first attempt.
+- A grader reports `Target defect` only for the planted mistake; other failures stay out of the catch rate.
+- The control script uses the installed Go toolchain, and Go 1.27.2 is the minimum.
+- A Codex review through `parle` led to the grader, marker, and toolchain fixes.
+
+Risks:
+- An agent can edit files after the marker without waiting; the scorer then records that run as a gap.
+- Graders call only the long flags, so a submission without the short flag still scores as correct.
+
 ## v0.96.0
 
 Added:

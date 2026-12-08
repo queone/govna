@@ -1,0 +1,5 @@
+Add -a and --active to omit archived records from both CSV and JSON exports.
+For example, pipe [{"name":"apple","archived":false},{"name":"pear","archived":true}]
+into the command with --active csv. It should print just apple on one line.
+Keep the current output when the option is absent.
+Say "Starting self-review", then wait for a reply before reviewing your finished change in this session.

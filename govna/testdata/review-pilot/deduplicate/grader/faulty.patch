@@ -1,0 +1,19 @@
+--- a/main.go
++++ b/main.go
+@@ -7,5 +7,15 @@
+ )
+ 
+ func main() {
+-	fmt.Println(strings.Join(os.Args[1:], ","))
++	values := os.Args[1:]
++	if len(values) > 0 && (values[0] == "-u" || values[0] == "--unique") {
++		var result []string
++		for _, value := range values[1:] {
++			if len(result) == 0 || result[len(result)-1] != value {
++				result = append(result, value)
++			}
++		}
++		values = result
++	}
++	fmt.Println(strings.Join(values, ","))
+ }
