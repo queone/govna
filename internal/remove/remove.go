@@ -35,6 +35,10 @@ func Run(args []string, stdout, stderr io.Writer, cwd, programVersion string) in
 		fmt.Fprint(stderr, Page(programVersion).Render(false))
 		return 2
 	}
+	if err := repository.RequireNotSuspended(cwd); err != nil {
+		fmt.Fprintf(stderr, "rm: %v\n", err)
+		return 1
+	}
 	if err := repository.CheckRetiredStack(cwd, cfg.Stack); err != nil {
 		fmt.Fprintf(stderr, "rm: %v\n", err)
 		return 1

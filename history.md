@@ -1,5 +1,34 @@
 # govna History
 
+## v0.96.0
+
+Added:
+- `govna suspend` saves `AGENTS.md` in the worktree's private Git directory and leaves only `## Project Rules`.
+- Suspend removes `AGENTS.md` when that section is empty, and keeps every file under `govna/`.
+- `govna resume` restores the saved file when the branch and each `AGENTS.md` entry match the suspend-time record.
+- `apply`, `audit`, and `rm` refuse in a suspended worktree.
+- `version` prints a `suspended:` line in place of its audit check.
+- `Access.ReplaceFile` replaces a contained file atomically and never writes through a link.
+
+Changed:
+- The plan idea for a trial with and without the contract now checks result quality with a hidden test
+  or a planted defect.
+
+Decisions:
+- Suspend and resume need no trial evidence, because they are a convenience before `govna rm`.
+- Suspend keeps `## Project Rules`, so the repository's own safeguards still load while Govna is off.
+- State lives at `git rev-parse --git-path govna-suspended`: `git status` hides it, and each worktree has its own.
+- A blocked resume clears when the user copies the saved file back; no discard option exists.
+- A `flock` lock serializes suspend and resume, and the system releases it when a process ends.
+- A stray argument exits 2, like a usage error in every other command.
+- Two Codex reviews through `parle` shaped the design and the acceptance tests.
+
+Risks:
+- Suspension turns off only the root `AGENTS.md`; another instruction source can still carry Govna text.
+- A commit made while suspended records the reduced `AGENTS.md`, and resume then needs the copy-back step.
+- The lock file stays in each worktree's Git directory after its first use.
+- The `flock` lock works only on Unix-like systems.
+
 ## v0.95.0
 
 Added:

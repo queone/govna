@@ -17,10 +17,11 @@ import (
 	"github.com/queone/govna/internal/remove"
 	"github.com/queone/govna/internal/render"
 	"github.com/queone/govna/internal/repository"
+	"github.com/queone/govna/internal/suspend"
 	"github.com/queone/govna/internal/update"
 )
 
-const programVersion = "0.95.0"
+const programVersion = "0.96.0"
 
 // canonVersion is the embedded canon version, owned by internal/canon.
 const canonVersion = canon.Version
@@ -40,10 +41,13 @@ type environment struct {
 	stderrTerminal bool
 	lookupEnv      func(string) (string, bool)
 	checkUpdate    func() (update.Result, error)
+	// auditCheck prints the version command's audit recommendation; nil
+	// selects auditRecommendation, and a test replaces it to observe calls.
+	auditCheck func(root string, stdout, stderr io.Writer)
 }
 
 func main() {
-	env := environment{stdoutTerminal: isTerminal(os.Stdout), stderrTerminal: isTerminal(os.Stderr), lookupEnv: os.LookupEnv, checkUpdate: checkUpdate}
+	env := environment{stdoutTerminal: isTerminal(os.Stdout), stderrTerminal: isTerminal(os.Stderr), lookupEnv: os.LookupEnv, checkUpdate: checkUpdate, auditCheck: auditRecommendation}
 	os.Exit(run(os.Args[1:], os.Stdout, os.Stderr, env))
 }
 
@@ -75,7 +79,15 @@ func run(args []string, stdout, stderr io.Writer, env environment) int {
 			fmt.Fprintf(stderr, "audit check: get cwd: %v; run govna version from the repository root\n", err)
 			return 0
 		}
-		auditRecommendation(cwd, stdout, stderr)
+		if suspended, _, err := repository.Suspended(cwd); err == nil && suspended {
+			fmt.Fprintln(stdout, "suspended: Govna is suspended in this worktree; run govna resume to restore AGENTS.md")
+			return 0
+		}
+		check := env.auditCheck
+		if check == nil {
+			check = auditRecommendation
+		}
+		check(cwd, stdout, stderr)
 		return 0
 	case "-h", "--help", "-?", "help", "h":
 		fmt.Fprint(stdout, topPage().Render(env.stdoutColor()))
@@ -120,6 +132,20 @@ func run(args []string, stdout, stderr io.Writer, env environment) int {
 			return 1
 		}
 		return remove.Run(args[1:], stdout, stderr, cwd, programVersion)
+	case "suspend", "resume":
+		page, runCommand := suspend.SuspendPage(programVersion), suspend.RunSuspend
+		if args[0] == "resume" {
+			page, runCommand = suspend.ResumePage(programVersion), suspend.RunResume
+		}
+		if code, done := commandRequest(args, page, stdout, env); done {
+			return code
+		}
+		cwd, err := os.Getwd()
+		if err != nil {
+			fmt.Fprintf(stderr, "%s: get cwd: %v\n", args[0], err)
+			return 1
+		}
+		return runCommand(args[1:], stdout, stderr, cwd)
 	default:
 		fmt.Fprintf(stderr, "unknown command: %s\n", args[0])
 		fmt.Fprint(stderr, topPage().Render(env.stderrColor()))
@@ -282,6 +308,8 @@ func topPage() help.Page {
 			{Form: "apply", Meaning: "add Govna governance files to a repository"},
 			{Form: "audit", Meaning: "check a repository with Govna for updates and local changes"},
 			{Form: "rm", Meaning: "write a reviewable AC for removing Govna files"},
+			{Form: "suspend", Meaning: "turn Govna off in this worktree until resume"},
+			{Form: "resume", Meaning: "put back the AGENTS.md that suspend saved"},
 			{Form: "render", Meaning: "write the selected built-in Govna files to a directory"},
 			{Form: "version", Meaning: "print versions and whether an update or audit is due"},
 			{Form: "help", Meaning: "show this help"},

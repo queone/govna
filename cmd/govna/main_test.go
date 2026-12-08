@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -71,6 +72,8 @@ func topLevelPage() string {
 		"  apply    add Govna governance files to a repository\n" +
 		"  audit    check a repository with Govna for updates and local changes\n" +
 		"  rm       write a reviewable AC for removing Govna files\n" +
+		"  suspend  turn Govna off in this worktree until resume\n" +
+		"  resume   put back the AGENTS.md that suspend saved\n" +
 		"  render   write the selected built-in Govna files to a directory\n" +
 		"  version  print versions and whether an update or audit is due\n" +
 		"  help     show this help\n" +
@@ -92,7 +95,7 @@ func TestVersionAliases(t *testing.T) {
 }
 
 func TestCommandVersionFlags(t *testing.T) {
-	for _, command := range []string{"apply", "audit", "rm", "render"} {
+	for _, command := range []string{"apply", "audit", "rm", "render", "suspend", "resume"} {
 		for _, flag := range []string{"-v", "--version"} {
 			t.Run(command+" "+flag, func(t *testing.T) {
 				stdout, stderr, code := executeIn(noUpdateEnvironment(t), command, flag)
@@ -202,10 +205,34 @@ func TestCommandHelpPages(t *testing.T) {
 		"  -c, --child PATH       write an AC that drops one declared child repository\n" +
 		"  -v, --version          print executable version\n" +
 		"  -h, -?, --help         show this help\n"
+	suspendPage := pageHeader() +
+		"Usage\n" +
+		"  govna suspend\n" +
+		"\n" +
+		"  Turn Govna off in this Git worktree: save AGENTS.md in the worktree's Git\n" +
+		"  directory and leave only its ## Project Rules section. Run from the worktree's\n" +
+		"  top level with no arguments. Run govna resume to put AGENTS.md back.\n" +
+		"\n" +
+		"Options\n" +
+		"  -v, --version   print executable version\n" +
+		"  -h, -?, --help  show this help\n"
+	resumePage := pageHeader() +
+		"Usage\n" +
+		"  govna resume\n" +
+		"\n" +
+		"  Put back the AGENTS.md that govna suspend saved in this Git worktree. Run\n" +
+		"  from the worktree's top level with no arguments. Resume changes nothing when\n" +
+		"  AGENTS.md changed since the suspend, and says how to recover.\n" +
+		"\n" +
+		"Options\n" +
+		"  -v, --version   print executable version\n" +
+		"  -h, -?, --help  show this help\n"
 	for _, tc := range []struct {
 		command string
 		want    string
 	}{
+		{"suspend", suspendPage},
+		{"resume", resumePage},
 		{"render", render},
 		{"render-canon", render},
 		{"audit", audit},
@@ -648,5 +675,38 @@ func TestVersionOnlyRepositoryStillRemovesAndAddsChildren(t *testing.T) {
 	}
 	if matches, err := filepath.Glob(filepath.Join(root, "govna", "ac*-govna-rm-v*.md")); err != nil || len(matches) != 1 {
 		t.Fatalf("rm wrote %v err=%v, want one removal AC", matches, err)
+	}
+}
+
+func TestVersionReportsSuspensionInPlaceOfTheAuditCheck(t *testing.T) {
+	root := versionFixture(t)
+	ageCanonStamps(t, root, "v0.1.0")
+	rolesPath := filepath.Join(root, "govna", "roles.md")
+	roles, err := os.ReadFile(rolesPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(rolesPath, append(roles, []byte("\nA local edit.\n")...), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	plain := fmt.Sprintf("govna v%s\nEmbedded governance-file version (canon version): v%s\nupdate: skipped (test stub)\n", programVersion, canonVersion)
+	if stdout, _, _ := execute("version"); !strings.Contains(stdout, "recommend: run govna audit") {
+		t.Fatalf("fixture does not reach the audit recommendation: %q", stdout)
+	}
+	if stdout, stderr, code := execute("suspend"); code != 0 {
+		t.Fatalf("suspend code=%d stdout=%q stderr=%q", code, stdout, stderr)
+	}
+	env := plainEnvironment()
+	env.auditCheck = func(string, io.Writer, io.Writer) { t.Error("version ran the audit check while suspended") }
+	stdout, stderr, code := executeIn(env, "version")
+	assertResult(t, stdout, stderr, code, plain+"suspended: Govna is suspended in this worktree; run govna resume to restore AGENTS.md\n", "", 0)
+	if stdout, stderr, code := execute("resume"); code != 0 {
+		t.Fatalf("resume code=%d stdout=%q stderr=%q", code, stdout, stderr)
+	}
+	called := false
+	env.auditCheck = func(string, io.Writer, io.Writer) { called = true }
+	executeIn(env, "version")
+	if !called {
+		t.Fatal("version skipped the audit check after resume")
 	}
 }

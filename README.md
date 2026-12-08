@@ -85,6 +85,8 @@ git status --short   # prints nothing again
 
 ## Leave the Trial or Remove Govna
 
+To try working without Govna before you leave, run `govna suspend` and later `govna resume`; see [`suspend`](#suspend). Suspension keeps every Govna file and is not an exit.
+
 Three exits, fastest first:
 
 1. **Discard the clone.** Exit the agent, return to your original checkout, and delete `govna-trial`. Nothing in the original changed.
@@ -172,6 +174,8 @@ Commands
   apply    add Govna governance files to a repository
   audit    check a repository with Govna for updates and local changes
   rm       write a reviewable AC for removing Govna files
+  suspend  turn Govna off in this worktree until resume
+  resume   put back the AGENTS.md that suspend saved
   render   write the selected built-in Govna files to a directory
   version  print versions and whether an update or audit is due
   help     show this help
@@ -256,6 +260,28 @@ Follow [Leave the Trial or Remove Govna](#leave-the-trial-or-remove-govna) to re
 
 Removal stubs use the same canon-keyed path and dual-axis guarded-marker model as audit stubs.
 
+### `suspend`
+
+Run `govna suspend` from the top level of a Git worktree that has adopted Govna to turn the contract off there:
+
+```bash
+govna suspend
+```
+
+Suspend saves the full `AGENTS.md` in the worktree's own Git directory, at the path `git rev-parse --git-path govna-suspended` names, so `git status` does not show it and each linked worktree keeps its own copy. It leaves an `AGENTS.md` that holds only `# AGENTS.md` and your `## Project Rules` section, or removes `AGENTS.md` when that section is empty. Everything under `govna/` stays, and the Git index is left alone. Suspend warns about each remaining rule that names `govna/`, and about declared child repositories, whose pointers it does not change.
+
+Start a fresh agent session after suspending. Suspension turns off only the root entry file: an agent can still read Govna text through another instruction source, such as your own `CLAUDE.md` that imports a `govna/` file, or a session that was open before the suspend. Do not commit the `AGENTS.md` change while suspended. While Govna is suspended, `apply`, `audit`, and `rm` refuse to run.
+
+### `resume`
+
+Run `govna resume` from the same worktree's top level to put the saved `AGENTS.md` back with its original mode:
+
+```bash
+govna resume
+```
+
+Resume restores the file only when the branch, `AGENTS.md` in `HEAD`, in the index, and in the worktree all match what suspend recorded; commits that leave `AGENTS.md` alone do not matter. Otherwise it changes nothing and tells you to copy the saved file to `AGENTS.md` and run `govna resume` again: an `AGENTS.md` that equals the saved copy counts as restored, so that step always clears the suspension. A suspend or resume that was interrupted recovers the same way. Only one `govna suspend` or `govna resume` runs at a time in a worktree.
+
 ### `render`
 
 Write the selected CODE or DOC built-in governance files to a target directory for inspection or deterministic comparison. This temporary copy is a scratch render:
@@ -282,7 +308,7 @@ recommend: run govna audit (repository canon v<older-canon-version>, installed v
 
 The `update:` line asks the Go module proxy for the latest govna release at most once every 24 hours, from the first `GOPROXY` entry or `https://proxy.golang.org`, and waits two seconds at most. It keeps the answer in `govna/update-check` under the user cache directory (`~/Library/Caches` on macOS, `~/.cache` on Linux) and retries a failed check no sooner than one hour later. The first run after an upgrade asks the proxy again. It reads `none (...)` when no newer release exists, naming the latest release only when it equals the installed version, `skipped (...)` when the check did not run, and `unknown (...)` when the check failed. Set `NO_UPDATE_CHECK` to any non-empty value to skip the check. The check never changes the exit code and never installs anything, and no other command, including `govna -v`, makes a network request.
 
-The `recommend:` line appears only when the current directory's `govna/metadata.txt` records an older canon than the installed one and `govna audit --check` finds updates or Director choices. `govna version` compares the two versions first, so it runs no audit when they are equal, when the repository's canon is newer, or outside a repository with Govna. A version-only update stays quiet. A failed check prints one `audit check:` line on stderr. The exit code stays `0` in every case.
+The `recommend:` line appears only when the current directory's `govna/metadata.txt` records an older canon than the installed one and `govna audit --check` finds updates or Director choices. `govna version` compares the two versions first, so it runs no audit when they are equal, when the repository's canon is newer, or outside a repository with Govna. A version-only update stays quiet. A failed check prints one `audit check:` line on stderr. In a suspended worktree `govna version` runs no audit check and prints `suspended: Govna is suspended in this worktree; run govna resume to restore AGENTS.md` instead. The exit code stays `0` in every case.
 
 ## Canon Model
 

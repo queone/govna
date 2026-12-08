@@ -2,6 +2,7 @@ package repository
 
 import (
 	"context"
+	"crypto/rand"
 	"errors"
 	"fmt"
 	"io"
@@ -499,6 +500,99 @@ func RequireGitWorktree(root string) error {
 	if err != nil || strings.TrimSpace(string(out)) != "true" {
 		return fmt.Errorf("target %s is not a git worktree", root)
 	}
+	return nil
+}
+
+// SuspensionName is the Git-path name of the folder that holds a suspended
+// AGENTS.md; git rev-parse --git-path keeps it private to each worktree.
+const SuspensionName = "govna-suspended"
+
+// SuspensionDir returns the absolute suspension-state folder of the worktree
+// that contains root. It returns "" and no error outside a Git worktree or
+// when git is not on PATH, because no suspension can exist there.
+func SuspensionDir(root string) (string, error) {
+	if _, err := exec.LookPath("git"); err != nil {
+		return "", nil
+	}
+	if out, err := exec.Command("git", "-C", root, "rev-parse", "--is-inside-work-tree").Output(); err != nil || strings.TrimSpace(string(out)) != "true" {
+		return "", nil
+	}
+	out, err := exec.Command("git", "-C", root, "rev-parse", "--path-format=absolute", "--git-path", SuspensionName).Output()
+	if err != nil {
+		return "", fmt.Errorf("resolve the Git path %s: %w", SuspensionName, err)
+	}
+	return strings.TrimSpace(string(out)), nil
+}
+
+// Suspended reports whether the worktree that contains root holds published
+// suspension state, and returns that state's folder.
+func Suspended(root string) (bool, string, error) {
+	dir, err := SuspensionDir(root)
+	if err != nil || dir == "" {
+		return false, "", err
+	}
+	if _, err := os.Lstat(dir); errors.Is(err, fs.ErrNotExist) {
+		return false, dir, nil
+	} else if err != nil {
+		return false, dir, fmt.Errorf("inspect %s: %w", dir, err)
+	}
+	return true, dir, nil
+}
+
+// RequireNotSuspended rejects a worktree where govna suspend took AGENTS.md
+// out, so no command reads or rewrites the reduced contract. It passes outside
+// a Git worktree and when git is not on PATH.
+func RequireNotSuspended(root string) error {
+	suspended, _, err := Suspended(root)
+	if err != nil {
+		return fmt.Errorf("check for a suspended Govna: %w; run the command from a readable Git worktree", err)
+	}
+	if suspended {
+		return usererr.Errorf("Govna is suspended in this worktree; run govna resume to restore AGENTS.md, then retry")
+	}
+	return nil
+}
+
+// ReplaceFile atomically replaces the regular file at rel: it writes data to a
+// new temporary file in the same folder, syncs it, sets perm, and renames it
+// over rel, all through the contained root. It never writes through a link.
+func (a *Access) ReplaceFile(rel string, data []byte, perm fs.FileMode) error {
+	if err := a.Preflight(rel); err != nil {
+		return err
+	}
+	var suffix [8]byte
+	if _, err := rand.Read(suffix[:]); err != nil {
+		return err
+	}
+	tmp := path.Join(path.Dir(rel), fmt.Sprintf(".%s.govna-%x", path.Base(rel), suffix))
+	file, err := a.root.OpenFile(tmp, os.O_WRONLY|os.O_CREATE|os.O_EXCL, perm)
+	if err != nil {
+		return err
+	}
+	done := false
+	defer func() {
+		if !done {
+			a.root.Remove(tmp)
+		}
+	}()
+	if _, err := file.Write(data); err != nil {
+		file.Close()
+		return err
+	}
+	if err := file.Sync(); err != nil {
+		file.Close()
+		return err
+	}
+	if err := file.Close(); err != nil {
+		return err
+	}
+	if err := a.root.Chmod(tmp, perm); err != nil {
+		return err
+	}
+	if err := a.root.Rename(tmp, rel); err != nil {
+		return err
+	}
+	done = true
 	return nil
 }
 

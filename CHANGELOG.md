@@ -3,6 +3,7 @@
 | Version | Summary |
 |---------|---------|
 | Unreleased | |
+| 0.96.0 | AC118 Suspend and resume Govna in one worktree; trial plan rewrite |
 | 0.95.0 | AC117 Lean Package report printed by prep; fewer identifier rules; canon 0.132 |
 | 0.94.0 | AC116 Trim Four-Phase Workflow; prep comment on wrapped IEs; canon 0.131 |
 | 0.93.0 | AC115 Tools carry four rule groups; plan trims; canon 0.130 |

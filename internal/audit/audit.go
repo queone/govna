@@ -199,6 +199,10 @@ func Run(args []string, stdout, stderr io.Writer, cwd, programVersion string) in
 		fmt.Fprintln(stderr, err)
 		return 2
 	}
+	if err := repository.RequireNotSuspended(cwd); err != nil {
+		fmt.Fprintf(stderr, "audit: %v\n", err)
+		return 1
+	}
 	report, clean, err := inspect(cfg, cwd)
 	if err != nil {
 		fmt.Fprintf(stderr, "audit: %v\n", err)

@@ -558,3 +558,23 @@ func TestRemoveLastChildStopsBeforeWritingForAnUnsafeProfileFile(t *testing.T) {
 		t.Fatalf("stale profile code=%d stderr=%s", code, stderr.String())
 	}
 }
+
+func TestRemoveRefusesASuspendedWorktree(t *testing.T) {
+	root := fixture(t)
+	state, err := repository.SuspensionDir(root)
+	if err != nil || state == "" {
+		t.Fatalf("SuspensionDir = %q, %v", state, err)
+	}
+	if err := os.Mkdir(state, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	for _, args := range [][]string{{}, {"--child", "../child"}} {
+		var stdout, stderr bytes.Buffer
+		if code := Run(args, &stdout, &stderr, root, testProgramVersion); code != 1 || !strings.Contains(stderr.String(), "run govna resume") {
+			t.Fatalf("rm %v code=%d stderr=%q", args, code, stderr.String())
+		}
+		if out, _ := exec.Command("git", "-C", root, "status", "--porcelain", "--ignored").Output(); len(out) != 0 {
+			t.Fatalf("rm %v wrote files: %s", args, out)
+		}
+	}
+}

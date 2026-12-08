@@ -5,6 +5,7 @@ import (
 	"crypto/sha256"
 	"fmt"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -1412,5 +1413,28 @@ func TestApplyStopsOnPlanLineItCannotConform(t *testing.T) {
 	}
 	if got, err := os.ReadFile(filepath.Join(d, "plan.md")); err != nil || string(got) != plan {
 		t.Fatalf("plan.md changed: %q err=%v", got, err)
+	}
+}
+
+func TestApplyRefusesASuspendedWorktree(t *testing.T) {
+	d := t.TempDir()
+	if out, err := exec.Command("git", "-C", d, "init", "-q").CombinedOutput(); err != nil {
+		t.Fatalf("git init: %v: %s", err, out)
+	}
+	state, err := repository.SuspensionDir(d)
+	if err != nil || state == "" {
+		t.Fatalf("SuspensionDir = %q, %v", state, err)
+	}
+	if err := os.Mkdir(state, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	for _, args := range [][]string{{}, {"--child", "../child"}} {
+		_, stderr, code := runAt(t, d, args...)
+		if code != 1 || !strings.Contains(stderr, "run govna resume") {
+			t.Fatalf("apply %v code=%d stderr=%q", args, code, stderr)
+		}
+		if entries, _ := os.ReadDir(d); len(entries) != 1 {
+			t.Fatalf("apply %v wrote files: %d entries", args, len(entries))
+		}
 	}
 }

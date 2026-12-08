@@ -5,6 +5,7 @@ import (
 	"errors"
 	"io/fs"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"runtime"
 	"strings"
@@ -620,5 +621,74 @@ func TestHasUtilityFollowsEachStackSignal(t *testing.T) {
 				t.Errorf("HasUtility=%t, want %t", got, tc.want)
 			}
 		})
+	}
+}
+
+func suspensionRepo(t *testing.T) string {
+	t.Helper()
+	root := t.TempDir()
+	if out, err := exec.Command("git", "-C", root, "init", "-q").CombinedOutput(); err != nil {
+		t.Fatalf("git init: %v: %s", err, out)
+	}
+	return root
+}
+
+func TestRequireNotSuspended(t *testing.T) {
+	if err := RequireNotSuspended(t.TempDir()); err != nil {
+		t.Fatalf("outside a Git worktree: %v", err)
+	}
+	root := suspensionRepo(t)
+	if err := RequireNotSuspended(root); err != nil {
+		t.Fatalf("no state: %v", err)
+	}
+	dir, err := SuspensionDir(root)
+	if err != nil || !strings.HasSuffix(filepath.ToSlash(dir), "/.git/"+SuspensionName) {
+		t.Fatalf("SuspensionDir = %q, %v", dir, err)
+	}
+	if err := os.Mkdir(dir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := RequireNotSuspended(root); err == nil || !strings.Contains(err.Error(), "run govna resume") {
+		t.Fatalf("suspended: %v", err)
+	}
+	if err := RequireNotSuspended(filepath.Join(root, ".")); err == nil {
+		t.Fatal("suspended worktree passed")
+	}
+	t.Setenv("PATH", t.TempDir())
+	if err := RequireNotSuspended(root); err != nil {
+		t.Fatalf("without git on PATH: %v", err)
+	}
+}
+
+func TestReplaceFile(t *testing.T) {
+	root := t.TempDir()
+	if err := os.WriteFile(filepath.Join(root, "a.md"), []byte("old\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	access, err := Open(root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer access.Close()
+	if err := access.ReplaceFile("a.md", []byte("new\n"), 0o750); err != nil {
+		t.Fatal(err)
+	}
+	info, _ := os.Lstat(filepath.Join(root, "a.md"))
+	data, _ := os.ReadFile(filepath.Join(root, "a.md"))
+	if string(data) != "new\n" || info.Mode().Perm() != 0o750 {
+		t.Fatalf("replaced file = %q mode %o", data, info.Mode().Perm())
+	}
+	if err := os.Symlink("a.md", filepath.Join(root, "link.md")); err != nil {
+		t.Fatal(err)
+	}
+	if err := access.ReplaceFile("link.md", []byte("through\n"), 0o644); err == nil {
+		t.Fatal("ReplaceFile wrote through a link")
+	}
+	if data, _ := os.ReadFile(filepath.Join(root, "a.md")); string(data) != "new\n" {
+		t.Fatal("link target changed")
+	}
+	entries, _ := os.ReadDir(root)
+	if len(entries) != 2 {
+		t.Fatalf("temporary file left behind: %d entries", len(entries))
 	}
 }
