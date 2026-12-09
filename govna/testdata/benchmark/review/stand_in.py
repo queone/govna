@@ -2,6 +2,7 @@
 """Stand in for claude or codex in bench tests: log each call and print scripted output.
 
 STAND_IN names a JSON file: {"log": PATH, "mode": MODE, "answer": TEXT, "pid_file": PATH}.
+Each call logs its arguments, folder, stdin, settings file, and the folder's entries.
 The first argument is the agent name. Modes:
   ok         print a completed result with the answer
   error      Claude: is_error true with subtype success; Codex: turn.failed
@@ -24,9 +25,14 @@ def main():
         print(f"{agent} 0.0.0 (stand-in)")
         return
     plan = json.loads(Path(os.environ["STAND_IN"]).read_text())
+    settings = json.loads(Path(args[args.index("--settings") + 1]).read_text()) if "--settings" in args else None
+    cwd = Path.cwd()
+    listing = sorted(path.relative_to(cwd).as_posix() for path in cwd.glob("*/*" if (cwd / "source").is_dir() else "*"))
     with open(plan["log"], "a") as handle:
         handle.write(json.dumps({"agent": agent, "argv": args, "cwd": os.getcwd(), "stdin": sys.stdin.read(),
-                                 "memory_off": os.environ.get("CLAUDE_CODE_DISABLE_AUTO_MEMORY")}) + "\n")
+                                 "memory_off": os.environ.get("CLAUDE_CODE_DISABLE_AUTO_MEMORY"),
+                                 "settings": settings, "listing": listing,
+                                 "top": sorted(path.name for path in cwd.iterdir())}) + "\n")
     mode, answer = plan["mode"], plan.get("answer", "No issues.")
     if mode == "sleep":
         child = subprocess.Popen(["sleep", "60"])

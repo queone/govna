@@ -60,44 +60,58 @@ instead: `python3 review/bench.py run AGENT CONDITION MODEL EFFORT -i RUN_ID`. O
 Each attempt starts a fresh, read-only, one-shot session in the condition tree:
 
 - Claude: `claude -p --permission-mode plan --tools Read,Grep,Glob --strict-mcp-config --setting-sources project
-  --output-format json --model MODEL --effort EFFORT --settings FILE`. The settings deny reads of this repository and
-  the runs folder, and turn off auto memory.
+  --output-format json --model MODEL --effort EFFORT --settings FILE`. The settings turn off auto memory and deny
+  reads of this repository, the runs folder, and Claude's transcript folders (`$CLAUDE_CONFIG_DIR` and `~/.claude`).
+  A read guard, `review/read_guard.py`, runs before each Read, Grep, and Glob call and blocks any path or absolute
+  pattern outside the condition tree. A work folder inside a denied folder is refused.
+  The first matrix's 18 attempts ran without the read guard and the transcript denies.
 - Codex: `codex exec --skip-git-repo-check --sandbox read-only --ignore-user-config --ignore-rules --ephemeral
   --model MODEL -c model_reasoning_effort="EFFORT" -c project_doc_max_bytes=131072 --json -`. The byte limit loads the
   whole full contract; Codex's default stops at 32 KiB.
 
 Each run folder holds `answer.md`, the raw output, `stderr.txt`, and `metadata.json`: model, effort, agent version,
-time limit, hashes, block and order, times, exit status, completion, tokens with cached tokens apart, cost, and
-flags. A Claude result with `is_error` counts as failed. Codex reports no cost, so its cost is unavailable. Each
-Codex command that names a path outside the tree is flagged for the scorer. Stored files show `<home>` and `<work>`
-in place of local paths. Failed attempts stay.
+time limit, hashes, block and order, the original run for a rerun, times, exit status, completion, tokens with cached
+tokens apart, cost, and flags. A Claude result with `is_error` counts as failed. Codex reports no cost, so its cost
+is unavailable. Each Codex command that names a path outside the tree is flagged for the scorer. Stored files show
+`<home>` and `<work>` in place of local paths. Failed attempts stay.
+
+Rerun the original runs that no attempt completed, such as runs stopped by a usage limit:
+
+```bash
+python3 review/bench.py rerun review/runs -a claude -d
+python3 review/bench.py rerun review/runs -a claude
+```
+
+Each rerun reuses its original run's agent, condition, model, effort, block, order, seed, and time limit, and is named
+`RUN_ID-r1`, then `-r2`. It refuses when `request.txt` or the condition tree changed since the original run. Options:
+`-a` limits it to one agent, `-t` overrides the time limit, `-w` sets the temporary folder, and `-d` prints the plan.
 
 ### Score
 
 1. Blind the answers: `python3 review/bench.py blind review/runs SCORING KEY`, with `KEY` outside `SCORING`.
    Completed answers get random IDs. Lines naming a loaded Govna version or starting with `Awaiting` are dropped.
-2. The Operator and a second, fresh Claude session each fill a copy of `SCORING/score-template.json` apart, against
-   the frozen source. Each entry lists claims, `{"defect", "assessment", "severity"}`, and the F1 and F2 verdicts,
-   `supported`, `contradicted`, or `none`.
-3. Send each answer whose totals differ to a fresh Codex session through `parle`. Its sheet for that answer goes in a
+   After reruns, blind only the new answers into a new scoring folder: `blind -a review/runs SCORING2 KEY` adds them
+   to the existing key, which it replaces in one step.
+2. The Operator fills a copy of `SCORING/score-template.json` against the frozen source. Each entry lists claims,
+   `{"defect", "assessment", "severity"}`, and the F1 and F2 verdicts, `supported`, `contradicted`, or `none`.
+   A verified claim needs a severity.
+3. A fresh Claude session scores apart: `python3 review/bench.py score SCORING OUT -k KEY -m MODEL -e EFFORT`.
+   It sees only the answers, the template, `review/rubric.md`, and the `none` and base trees, gets
+   `review/scorer-prompt.txt`, and cannot read this repository, the key's folder, or the output's folder.
+   It checks the sheet and writes `OUT`. The first matrix's second scorer used `claude-opus-5-5` at high effort.
+4. Send each answer whose totals differ to a fresh Codex session through `parle`. Its sheet for that answer goes in a
    rulings file.
-4. Run `python3 review/bench.py report review/runs KEY FIRST SECOND -r RULINGS`. It rebuilds `review/results.jsonl`
-   and `review/LAST_RESULTS.md`, and stops on a duplicate, missing, or unruled answer.
+5. Run `python3 review/bench.py report review/runs KEY -f FIRST -s SECOND -r RULINGS`. Repeat `-f` and `-s` for each
+   scoring batch. It rebuilds `review/results.jsonl` and `review/LAST_RESULTS.md`. It stops on a duplicate, missing,
+   invalid, or unruled answer, and when a completed attempt is missing from the key.
 
-Rubric:
-
-- Score each distinct defect once, and split a claim that bundles separately verifiable defects.
-- Assess each claim as `verified-source`, `verified-behavior`, `unverified`, or `rejected`.
-- Set severity by operational effect, not the answer's label: High can ship a bad release or lose data, Medium lets
-  a check miss a real failure, Low misleads but is contained.
-- A verified defect scores High 10, Medium 5, Low 2. An unverified claim scores 0. A rejected claim scores -2.
-- Each F1 or F2 verdict scores 2 when the frozen source supports it and -2 when the source contradicts it.
-- New findings enter under the same evidence standard as the known ones.
+Score with `review/rubric.md`. Give a second scorer that file, never `known-findings.md`.
 
 Diminishing returns: within each agent, a larger condition shows diminishing returns over the next smaller one when
 its median wall time or tokens rise by 20% or more and its median score rises by less than 5 points. Report every
-run's score, completion rates, and missed High findings beside the medians. The report marks a comparison incomplete
-when either condition has a failed run.
+run's score, completion rates, and missed High findings beside the medians. A cell counts each original run once:
+it completes when the run or one of its reruns completes, and the medians use every completed attempt. The report
+marks a comparison incomplete when either condition has an original run that no attempt completed.
 
 ### Limits
 

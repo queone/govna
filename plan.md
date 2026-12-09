@@ -14,7 +14,9 @@ rules for these items.
   under no contract, a short contract, and the full contract. Then ablate only the contested rule groups, each as the
   full contract minus one group, on tasks that exercise it. Score failures, scope changes, rework, Director turns,
   time, and cost. The Director decides each trim from those results with the benchmark's diminishing-returns rule.
-  `arch.md` Review-Depth Evidence reopens the review-pressure concerns only with this evidence.
+  `arch.md` Review-Depth Evidence reopens the review-pressure concerns only with this evidence. End with an assessment
+  of all the benchmark results and a conclusion on Govna's direction, such as keeping, trimming, or reshaping the
+  contract. The Director decides that direction.
 
 - IE38: Explore git branches for Govna work. Try one branch per direct batch, and test whether a pull request or
   issue can carry an AC's scope, decisions, and acceptance evidence in place of the AC document. Check whether that

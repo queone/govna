@@ -3,6 +3,7 @@
 | Version | Summary |
 |---------|---------|
 | Unreleased | |
+| 0.96.3 | AC122 Rerun the seven failed Claude reviews; blind append, scorer, read guard |
 | 0.96.2 | AC120+AC121 Pilot harness; contract review benchmark with Claude and Codex |
 | 0.96.1 | AC119 Three self-review pilot tasks with hidden checks |
 | 0.96.0 | AC118 Suspend and resume Govna in one worktree; trial plan rewrite |

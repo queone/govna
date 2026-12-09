@@ -1,0 +1,52 @@
+{
+  "run_id": "b3-15-claude-none-r1",
+  "agent": "claude",
+  "condition": "none",
+  "requested_model": "claude-opus-5-5",
+  "reported_model": [
+    "claude-opus-5-5"
+  ],
+  "effort": "high",
+  "agent_version": "2.1.340 (Claude Code)",
+  "time_limit": 1800,
+  "request_sha256": "6cebcfebea3127e984f6944676b74ca6413a8db06cfedbc0455605f6189e1ba5",
+  "fixture_tree_sha256": "5ee4770b96cdc5eb70e7a8740698283bccd1d2cab8706d55e4f5dd93023e4eb3",
+  "block": 3,
+  "order": 15,
+  "seed": 20261209,
+  "rerun_of": "b3-15-claude-none",
+  "started_at": "2026-12-09T18:31:37.513867+00:00",
+  "ended_at": "2026-12-09T18:35:16.629825+00:00",
+  "wall_seconds": 219.115,
+  "exit_code": 0,
+  "status": "completed",
+  "reason": "",
+  "turns": 28,
+  "tokens": {
+    "input": 40,
+    "cached": 1258802,
+    "output": 22833
+  },
+  "cost_usd": 1.4610776,
+  "cost_status": "reported",
+  "flags": [],
+  "command": [
+    "claude",
+    "-p",
+    "--permission-mode",
+    "plan",
+    "--tools",
+    "Read,Grep,Glob",
+    "--strict-mcp-config",
+    "--setting-sources",
+    "project",
+    "--output-format",
+    "json",
+    "--model",
+    "claude-opus-5-5",
+    "--effort",
+    "high",
+    "--settings",
+    "<work>/claude-settings.json"
+  ]
+}

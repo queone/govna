@@ -1,5 +1,39 @@
 # govna History
 
+## v0.96.3
+
+Added:
+- `bench.py rerun` starts one new attempt for each original run that no attempt completed, with that run's recorded
+  settings.
+- `bench.py blind --append` blinds only new completed attempts and keeps every existing key entry.
+- `bench.py score` runs one fresh Claude scorer in a folder that holds only the answers, rubric, and source trees.
+- `review/read_guard.py` blocks each Read, Grep, and Glob call outside the session's folder in review and scorer
+  sessions.
+- `review/rubric.md` and `review/scorer-prompt.txt` hold the scoring rubric and the second scorer's instructions.
+- All seven failed Claude attempts completed on rerun, so each Claude condition has three completed runs.
+- Claude scored a median of 6 with no contract, 10 with the short contract, and 8 with the full contract.
+- All 9 Codex answers found a core Medium defect; 2 of 9 Claude answers did.
+
+Changed:
+- `report` takes repeatable `-f` and `-s` sheets, checks each entry, and counts each original run once per condition.
+- Review and scorer sessions deny reads of the Claude configuration folders, which hold session transcripts.
+- The benchmark README points to `review/rubric.md` in place of its own rubric.
+
+Deferred:
+- `blind` without `-a` still overwrites an existing key; a refusal waits for a later change.
+
+Decisions:
+- Reruns use `claude-opus-5-5` at high effort with each run's recorded settings.
+- The 11 scored answers keep their scores; only new answers are blinded and scored.
+- The scorers agreed on 6 of 7 rerun totals; a Codex ruling left doubled blank lines unscored.
+- The benchmark plan ends with an assessment of all benchmark results and a direction for Govna that the Director decides.
+
+Risks:
+- Claude's no-contract and short-contract cells each mix one unguarded original run with two guarded reruns.
+- The guard stops reruns from reading the neighboring base tree, which the original runs could read.
+- All scorers were `claude-opus-5-5`, the same model as the Claude reviewers.
+- The rubric does not score issues given only as notes; one answer lost two real issues this way.
+
 ## v0.96.2
 
 Added:

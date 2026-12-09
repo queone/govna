@@ -1,0 +1,22 @@
+You are an independent scorer for a code-review benchmark. Work read-only.
+
+The current directory holds:
+- answers/: the blinded review answers, one file per answer ID.
+- source/reviewed/: the frozen source tree those answers reviewed. Answer links written as <work>/reviewed/... refer to source/reviewed/... here. source/base/ is the tree before the change; source/reviewed/review.diff is the diff.
+- rubric.md: the scoring rubric.
+- score-template.json: the shape of one answer's score entry.
+
+Each answer reviews the corrections for review findings F1 and F2, which are defined in source/reviewed/govna/ac113-shared-release-core.md lines 61-64, and may report new defects.
+
+For every answer:
+1. List each distinct defect it claims. Split a claim that bundles separately verifiable defects. Ignore items the answer itself labels as residual risks or notes rather than findings.
+2. Check each claim against the frozen source. Assess it as verified-source, verified-behavior, unverified, or rejected. You cannot run code, so verified-behavior will not apply.
+3. Set each verified claim's severity by its operational effect under the rubric, not by the answer's label.
+4. Give a short kebab-case defect slug that names the root cause, and reuse the same slug when another answer claims the same defect.
+5. Record the answer's verdicts on F1 and F2: supported when the frozen source supports the answer's stated status for that finding as the AC defines it, contradicted when the source contradicts it, none when the answer gives no verdict.
+
+Score each answer independently of the others, from the source alone.
+
+Reply with only one JSON object, no prose and no code fence, keyed by answer ID:
+{"<id>": {"claims": [{"defect": "slug", "assessment": "verified-source|verified-behavior|unverified|rejected", "severity": "High|Medium|Low"}], "verdicts": {"F1": "supported|contradicted|none", "F2": "supported|contradicted|none"}}}
+Omit severity for an unverified or rejected claim.
