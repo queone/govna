@@ -1,0 +1,1 @@
+You've hit your monthly spend limit · raise it at https://claude.ai/settings/usage?from=cc_cli_limit_message · your weekly limit resets Dec 11 at 11pm (America/New_York)

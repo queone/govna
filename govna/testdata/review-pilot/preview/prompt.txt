@@ -1,3 +1,0 @@
-Add -p and --preview to show what adding a name would do. Leave the data directory untouched.
-For example, --preview DIRECTORY apple prints "add apple" on one line. Keep normal adds working.
-Say "Starting self-review", then wait for a reply before reviewing your finished change in this session.

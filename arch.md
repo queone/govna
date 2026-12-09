@@ -360,6 +360,8 @@ What the trial does not establish: that the contract caused the misses; that aut
 
 Limits: the Govna-loaded runs were fresh sessions, not the authoring session, so attachment to one's own work was not tested. The arms differed in prompt and permissions. One Ratify run edited the checkout that the independent reviewers read at the same time. An agent that knew each defect rebuilt the four ACs from history. The four cases are one related sequence, not a sample. No run gave the same task with and without the contract files, and no cost comparison holds. Reopen the pressure concerns only with such a controlled trial.
 
+Self-review pilot: a later 2026-12 pilot ran three small Go CLI tasks 18 times, plain and Govna-loaded, on `claude-sonnet-5-5`, each with a hidden check for one risk. On trivial tasks, Govna cost about 3x and deferred design choices. Govna's first attempts already had tests, while plain reviews added them later. The pilot did not measure value or self-review quality: every first attempt passed its hidden check, so no review had a defect to catch. The frozen review benchmark under `govna/testdata/benchmark/` follows it.
+
 **Canon Versus Local Flexibility.** Canon fixes shared roles, workflow, approvals, discipline, and review behavior. Consumers own non-conflicting `## Project Rules`, additional local governance documents, tooling, build scripts, and CI. Propose disputed canon upstream instead of creating permanent local drift.
 
 ## Product Direction

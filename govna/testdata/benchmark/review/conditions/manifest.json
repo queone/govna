@@ -1,0 +1,31 @@
+{
+  "common_add": ["review.diff"],
+  "governance_only": [
+    "AGENTS.md",
+    "govna/README.md",
+    "govna/ac-template.md",
+    "govna/audit.md",
+    "govna/build-release.md",
+    "govna/canon-maintenance.md",
+    "govna/development-cycle.md",
+    "govna/development-guidelines.md",
+    "govna/roles.md"
+  ],
+  "conditions": {
+    "none": {},
+    "short": {
+      "AGENTS.md": "short-AGENTS.md"
+    },
+    "full": {
+      "AGENTS.md": "full/AGENTS.md",
+      "govna/README.md": "full/govna/README.md",
+      "govna/ac-template.md": "full/govna/ac-template.md",
+      "govna/audit.md": "full/govna/audit.md",
+      "govna/build-release.md": "full/govna/build-release.md",
+      "govna/canon-maintenance.md": "full/govna/canon-maintenance.md",
+      "govna/development-cycle.md": "full/govna/development-cycle.md",
+      "govna/development-guidelines.md": "full/govna/development-guidelines.md",
+      "govna/roles.md": "full/govna/roles.md"
+    }
+  }
+}

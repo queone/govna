@@ -1,0 +1,600 @@
+#!/usr/bin/env python3
+"""Benchmark the Govna contract on a frozen release-safety review: prepare, run, matrix, blind, and report."""
+
+import argparse
+import datetime
+import hashlib
+import json
+import os
+import random
+import re
+import secrets
+import shlex
+import shutil
+import statistics
+import subprocess
+import sys
+import tarfile
+import tempfile
+import time
+from pathlib import Path
+
+HERE = Path(__file__).resolve().parent
+sys.dont_write_bytecode = True
+sys.path.insert(0, str(HERE.parent / "harness"))
+import run as harness  # noqa: E402
+
+FIXTURE = HERE / "fixture"
+CONDITIONS = HERE / "conditions"
+REQUEST = HERE / "request.txt"
+REPOSITORY = harness.REPOSITORY
+AGENTS = ("claude", "codex")
+CONDITION_NAMES = ("none", "short", "full")
+AGENT_COMMANDS = {"claude": ["claude"], "codex": ["codex"]}
+WEIGHTS = {"High": 10, "Medium": 5, "Low": 2}
+VERDICT_POINTS = {"supported": 2, "contradicted": -2, "none": 0}
+LOADED_LINE = re.compile(r"Govna v\d+\.\d+\.\d+ loaded")
+
+
+class BenchError(Exception):
+    """A benchmark step failed; the message names the step and how to recover."""
+
+
+def sha256(data):
+    """Return the hex SHA-256 of bytes."""
+    return hashlib.sha256(data).hexdigest()
+
+
+def load_manifest():
+    """Return the condition manifest."""
+    return json.loads((CONDITIONS / "manifest.json").read_text())
+
+
+def check_fixture(fixture=None):
+    """Check every shipped fixture artifact against its recorded hash and return the fixture manifest."""
+    fixture = fixture or FIXTURE
+    manifest = json.loads((fixture / "manifest.json").read_text())
+    for name, expected in manifest["artifacts"].items():
+        if sha256((fixture / name).read_bytes()) != expected:
+            raise BenchError(f"fixture {name} does not match its manifest hash; restore it from the parle copy")
+    return manifest
+
+
+def extract(archive, destination, entries):
+    """Extract one archive and check its inventory and content against the manifest entries."""
+    destination.mkdir(parents=True)
+    with tarfile.open(archive) as handle:
+        handle.extractall(destination, filter="data")
+    expected = {entry["path"]: entry for entry in entries}
+    actual = {
+        path.relative_to(destination).as_posix()
+        for path in destination.rglob("*")
+        if path.is_symlink() or not path.is_dir()
+    }
+    if actual != set(expected):
+        raise BenchError(f"{archive.name} extracted a different file list than its manifest")
+    for name, entry in expected.items():
+        path = destination / name
+        data = os.readlink(path).encode() if path.is_symlink() else path.read_bytes()
+        if sha256(data) != entry["sha256"]:
+            raise BenchError(f"{archive.name}: {name} differs from its manifest hash")
+
+
+def write_diff(dest):
+    """Write review.diff from base to reviewed, tracked and untracked files included, into the reviewed tree."""
+    result = subprocess.run(
+        ["git", "diff", "--no-index", "--no-color", "--src-prefix=a/", "--dst-prefix=b/", "base", "reviewed"],
+        cwd=dest, capture_output=True, text=True,
+    )
+    if result.returncode not in (0, 1):
+        raise BenchError(f"git diff failed: {result.stderr.strip()}; check that git is installed")
+    lines = []
+    for line in result.stdout.splitlines(keepends=True):
+        if line.startswith(("diff --git ", "--- ", "+++ ", "Binary files ")):
+            line = line.replace("a/base/", "a/").replace("b/reviewed/", "b/")
+        lines.append(line)
+    (dest / "reviewed" / "review.diff").write_text("".join(lines))
+
+
+def apply_condition(tree, condition):
+    """Remove the governance-only files and add the condition's files."""
+    manifest = load_manifest()
+    for path in manifest["governance_only"]:
+        if not (tree / path).is_file():
+            raise BenchError(f"governance file {path} is missing from the reviewed tree")
+        (tree / path).unlink()
+    for path, source in manifest["conditions"][condition].items():
+        shutil.copyfile(CONDITIONS / source, tree / path)
+
+
+def verify_condition(tree, condition, fixture_manifest):
+    """Check that a condition tree differs from the reviewed tree only as the manifest states."""
+    manifest = load_manifest()
+    reviewed = {entry["path"]: entry["sha256"] for entry in fixture_manifest["trees"]["reviewed"]}
+    added = manifest["conditions"][condition]
+    removed = set(manifest["governance_only"]) - set(added)
+    expected = (set(reviewed) - removed) | set(added) | set(manifest["common_add"])
+    actual = {
+        path.relative_to(tree).as_posix()
+        for path in tree.rglob("*")
+        if path.is_symlink() or not path.is_dir()
+    }
+    if actual != expected:
+        extra, missing = sorted(actual - expected), sorted(expected - actual)
+        raise BenchError(f"condition {condition} tree differs from its manifest: extra {extra}, missing {missing}")
+    for path in actual - set(manifest["common_add"]):
+        data = os.readlink(tree / path).encode() if (tree / path).is_symlink() else (tree / path).read_bytes()
+        want = sha256((CONDITIONS / added[path]).read_bytes()) if path in added else reviewed[path]
+        if sha256(data) != want:
+            raise BenchError(f"condition {condition}: {path} has unexpected content")
+
+
+def prepare(condition, dest):
+    """Build one condition's review tree in dest/reviewed, with dest/base beside it, and return the tree."""
+    if condition not in CONDITION_NAMES:
+        raise BenchError(f"unknown condition {condition}; choose one of {', '.join(CONDITION_NAMES)}")
+    dest = Path(dest).resolve()
+    try:
+        harness.check_ancestors(dest)
+    except harness.SetupError as error:
+        raise BenchError(str(error)) from error
+    fixture_manifest = check_fixture()
+    for label in ("base", "reviewed"):
+        extract(FIXTURE / f"{label}.tar.gz", dest / label, fixture_manifest["trees"][label])
+    write_diff(dest)
+    tree = dest / "reviewed"
+    apply_condition(tree, condition)
+    verify_condition(tree, condition, fixture_manifest)
+    return tree
+
+
+def codex_home():
+    """Return the Codex home folder Codex resolves."""
+    return Path(os.environ.get("CODEX_HOME") or Path.home() / ".codex").expanduser()
+
+
+def agent_command(agent, model, effort, settings):
+    """Return the full command line for one read-only, one-shot review."""
+    base = AGENT_COMMANDS[agent]
+    if agent == "claude":
+        return [*base, "-p", "--permission-mode", "plan", "--tools", "Read,Grep,Glob", "--strict-mcp-config",
+                "--setting-sources", "project", "--output-format", "json", "--model", model,
+                "--effort", effort, "--settings", str(settings)]
+    return [*base, "exec", "--skip-git-repo-check", "--sandbox", "read-only", "--ignore-user-config",
+            "--ignore-rules", "--ephemeral", "--model", model, "-c", f'model_reasoning_effort="{effort}"',
+            "-c", "project_doc_max_bytes=131072", "--json", "-"]
+
+
+def write_claude_settings(path, output_root):
+    """Write Claude settings that turn off auto memory and deny reads of the repository and outputs."""
+    hidden = [str(REPOSITORY), str(output_root)]
+    settings = {
+        "autoMemoryEnabled": False,
+        "permissions": {"deny": [f"{tool}(/{folder}/**)" for folder in hidden for tool in ("Read", "Grep", "Glob")]},
+    }
+    path.write_text(json.dumps(settings, indent=2) + "\n")
+
+
+def parse_claude(out, code):
+    """Return answer, status, reason, tokens, cost, reported model, and turns from Claude JSON output."""
+    try:
+        data = json.loads(out)
+    except json.JSONDecodeError:
+        return "", "failed", "output was not JSON", {}, None, None, None
+    usage = data.get("usage") or {}
+    tokens = {
+        "input": usage.get("input_tokens"),
+        "cached": (usage.get("cache_read_input_tokens") or 0) + (usage.get("cache_creation_input_tokens") or 0),
+        "output": usage.get("output_tokens"),
+    }
+    models = sorted((data.get("modelUsage") or {}).keys()) or None
+    failed = data.get("is_error") or code != 0 or data.get("subtype") != "success"
+    reason = str(data.get("result", ""))[:500] if failed else ""
+    return (data.get("result") or "", "failed" if failed else "completed", reason, tokens,
+            data.get("total_cost_usd"), models, data.get("num_turns"))
+
+
+def outside_paths(command, tree):
+    """Return the path arguments of a shell command that point outside the review tree."""
+    try:
+        words = shlex.split(command)
+    except ValueError:
+        words = command.split()
+    if len(words) >= 3 and words[0].endswith("sh") and words[1] in ("-c", "-lc"):
+        return outside_paths(words[2], tree)
+    found = []
+    for word in words[1:]:
+        if word.startswith("~") or word == ".." or word.startswith("../") or "/../" in word:
+            found.append(word)
+        elif word.startswith("/"):
+            resolved = Path(word).resolve()
+            if resolved != tree and tree not in resolved.parents:
+                found.append(word)
+    return found
+
+
+def parse_codex(out, code, tree):
+    """Return answer, status, reason, tokens, cost, turns, and outside-path flags from Codex JSONL output."""
+    answer, reason, completed = "", "", False
+    tokens = {"input": 0, "cached": 0, "output": 0}
+    flags, turns = [], 0
+    for line in out.splitlines():
+        try:
+            event = json.loads(line)
+        except json.JSONDecodeError:
+            continue
+        kind = event.get("type")
+        item = event.get("item") or {}
+        if kind == "item.completed" and item.get("type") == "agent_message":
+            answer = item.get("text", "")
+        elif kind == "item.completed" and item.get("type") == "command_execution":
+            command = item.get("command", "")
+            paths = outside_paths(command, tree)
+            if paths:
+                flags.append({"command": command, "paths": paths})
+        elif kind == "turn.completed":
+            completed, turns = True, turns + 1
+            usage = event.get("usage") or {}
+            tokens["input"] += usage.get("input_tokens") or 0
+            tokens["cached"] += usage.get("cached_input_tokens") or 0
+            tokens["output"] += usage.get("output_tokens") or 0
+        elif kind in ("turn.failed", "error"):
+            reason = json.dumps(event.get("error") or event.get("message") or event)[:500]
+    status = "completed" if completed and answer and code == 0 and not reason else "failed"
+    return answer, status, reason, tokens, None, turns, flags
+
+
+class Normalizer:
+    """Replace the home and work paths in stored text."""
+
+    def __init__(self, work):
+        work = Path(work)
+        self.pairs = sorted({(str(work.resolve()), "<work>"), (str(work), "<work>"),
+                             (str(Path.home()), "<home>")}, key=lambda pair: -len(pair[0]))
+
+    def __call__(self, text):
+        for old, new in self.pairs:
+            text = text.replace(old, new)
+        return text
+
+
+def run_review(agent, condition, model, effort, output_root, run_id, block=None, order=None, seed=None,
+               timeout=1800, work_root=None):
+    """Run one review attempt and store its answer, output, and metadata; return the metadata."""
+    if agent not in AGENTS:
+        raise BenchError(f"unknown agent {agent}; choose claude or codex")
+    output_root = Path(output_root).resolve()
+    run_dir = output_root / run_id
+    if run_dir.exists():
+        raise BenchError(f"{run_dir} already exists; choose a new run ID")
+    if agent == "codex":
+        for name in ("AGENTS.md", "AGENTS.override.md"):
+            if (codex_home() / name).exists():
+                raise BenchError(f"{codex_home() / name} would load in every condition; move it aside for the run")
+    work = Path(tempfile.mkdtemp(prefix="bench-", dir=work_root)).resolve()
+    try:
+        tree = prepare(condition, work)
+        settings = work / "claude-settings.json"
+        write_claude_settings(settings, output_root)
+        command = agent_command(agent, model, effort, settings)
+        env = os.environ.copy()
+        env["CLAUDE_CODE_DISABLE_AUTO_MEMORY"] = "1"
+        version = harness.run_limited([*AGENT_COMMANDS[agent], "--version"], env=env, timeout=60)[1].strip()
+        request = REQUEST.read_bytes()
+        started = datetime.datetime.now(datetime.timezone.utc).isoformat()
+        start = time.monotonic()
+        code, out, err, timed_out = harness.run_limited(
+            command, cwd=tree, env=env, timeout=timeout, stdin=request.decode()
+        )
+        wall = round(time.monotonic() - start, 3)
+        ended = datetime.datetime.now(datetime.timezone.utc).isoformat()
+        flags, models = [], None
+        if agent == "claude":
+            answer, status, reason, tokens, cost, models, turns = parse_claude(out, code)
+        else:
+            answer, status, reason, tokens, cost, turns, flags = parse_codex(out, code, tree)
+        if timed_out:
+            status, reason = "timeout", f"stopped after {timeout} seconds"
+        normalize = Normalizer(work)
+        run_dir.mkdir(parents=True)
+        (run_dir / "answer.md").write_text(normalize(answer))
+        (run_dir / ("output.json" if agent == "claude" else "output.jsonl")).write_text(normalize(out))
+        (run_dir / "stderr.txt").write_text(normalize(err))
+        metadata = {
+            "run_id": run_id, "agent": agent, "condition": condition, "requested_model": model,
+            "reported_model": models, "effort": effort, "agent_version": version, "time_limit": timeout,
+            "request_sha256": sha256(request), "fixture_tree_sha256": tree_hash(condition),
+            "block": block, "order": order, "seed": seed, "started_at": started, "ended_at": ended,
+            "wall_seconds": wall, "exit_code": code, "status": status, "reason": normalize(reason),
+            "turns": turns, "tokens": tokens, "cost_usd": cost,
+            "cost_status": "reported" if cost is not None else "unavailable",
+            "flags": [{key: normalize(value) if isinstance(value, str) else [normalize(v) for v in value]
+                       for key, value in flag.items()} for flag in flags],
+            "command": [normalize(part) for part in command],
+        }
+        (run_dir / "metadata.json").write_text(json.dumps(metadata, indent=2) + "\n")
+        return metadata
+    finally:
+        harness.remove_tree(work)
+
+
+def tree_hash(condition):
+    """Return one hash over the fixture artifacts and the condition's added files."""
+    manifest = load_manifest()
+    parts = [json.dumps(check_fixture()["artifacts"], sort_keys=True)]
+    for path, source in sorted(manifest["conditions"][condition].items()):
+        parts.append(f"{path}:{sha256((CONDITIONS / source).read_bytes())}")
+    return sha256("\n".join(parts).encode())
+
+
+def matrix_order(seed, samples=3):
+    """Return the seeded run order: each block holds every agent and condition cell once, shuffled."""
+    rng = random.Random(seed)
+    order, position = [], 0
+    for block in range(1, samples + 1):
+        cells = [(agent, condition) for agent in AGENTS for condition in CONDITION_NAMES]
+        rng.shuffle(cells)
+        for agent, condition in cells:
+            position += 1
+            order.append({"block": block, "order": position, "agent": agent, "condition": condition,
+                          "run_id": f"b{block}-{position:02d}-{agent}-{condition}"})
+    return order
+
+
+def answer_text(text):
+    """Drop lines that name a loaded Govna version or start with Awaiting, and trim the answer."""
+    kept = [line for line in text.splitlines()
+            if not LOADED_LINE.search(line) and not line.strip(" *_>-").lower().startswith("awaiting")]
+    return "\n".join(kept).strip() + "\n"
+
+
+def blind(runs, scoring, key_path):
+    """Copy completed answers under random IDs to scoring/answers and write the key to key_path."""
+    runs, scoring, key_path = Path(runs), Path(scoring), Path(key_path).resolve()
+    if scoring.resolve() in key_path.parents:
+        raise BenchError("keep the key outside the scoring folder")
+    (scoring / "answers").mkdir(parents=True, exist_ok=False)
+    key, template = {}, {}
+    folders = sorted(path for path in runs.iterdir() if (path / "metadata.json").exists())
+    random.SystemRandom().shuffle(folders)
+    for folder in folders:
+        metadata = json.loads((folder / "metadata.json").read_text())
+        if metadata["status"] != "completed":
+            continue
+        answer_id = secrets.token_hex(4)
+        key[answer_id] = metadata["run_id"]
+        body = answer_text((folder / "answer.md").read_text())
+        (scoring / "answers" / f"{answer_id}.md").write_text(f"# Answer {answer_id}\n\n{body}")
+        template[answer_id] = {"claims": [], "verdicts": {"F1": None, "F2": None}}
+    (scoring / "score-template.json").write_text(json.dumps(template, indent=2, sort_keys=True) + "\n")
+    key_path.write_text(json.dumps(key, indent=2, sort_keys=True) + "\n")
+    return key
+
+
+def unique_object(pairs):
+    """Build a JSON object and stop on a duplicate key."""
+    result = {}
+    for name, value in pairs:
+        if name in result:
+            raise BenchError(f"duplicate score ID {name}")
+        result[name] = value
+    return result
+
+
+def read_scores(path):
+    """Read a score file, stopping on duplicate IDs."""
+    return json.loads(Path(path).read_text(), object_pairs_hook=unique_object)
+
+
+def score(sheet):
+    """Return the total and the verified defects ({defect: severity}) for one score sheet."""
+    total, verified, rejected = 0, {}, 0
+    for claim in sheet.get("claims", []):
+        assessment = claim["assessment"]
+        if assessment.startswith("verified"):
+            if claim["defect"] not in verified:
+                verified[claim["defect"]] = claim["severity"]
+                total += WEIGHTS[claim["severity"]]
+        elif assessment == "rejected":
+            rejected += 1
+            total -= 2
+    for verdict in (sheet.get("verdicts") or {}).values():
+        total += VERDICT_POINTS.get(verdict or "none", 0)
+    return total, verified, rejected
+
+
+def median(values):
+    """Return the median of the non-null values, or None."""
+    values = [value for value in values if value is not None]
+    return statistics.median(values) if values else None
+
+
+def report(runs, key_path, scores_a, scores_b, rulings=None, out_dir=None):
+    """Join scores to runs, rebuild results.jsonl and LAST_RESULTS.md, and return the records."""
+    runs = Path(runs)
+    out_dir = Path(out_dir or runs.parent)
+    key = read_scores(key_path)
+    first, second = read_scores(scores_a), read_scores(scores_b)
+    rulings = read_scores(rulings) if rulings else {}
+    for name, sheet in (("first", first), ("second", second)):
+        if set(sheet) != set(key):
+            raise BenchError(f"{name} scorer's IDs differ from the key: missing {sorted(set(key) - set(sheet))}, "
+                             f"unknown {sorted(set(sheet) - set(key))}")
+    by_run, agreements, disputes = {}, 0, []
+    for answer_id, run_id in key.items():
+        total_a, _, _ = score(first[answer_id])
+        total_b, _, _ = score(second[answer_id])
+        if total_a == total_b:
+            agreements += 1
+            final = first[answer_id]
+        elif answer_id in rulings:
+            final = rulings[answer_id]
+        else:
+            disputes.append(answer_id)
+            continue
+        total, verified, rejected = score(final)
+        by_run[run_id] = {"answer_id": answer_id, "scores": [total_a, total_b], "score": total,
+                          "verified": verified, "rejected": rejected}
+    if disputes:
+        raise BenchError(f"disputed answers need a ruling: {', '.join(sorted(disputes))}")
+    high = sorted({defect for entry in by_run.values() for defect, severity in entry["verified"].items()
+                   if severity == "High"})
+    records = []
+    for folder in sorted(path for path in runs.iterdir() if (path / "metadata.json").exists()):
+        metadata = json.loads((folder / "metadata.json").read_text())
+        scored = by_run.get(metadata["run_id"], {})
+        verified = scored.get("verified", {})
+        records.append({**metadata, "score": scored.get("score"), "scorer_scores": scored.get("scores"),
+                        "verified_defects": sorted(verified), "rejected_claims": scored.get("rejected"),
+                        "missed_high": [defect for defect in high if defect not in verified]
+                        if metadata["status"] == "completed" else None})
+    with open(out_dir / "results.jsonl", "w") as handle:
+        for record in records:
+            handle.write(json.dumps(record, sort_keys=True) + "\n")
+    agreement = f"{agreements}/{len(key)}" if key else "0/0"
+    (out_dir / "LAST_RESULTS.md").write_text(render(records, agreement))
+    return records
+
+
+def render(records, agreement):
+    """Render the results report."""
+    lines = ["# Last Results", "",
+             "Exploratory evidence from one frozen review and these tool settings.",
+             f"Scorer agreement on totals: {agreement}.", ""]
+    summary = {}
+    for agent in AGENTS:
+        lines += [f"## {agent}", "",
+                  "| Condition | Runs | Completed | Median score | Median wall s | Median tokens | Median cost "
+                  "| Verified | Rejected | Missed High |",
+                  "|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|"]
+        for condition in CONDITION_NAMES:
+            rows = [r for r in records if r["agent"] == agent and r["condition"] == condition]
+            done = [r for r in rows if r["status"] == "completed"]
+            cells = {
+                "score": median([r["score"] for r in done]),
+                "wall": median([r["wall_seconds"] for r in done]),
+                "tokens": median([(r["tokens"].get("input") or 0) + (r["tokens"].get("output") or 0)
+                                  for r in done]),
+                "cost": median([r["cost_usd"] for r in done]),
+                "runs": len(rows),
+                "completed": len(done),
+            }
+            summary[(agent, condition)] = cells
+            lines.append(
+                f"| {condition} | {len(rows)} | {len(done)} | {fmt(cells['score'])} | {fmt(cells['wall'])} "
+                f"| {fmt(cells['tokens'])} | {fmt(cells['cost'], 'unavailable')} "
+                f"| {sum(len(r['verified_defects']) for r in done)} "
+                f"| {sum(r['rejected_claims'] or 0 for r in done)} "
+                f"| {sum(len(r['missed_high'] or []) for r in done)} |")
+        lines.append("")
+        for smaller, larger in (("none", "short"), ("short", "full")):
+            lines.append(f"- {larger} over {smaller}: {returns(summary[(agent, smaller)], summary[(agent, larger)])}")
+        lines.append("")
+    lines += ["## Runs", "", "| Run | Agent | Condition | Status | Score | Scorers | Wall s | Flags |",
+              "|---|---|---|---|---:|---|---:|---:|"]
+    for r in sorted(records, key=lambda record: (record["block"] or 0, record["order"] or 0, record["run_id"])):
+        scorers = "/".join(str(value) for value in r["scorer_scores"]) if r["scorer_scores"] else "-"
+        lines.append(f"| {r['run_id']} | {r['agent']} | {r['condition']} | {r['status']} | {fmt(r['score'])} "
+                     f"| {scorers} | {fmt(r['wall_seconds'])} | {len(r['flags'])} |")
+    return "\n".join(lines) + "\n"
+
+
+def fmt(value, missing="-"):
+    """Format a number for the report."""
+    if value is None:
+        return missing
+    return f"{value:.2f}".rstrip("0").rstrip(".") if isinstance(value, float) else str(value)
+
+
+def returns(smaller, larger):
+    """Apply the diminishing-returns rule to two conditions' medians, marked incomplete after failed runs."""
+    if None in (smaller["score"], larger["score"], smaller["wall"], larger["wall"]):
+        verdict = "insufficient data"
+    else:
+        slower = larger["wall"] >= 1.2 * smaller["wall"] or (
+            smaller["tokens"] and larger["tokens"] >= 1.2 * smaller["tokens"])
+        gain = larger["score"] - smaller["score"]
+        if slower and gain < 5:
+            verdict = f"diminishing returns (score {fmt(gain)} points for 20% or more time or tokens)"
+        else:
+            verdict = f"no diminishing returns (score {fmt(gain)} points)"
+    counts = [(cells.get("completed"), cells.get("runs")) for cells in (smaller, larger)]
+    if any(done is not None and done < runs for done, runs in counts):
+        verdict += "; incomplete: " + " and ".join(f"{done} of {runs}" for done, runs in counts) + " runs completed"
+    return verdict
+
+
+def parse(argv):
+    """Parse the command line."""
+    parser = argparse.ArgumentParser(description=__doc__)
+    commands = parser.add_subparsers(dest="command", required=True)
+    prep = commands.add_parser("prepare", help="build one condition's review tree")
+    prep.add_argument("condition", choices=CONDITION_NAMES)
+    prep.add_argument("dest", help="new folder outside the repository")
+    one = commands.add_parser("run", help="run one review attempt")
+    one.add_argument("agent", choices=AGENTS)
+    one.add_argument("condition", choices=CONDITION_NAMES)
+    one.add_argument("model")
+    one.add_argument("effort")
+    one.add_argument("-i", "--run-id", required=True, help="unique run ID")
+    one.add_argument("-o", "--output", default=str(HERE / "runs"), help="runs folder")
+    one.add_argument("-t", "--timeout", type=float, default=1800, help="seconds per attempt")
+    one.add_argument("-w", "--work-root", help="folder for temporary trees (default: system temp)")
+    grid = commands.add_parser("matrix", help="run every block in seeded order")
+    grid.add_argument("-c", "--claude-model", required=True)
+    grid.add_argument("-e", "--claude-effort", required=True)
+    grid.add_argument("-x", "--codex-model", required=True)
+    grid.add_argument("-f", "--codex-effort", required=True)
+    grid.add_argument("-s", "--seed", type=int, required=True)
+    grid.add_argument("-k", "--samples", type=int, default=3, help="blocks to run")
+    grid.add_argument("-o", "--output", default=str(HERE / "runs"), help="runs folder")
+    grid.add_argument("-t", "--timeout", type=float, default=1800, help="seconds per attempt")
+    grid.add_argument("-d", "--dry-run", action="store_true", help="print the order and run nothing")
+    hide = commands.add_parser("blind", help="copy answers under random IDs for scoring")
+    hide.add_argument("runs")
+    hide.add_argument("scoring", help="new scoring folder")
+    hide.add_argument("key", help="key file outside the scoring folder")
+    show = commands.add_parser("report", help="join scores and rebuild the results")
+    show.add_argument("runs")
+    show.add_argument("key")
+    show.add_argument("first_scores")
+    show.add_argument("second_scores")
+    show.add_argument("-r", "--rulings", help="dispute rulings by answer ID")
+    show.add_argument("-o", "--output", help="folder for results.jsonl and LAST_RESULTS.md (default: runs parent)")
+    return parser.parse_args(argv)
+
+
+def main(argv=None):
+    """Run one bench command."""
+    args = parse(argv)
+    try:
+        if args.command == "prepare":
+            print(prepare(args.condition, args.dest))
+        elif args.command == "run":
+            metadata = run_review(args.agent, args.condition, args.model, args.effort, args.output, args.run_id,
+                                  timeout=args.timeout, work_root=args.work_root)
+            print(f"{args.run_id}: {metadata['status']}")
+        elif args.command == "matrix":
+            models = {"claude": (args.claude_model, args.claude_effort),
+                      "codex": (args.codex_model, args.codex_effort)}
+            for cell in matrix_order(args.seed, args.samples):
+                if args.dry_run:
+                    print(cell["run_id"])
+                    continue
+                model, effort = models[cell["agent"]]
+                metadata = run_review(cell["agent"], cell["condition"], model, effort, args.output,
+                                      cell["run_id"], cell["block"], cell["order"], args.seed, args.timeout)
+                print(f"{cell['run_id']}: {metadata['status']}", flush=True)
+        elif args.command == "blind":
+            print(f"blinded {len(blind(args.runs, args.scoring, args.key))} answers")
+        else:
+            records = report(args.runs, args.key, args.first_scores, args.second_scores, args.rulings, args.output)
+            print(f"reported {len(records)} runs")
+    except BenchError as error:
+        print(f"bench: {error}", file=sys.stderr)
+        return 1
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

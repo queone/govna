@@ -9,10 +9,14 @@ rules for these items.
 
 ### Open
 
-- IE29: Explore whether the Govna contract weakens an agent's review of its own work, with a controlled pilot:
-  3 tasks, each with a hidden test or a planted defect fixed before the run, and 3 headless runs of each task with
-  and without the contract files, 18 sessions in all. Give both arms one neutral task prompt and the same user-level
-  settings, and give the Govna arm a fixed approval script. Run the pilot in a consumer-shaped scratch repository, so
-  no Govna wording leaks into the plain arm. Record whether each run catches the defect, plus tokens, turns, time,
-  and unrequested writes. `arch.md` Review-Depth Evidence reopens the review-pressure concerns only with this trial;
-  a mode that only tells the agent to ignore the contract is not a true comparison.
+- IE29: Extend the contract benchmark in `govna/testdata/benchmark/` before trimming any rule. Add an unseen review
+  and a realistic implementation task with a cross-session handoff and a release decision, run with Claude and Codex
+  under no contract, a short contract, and the full contract. Then ablate only the contested rule groups, each as the
+  full contract minus one group, on tasks that exercise it. Score failures, scope changes, rework, Director turns,
+  time, and cost. The Director decides each trim from those results with the benchmark's diminishing-returns rule.
+  `arch.md` Review-Depth Evidence reopens the review-pressure concerns only with this evidence.
+
+- IE38: Explore git branches for Govna work. Try one branch per direct batch, and test whether a pull request or
+  issue can carry an AC's scope, decisions, and acceptance evidence in place of the AC document. Check whether that
+  retires release-batch rules or adds branch, merge, and cleanup rules plus Director git commands. Measure it in the
+  IE29 implementation task.

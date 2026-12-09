@@ -1,5 +1,45 @@
 # govna History
 
+## v0.96.2
+
+Added:
+- `govna/testdata/benchmark/harness/run.py` runs one headless `claude` session on a task with a fixed reply script,
+  saves the first attempt, and grades each copy.
+- `govna/testdata/benchmark/review/bench.py` runs a frozen release-safety review from `parle` under three conditions:
+  no contract, a short contract, and the full contract.
+- Each condition runs with Claude and with Codex in a fresh, read-only, one-shot session.
+- `bench.py` blinds the answers, joins two scorers' sheets and any rulings, and rebuilds `results.jsonl`
+  and `LAST_RESULTS.md`.
+- The first matrix recorded 18 attempts; 11 completed, and both scorers agreed on all 11 totals.
+- Codex scored a median of 23 with no contract and with the short contract, and 21 with the full contract.
+- The full contract used 66% more Codex tokens than the short contract, which meets the diminishing-returns rule.
+
+Changed:
+- The pilot harness and the `deduplicate` task move from `govna/testdata/review-pilot/` to `govna/testdata/benchmark/`.
+- `arch.md` records the toy pilot: on trivial tasks Govna cost about 3x, and no review had a defect to catch.
+
+Removed:
+- The `preview` and `export` pilot tasks and the pilot README, because the toy pilot gave a null catch rate.
+
+Deferred:
+- Realistic implementation and handoff tasks, then rule-group ablations, come before any rule trim.
+- Reruns of the seven Claude attempts that failed on the spend limit wait for a later matrix.
+
+Decisions:
+- The review fixture is copied unchanged from `parle` commit `f1236add7f4fc059d2103f5643f168726d2b9032`.
+- The full condition is a canon v0.132.0 snapshot; a later canon gets a new condition folder.
+- Codex runs set `project_doc_max_bytes=131072` to load the whole contract, and refuse while `$CODEX_HOME` holds
+  `AGENTS.md`.
+- Claude runs deny reads of this repository and the output folder, and turn off auto memory.
+- The Operator and a fresh Claude session score apart; a fresh Codex session rules on each disputed total.
+- Failed attempts stay in the results, and the report marks a comparison incomplete when a condition has one.
+
+Risks:
+- Claude's comparison is incomplete: one run each for no contract and the short contract, and none for the full one.
+- Both scorers were `claude-opus-5-5`, so their agreement can be correlated.
+- Codex's read-only sandbox can read files outside the tree; the run flags show each such command.
+- One frozen review gives exploratory evidence only; it cannot measure scope control, handoffs, or release safety.
+
 ## v0.96.1
 
 Added:
