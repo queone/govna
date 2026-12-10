@@ -639,7 +639,6 @@ func TestRetiredReminderRulesStayOutOfEveryContract(t *testing.T) {
 		"- Size each AC to its change by the rules in `govna/ac-template.md`.\n",
 		"testability, and restated or oversized AC text during Audit.\n",
 		"- Complete every mid-implementation decision change in one pass across files",
-		"- Report successful routine gates only when they materially affect confidence.\n",
 		"- Always report failures and skipped required gates.\n",
 	}
 	contracts := map[string]string{"AGENTS.md": readSourceForLanguageTest(t, "AGENTS.md")}
@@ -667,71 +666,23 @@ func TestRetiredReminderRulesStayOutOfEveryContract(t *testing.T) {
 	}
 }
 
-func TestReplyLimitsFollowPlainLanguage(t *testing.T) {
-	limits := []string{
-		"Apply these limits to chat replies only.",
-		"Use one term for each concept.",
-		"Use the active voice.",
-		"Use the passive voice only when the actor is unknown or unimportant.",
-		"Keep each sentence that tells the reader to act to 20 words or fewer.",
-		"Keep every other sentence to 25 words or fewer.",
-		"Exempt code, commands, paths, identifiers, quoted text, and fixed lines that other AGENTS.md rules require from these limits.",
-	}
-	placement := "- Pair each necessary Govna label with its plain-language meaning at first use in a document.\n\n" +
-		"### STE Replies\n\n- " + strings.Join(limits, "\n- ") + "\n\n" +
-		"Note: these limits borrow from Simplified Technical English (ASD-STE100), and they supplement `### Plain Language` and `## Review Style` instead of replacing them.\n\n" +
-		"### Chat Format\n"
-	for _, path := range agentsRewrittenPaths {
-		content := readSourceForLanguageTest(t, path)
-		if count := strings.Count(content, "### STE Replies\n"); count != 1 {
-			t.Errorf("%s reply-limits group count=%d, want 1", path, count)
-		}
-		if !strings.Contains(content, placement) {
-			t.Errorf("%s does not carry the reply limits directly after Plain Language", path)
-		}
-	}
-	_, projectRules, ok := strings.Cut(readSourceForLanguageTest(t, "AGENTS.md"), "\n## Project Rules\n")
-	if !ok {
-		t.Fatal("AGENTS.md omits the Project Rules boundary")
-	}
-	if strings.Contains(projectRules, "### STE Replies") {
-		t.Error("AGENTS.md keeps a local reply-limits copy in Project Rules")
-	}
-}
-
-// chatFormatRules lists, in order, the AGENTS.md rules that shape the lines,
-// lists, characters, and step-by-step pacing of a chat reply.
+// chatFormatRules lists, in order, the AGENTS.md chat rules that stay in
+// canon because each one numbers or paces what the Director acts on.
 var chatFormatRules = []string{
 	"Apply these rules to chat replies only.",
-	"Start each prose sentence on a new line.",
-	"Keep each prose line to about 120 characters or fewer.",
-	"Break a longer prose sentence at a clause boundary within the limit, such as after a comma, semicolon, or colon.",
-	"Break a longer prose sentence at the last space within the limit when no clause boundary fits.",
-	"Indent each later line of a list item to the item's text.",
 	"Number the items of each list that the Director may act on, such as questions, options, findings, and decisions.",
 	"Use the `## Review Style` finding identifiers instead of list numbers wherever Review Style assigns them.",
-	"Restart list numbers in each reply.",
-	"Leave narrative bullets unnumbered.",
-	"Use plain ASCII characters.",
-	"Show a status as `pending`, `done`, `blocked`, `-`, `[x]`, or `[ ]` instead of a decorative glyph or emoji.",
 	"Give one step per reply when the Director asks to go step by step.",
 	"Wait for the Director's result before giving the next step.",
-	"Extend the `### STE Replies` exemptions to these rules.",
-	"Exempt tables, headings, and URLs from these rules too.",
 }
-
-// chatFormatNote states what the chat line rules cannot control.
-const chatFormatNote = "Note: an agent cannot see the terminal width, so a terminal narrower than 120 columns can still wrap a line inside a phrase. Sentence and clause breaks make each source line easier to read, but they cannot control those extra wraps. A renderer that joins single line breaks reflows the paragraph to the terminal width."
 
 // acGroupingRules keeps related straightforward work in one AC.
 const acGroupingRules = "- Keep related straightforward changes together in one AC.\n" +
 	"- Recommend an AC split only when the parts have independent objectives, risks, or release timing, or exceed practical inline capacity.\n"
 
-func TestChatFormatFollowsReplyLimits(t *testing.T) {
-	group := "Note: these limits borrow from Simplified Technical English (ASD-STE100), and they supplement `### Plain Language` and `## Review Style` instead of replacing them.\n\n" +
-		"### Chat Format\n\n- " + strings.Join(chatFormatRules, "\n- ") + "\n\n" + chatFormatNote + "\n\n### Session Entry\n"
-	paste := "- Paste the literal output in a code block when the Director asks to see a file or command output.\n" +
-		"- Place any summary after the literal output instead of in its place.\n"
+func TestChatFormatFollowsPlainLanguage(t *testing.T) {
+	group := "- Pair each necessary Govna label with its plain-language meaning at first use in a document.\n\n" +
+		"### Chat Format\n\n- " + strings.Join(chatFormatRules, "\n- ") + "\n\n### Session Entry\n"
 	codeNonTrivial := "- Treat every non-trivial change as AC-first work unless the Director explicitly overrides it.\n"
 	nonTrivial := map[string]string{
 		"AGENTS.md": codeNonTrivial,
@@ -744,10 +695,7 @@ func TestChatFormatFollowsReplyLimits(t *testing.T) {
 			t.Errorf("%s chat-format group count=%d, want 1", path, count)
 		}
 		if !strings.Contains(content, group) {
-			t.Errorf("%s does not carry exactly the chat-format rules and note between the reply limits and Session Entry", path)
-		}
-		if count := strings.Count(content, paste); count != 1 {
-			t.Errorf("%s literal-output summary rule count=%d, want 1 directly after the literal-output rule", path, count)
+			t.Errorf("%s does not carry exactly the kept chat-format rules between Plain Language and Session Entry", path)
 		}
 		if count := strings.Count(content, nonTrivial[path]+acGroupingRules); count != 1 {
 			t.Errorf("%s AC grouping rules count=%d, want 1 directly after the non-trivial-change rule", path, count)
@@ -760,6 +708,109 @@ func TestChatFormatFollowsReplyLimits(t *testing.T) {
 		if secondAction.MatchString(rule) {
 			t.Errorf("chat-format rule contains a second action: %s", rule)
 		}
+	}
+}
+
+// chatOnlyRulesOutOfCanon lists, by owning file, the rules that shape only a
+// chat reply and that personal agent preferences now carry instead of canon.
+var chatOnlyRulesOutOfCanon = map[string][]string{
+	"AGENTS.md": {
+		"Open each response with the answer, finding, open question, or one-sentence note on what you're about to do.",
+		"Use terse flat bullets.",
+		"Skip preambles, recaps, and implication walk-throughs.",
+		"Never paste a structured deliverable's full body in chat.",
+		"Quote at most short, targeted snippets from a written file when discussing a specific change.",
+		"Place any summary after the literal output instead of in its place.",
+		"Apply these limits to chat replies only.",
+		"Use one term for each concept.",
+		"Use the active voice.",
+		"Use the passive voice only when the actor is unknown or unimportant.",
+		"Keep each sentence that tells the reader to act to 20 words or fewer.",
+		"Keep every other sentence to 25 words or fewer.",
+		"Exempt code, commands, paths, identifiers, quoted text, and fixed lines that other AGENTS.md rules require from these limits.",
+		"Start each prose sentence on a new line.",
+		"Keep each prose line to about 120 characters or fewer.",
+		"Break a longer prose sentence at a clause boundary within the limit, such as after a comma, semicolon, or colon.",
+		"Break a longer prose sentence at the last space within the limit when no clause boundary fits.",
+		"Indent each later line of a list item to the item's text.",
+		"Restart list numbers in each reply.",
+		"Leave narrative bullets unnumbered.",
+		"Use plain ASCII characters.",
+		"Show a status as `pending`, `done`, `blocked`, `-`, `[x]`, or `[ ]` instead of a decorative glyph or emoji.",
+		"Extend the `### STE Replies` exemptions to these rules.",
+		"Exempt tables, headings, and URLs from these rules too.",
+		"Suppress routine repository labels, phase labels, phase mechanics, expected skips, duplicated status, and expected no-action confirmations.",
+		"Report suppressed workflow details only when exceptional or actionable.",
+		"Keep independently useful results, corrections, findings, and risks in separate bullets.",
+		`Skip "What's in it", "Main conclusion", and "Next steps" headers unless asked.`,
+		"Skip settled repo mechanics in completions, including governance structure and contract conventions.",
+		"Default to plain text.",
+		"Use tables or richer structure only when content clearly benefits.",
+		"Note skipped checks only when the omission is unusual or affects confidence.",
+		"Report successful routine gates only when they materially affect confidence.",
+		"Color `Verified:`, `Red-teamed:`, and `Not checked:` cyan only when the response channel explicitly supports native color or ANSI color and color is enabled.",
+	},
+	"govna/roles.md": {
+		"Place a sole self-review item on its heading line.",
+		"Use terse flat bullets for multiple self-review items.",
+		"Use one-line acknowledgments for trivial signals.",
+	},
+}
+
+// chatOnlyTextOutOfCanon lists the heading and notes that left canon with the
+// chat-only rules.
+var chatOnlyTextOutOfCanon = []string{
+	"### STE Replies",
+	"Note: these limits borrow from Simplified Technical English",
+	"Note: an agent cannot see the terminal width",
+}
+
+// chatRulesKeptInCanon lists, by owning file, the reply rules that stay in
+// canon because they name the Director, carry workflow evidence, or point at
+// the owning sections.
+var chatRulesKeptInCanon = map[string][]string{
+	"AGENTS.md": append([]string{
+		"Report each written deliverable with a one-paragraph chat summary plus the file path.",
+		"Paste the literal output in a code block when the Director asks to see a file or command output.",
+		"Always report failures and skipped required gates.",
+	}, chatFormatRules...),
+	"govna/roles.md": {
+		"Follow `AGENTS.md` `## Review Style` and `## Interaction Mode`.",
+	},
+}
+
+func TestChatOnlyRulesStayOutOfCanon(t *testing.T) {
+	for _, p := range dedupProfiles() {
+		t.Run(p.name, func(t *testing.T) {
+			files, err := Render(p.config)
+			if err != nil {
+				t.Fatal(err)
+			}
+			for path, rules := range chatOnlyRulesOutOfCanon {
+				content := fileText(t, files, path)
+				for _, rule := range rules {
+					if strings.Contains(content, rule) {
+						t.Errorf("%s still carries the chat-only rule %q", path, rule)
+					}
+				}
+				for _, text := range chatOnlyTextOutOfCanon {
+					if strings.Contains(content, text) {
+						t.Errorf("%s still carries the chat-only text %q", path, text)
+					}
+				}
+			}
+			for path, rules := range chatRulesKeptInCanon {
+				content := fileText(t, files, path)
+				for _, rule := range rules {
+					if count := countRuleInstruction(content, rule); count != 1 {
+						t.Errorf("%s kept rule count=%d, want 1: %s", path, count, rule)
+					}
+				}
+			}
+		})
+	}
+	if strings.Contains(readSourceForLanguageTest(t, "AGENTS.md"), "### STE Replies") {
+		t.Error("AGENTS.md keeps a local reply-limits copy")
 	}
 }
 
@@ -1734,11 +1785,6 @@ var stateEachRuleOnceRules = map[string][]string{
 		"Open each finding above Nit with what could go wrong for the product, its users, or the work.",
 		"Follow each such effect with the cause, the evidence, and a recommendation or the applied correction.",
 		"Remain in Refine when the checklist finds a gap.",
-		"Default to plain text.",
-		"Color `Verified:`, `Red-teamed:`, and `Not checked:` cyan only when the response channel explicitly supports native color or ANSI color and color is enabled.",
-		"Keep each sentence that tells the reader to act to 20 words or fewer.",
-		"Keep every other sentence to 25 words or fewer.",
-		"Place any summary after the literal output instead of in its place.",
 		"Keep related straightforward changes together in one AC.",
 		"Recommend an AC split only when the parts have independent objectives, risks, or release timing, or exceed practical inline capacity.",
 	},

@@ -1,5 +1,35 @@
 # govna History
 
+## v0.97.0
+
+Added:
+- `AGENTS.md` `### Canon Maintenance` requires each canon change to list the canon version files
+  and the next canon version in its scope.
+- `TestChatOnlyRulesStayOutOfCanon` fails when a removed rule returns to any rendered profile.
+
+Changed:
+- Canon rises to v0.133.0.
+- `### Chat Format` keeps five rules: its scope, numbered Director-actionable lists, finding identifiers,
+  and two step-by-step rules.
+- `arch.md` says canon `AGENTS.md` exceeds the 32 KiB Codex default, with no canon version and no size.
+
+Removed:
+- Canon `AGENTS.md` drops 34 chat-only rules: six in `## Interaction Mode`, all seven of `### STE Replies`,
+  eleven in `### Chat Format`, and ten in `## Review Style`.
+- Canon `govna/roles.md` drops three chat-only rules on self-review layout and one-line acknowledgments.
+
+Decisions:
+- A rule that shapes only the chat belongs in a personal agent preference file; this reverses the v0.55.0 decision.
+- A chat rule that names the Director stays in canon, because the Director is a contract term.
+- Other adopters get no replacement for the removed rules.
+- The rules on skipped checks and routine gates leave canon;
+  "Always report failures and skipped required gates." stays.
+- The canon version rule lives in `AGENTS.md`,
+  because agents read `govna/canon-maintenance.md` only before completing a canon change.
+
+Risks:
+- An adopter without personal preferences loses the reply word limits, line breaks, and plain-ASCII rules.
+
 ## v0.96.4
 
 Added:

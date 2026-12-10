@@ -29,3 +29,19 @@ rules for these items.
   issue can carry an AC's scope, decisions, and acceptance evidence in place of the AC document. Check whether that
   retires release-batch rules or adds branch, merge, and cleanup rules plus Director git commands. Measure it in the
   IE29 implementation task.
+
+- IE39: Lower the line limit from 120 to 110 characters in every place that states or checks it. The places are
+  the `AGENTS.md` templates under `internal/canon/assets/`, the `plan.md` check in
+  `internal/canon/assets/build-scan/plan-check.sh` and the rendered `build.sh`, the release-section and `plan.md`
+  rules in the `build-release.md`, `development-cycle.md`, and `editing-cycle.md` templates,
+  `govna/canon-spec.md`, the layout hint in `internal/audit/audit.go`, the tests that quote the rule text, and the
+  benchmark starter files. Rewrap each governed file that then fails the check. Consumers get the limit from
+  their next render. The Director asked for it on 2026-12-10, to be built after the gavel trial ends.
+
+- IE41: Trim the contract's review rules once `parle` does their work by default. `parle` v0.17.0 puts fixed,
+  strict review rules in every request header. Planned next are a form of `ask` that attaches the working tree's
+  diff, one that attaches the plan with default questions, and a report of changed agent memory files. After
+  those ship, list each rule that only repeats what `parle` now does, and remove it or point it at `parle`. Look
+  first at `### Consultation`, the adversarial review rules of Audit, Implement, and Ratify, and the self-review
+  rules in `govna/roles.md`. Keep each rule that decides whether a review happens, and each rule for a
+  repository whose `## Project Rules` names another tool. Gavel plans the same trim of its own review rules.

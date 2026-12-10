@@ -40,9 +40,6 @@ Note: prefer wording that is easiest for an LLM to follow, while staying simple 
 
 ## Interaction Mode
 
-- Open each response with the answer, finding, open question, or one-sentence note on what you're about to do.
-- Use terse flat bullets.
-- Skip preambles, recaps, and implication walk-throughs.
 - Create files only after explicit user authorization — including draft files, scratch scripts, scaffolding, and config tweaks.
 - Make the smallest change that satisfies the request once authorized.
 - Surface assumptions, ambiguities, and missing context before any direction-changing action.
@@ -52,11 +49,8 @@ Note: prefer wording that is easiest for an LLM to follow, while staying simple 
 - Reserve third-person `the Director` for rules and records.
 - Ask the Director for each decision as a direct question with a recommendation.
 - Place each structured deliverable (AC, plan, doc draft, scope card) in its target file.
-- Never paste a structured deliverable's full body in chat.
 - Report each written deliverable with a one-paragraph chat summary plus the file path.
-- Quote at most short, targeted snippets from a written file when discussing a specific change.
 - Paste the literal output in a code block when the Director asks to see a file or command output.
-- Place any summary after the literal output instead of in its place.
 
 ### Plain Language
 
@@ -64,38 +58,13 @@ Note: prefer wording that is easiest for an LLM to follow, while staying simple 
 - Lead with the concrete problem, effect, or decision in plain language.
 - Pair each necessary Govna label with its plain-language meaning at first use in a document.
 
-### STE Replies
-
-- Apply these limits to chat replies only.
-- Use one term for each concept.
-- Use the active voice.
-- Use the passive voice only when the actor is unknown or unimportant.
-- Keep each sentence that tells the reader to act to 20 words or fewer.
-- Keep every other sentence to 25 words or fewer.
-- Exempt code, commands, paths, identifiers, quoted text, and fixed lines that other AGENTS.md rules require from these limits.
-
-Note: these limits borrow from Simplified Technical English (ASD-STE100), and they supplement `### Plain Language` and `## Review Style` instead of replacing them.
-
 ### Chat Format
 
 - Apply these rules to chat replies only.
-- Start each prose sentence on a new line.
-- Keep each prose line to about 120 characters or fewer.
-- Break a longer prose sentence at a clause boundary within the limit, such as after a comma, semicolon, or colon.
-- Break a longer prose sentence at the last space within the limit when no clause boundary fits.
-- Indent each later line of a list item to the item's text.
 - Number the items of each list that the Director may act on, such as questions, options, findings, and decisions.
 - Use the `## Review Style` finding identifiers instead of list numbers wherever Review Style assigns them.
-- Restart list numbers in each reply.
-- Leave narrative bullets unnumbered.
-- Use plain ASCII characters.
-- Show a status as `pending`, `done`, `blocked`, `-`, `[x]`, or `[ ]` instead of a decorative glyph or emoji.
 - Give one step per reply when the Director asks to go step by step.
 - Wait for the Director's result before giving the next step.
-- Extend the `### STE Replies` exemptions to these rules.
-- Exempt tables, headings, and URLs from these rules too.
-
-Note: an agent cannot see the terminal width, so a terminal narrower than 120 columns can still wrap a line inside a phrase. Sentence and clause breaks make each source line easier to read, but they cannot control those extra wraps. A renderer that joins single line breaks reflows the paragraph to the terminal width.
 
 ### Session Entry
 
@@ -525,22 +494,12 @@ Note: this rule does not prohibit batching independent commands.
 - Summarize the settled AC scope in at most one line of an Implement completion report.
 - Report every change that differs from or adds to the settled AC.
 - Focus completion summaries on changed behavior, material verification, findings, corrections, residual risks, and Director decisions.
-- Suppress routine repository labels, phase labels, phase mechanics, expected skips, duplicated status, and expected no-action confirmations.
-- Report suppressed workflow details only when exceptional or actionable.
-- Keep independently useful results, corrections, findings, and risks in separate bullets.
-- Skip "What's in it", "Main conclusion", and "Next steps" headers unless asked.
 - Never prescribe commit, push, or release actions in Ratify.
 
 Note: the Director triggers those actions; Ratify names what is pending.
-- Skip settled repo mechanics in completions, including governance structure and contract conventions.
-- Default to plain text.
-- Use tables or richer structure only when content clearly benefits.
-- Note skipped checks only when the omission is unusual or affects confidence.
-- Report successful routine gates only when they materially affect confidence.
 - Always report failures and skipped required gates.
 - Present architectural decisions to the director as: a recommendation when one viable option exists; two bounded options plus a recommendation when two exist; the best two plus a one-line note on the rest when more than two exist.
 - Include the three-part self-review structure (Verified / Red-teamed / Not checked) defined in `govna/roles.md` in every substantial completion report except a clean Ratify report and a Package report.
-- Color `Verified:`, `Red-teamed:`, and `Not checked:` cyan only when the response channel explicitly supports native color or ANSI color and color is enabled.
 - Report Package with the lines that `./build.sh prep` prints, with `<reason>` replaced by the version reason.
 - Add a line before `Run below to release:` only for a change after the Package evidence beyond Package's own writes, or for a check that needs the Director.
 - Add nothing after the release command in a Package report.
