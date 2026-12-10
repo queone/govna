@@ -1,5 +1,25 @@
 # govna History
 
+## v0.98.0
+
+Changed:
+- The `plan.md` line limit drops from 120 to 110 characters in the Go check and every rendered build script.
+- The `history.md` release-section line rule drops from 120 to 110 characters.
+- `govna apply` wraps an over-long `plan.md` line at 110 characters.
+- `govna apply` never breaks a `plan.md` line where the next piece would start a code fence.
+- The audit hint, `govna/canon-spec.md`, and `README.md` state 110.
+- Both `plan.md` templates and this repository's `plan.md` fit 110 characters.
+- Canon rises to v0.134.0.
+
+Decisions:
+- The benchmark files under `govna/testdata/benchmark/` stay at 120, because they record an ended benchmark.
+- Existing `history.md` sections keep their lines.
+- The code-fence fix ships with the limit change, because a lower limit wraps more lines.
+
+Risks:
+- An adopter whose `plan.md` holds a line of 111 to 120 characters fails its build until it is rewrapped.
+- `apply` leaves a line long when its only break point sits before a code fence; the plan check reports it.
+
 ## v0.97.0
 
 Added:

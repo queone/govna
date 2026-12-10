@@ -102,7 +102,8 @@ func TestPlanProblemsNameEachDefect(t *testing.T) {
 	cases := []struct {
 		name, plan, want string
 	}{
-		{"long prose", head + strings.Repeat("a ", 60) + "b\n", "plan.md:9: line has 121 characters"},
+		{"long prose", head + strings.Repeat("a ", 55) + "b\n", "plan.md:9: line has 111 characters"},
+		{"long multibyte prose", head + strings.Repeat("é ", 55) + "é\n", "plan.md:9: line has 111 characters"},
 		{"loose item", "# w Plan\n\n## Ideas To Explore\n\n- IE1: x\n\n### Deferred\n\n### Open\n", "plan.md:5: IE item sits outside"},
 		{"missing open", "# w Plan\n\n## Ideas To Explore\n\n### Deferred\n", "plan.md:3: ## Ideas To Explore lacks ### Open"},
 		{"open first", "# w Plan\n\n## Ideas To Explore\n\n### Open\n\n### Deferred\n", "plan.md:7: ### Deferred follows ### Open"},
@@ -118,7 +119,8 @@ func TestPlanProblemsNameEachDefect(t *testing.T) {
 		})
 	}
 	pass := head + "- IE1: " + strings.Repeat("z", 130) + "\n\n- IE2: x\n  → govna/ac1-" + strings.Repeat("p", 130) + ".md\n\n```\n" +
-		strings.Repeat("q ", 61) + "\n```\n\n" + strings.Repeat("é", 120) + "\n"
+		strings.Repeat("q ", 56) + "\n```\n\n" + strings.Repeat("é", 110) + "\n\n" +
+		strings.Repeat("a ", 54) + "ab\n\n" + strings.Repeat("é ", 54) + "éé\n"
 	if got := PlanProblems(Code, []byte(pass)); len(got) != 0 {
 		t.Fatalf("exempt lines failed: %v", got)
 	}
@@ -180,10 +182,37 @@ func TestConformPlanIgnoresFencedHeadings(t *testing.T) {
 	}
 }
 
+// TestConformPlanNeverWrapsIntoACodeFence checks that wrapping never starts a
+// line with a run of three backticks or tildes, which would turn the items
+// after it into fenced code that the plan check skips.
+func TestConformPlanNeverWrapsIntoACodeFence(t *testing.T) {
+	for _, run := range []string{"~~~", "```", "~~~~ info"} {
+		t.Run(run, func(t *testing.T) {
+			long := "- IE1: " + strings.Repeat("word ", 20) + "ab " + run
+			plan := "# w Plan\n\n## Ideas To Explore\n\n### Deferred\n\n### Open\n\n" + long + "\n\n- IE2: " + strings.Repeat("a ", 55) + "b\n"
+			got, _, changed := ConformPlan(Code, []byte(plan), []byte("# w Architecture\n"))
+			if !changed {
+				t.Fatalf("over-long line was not wrapped:\n%s", got)
+			}
+			for line := range strings.SplitSeq(string(got), "\n") {
+				if _, _, _, ok := fenceLine(line); ok {
+					t.Fatalf("wrapping started a code fence with %q:\n%s", line, got)
+				}
+			}
+			if problems := PlanProblems(Code, got); len(problems) != 0 {
+				t.Fatalf("conformed plan fails: %v\n%s", problems, got)
+			}
+			if strings.Join(planWords(plan), " ") != strings.Join(planWords(string(got)), " ") {
+				t.Fatalf("wrapping changed the words:\n%s", got)
+			}
+		})
+	}
+}
+
 // TestConformPlanWrapsAfterAnOversizedWord checks that a leading word longer
 // than the limit gets an exempt line of its own and the prose after it wraps.
 func TestConformPlanWrapsAfterAnOversizedWord(t *testing.T) {
-	url := "https://example.com/" + strings.Repeat("u", 120)
+	url := "https://example.com/" + strings.Repeat("u", 110)
 	plan := "# w Plan\n\n## Ideas To Explore\n\n### Deferred\n\n### Open\n\n- IE1: " + url + " " + strings.Repeat("prose ", 30) + "end.\n"
 	got, _, changed := ConformPlan(Code, []byte(plan), []byte("# w Architecture\n"))
 	if !changed || !strings.Contains(string(got), "- IE1: "+url+"\n  prose ") {
@@ -201,7 +230,7 @@ func TestConformPlanWrapsAfterAnOversizedWord(t *testing.T) {
 // the opening mark, as long or longer, closes a fenced block.
 func TestPlanProblemsMatchFencesByMarkAndLength(t *testing.T) {
 	head := "# w Plan\n\n## Ideas To Explore\n\n### Deferred\n\n### Open\n\n"
-	long := strings.Repeat("a ", 60) + "b\n"
+	long := strings.Repeat("a ", 55) + "b\n"
 	for _, inside := range []string{"````\n```\n" + long + "````\n", "~~~\n```\n" + long + "~~~\n", "```\n``` info\n" + long + "```\n"} {
 		if got := PlanProblems(Code, []byte(head+inside)); len(got) != 0 {
 			t.Errorf("fenced long line failed: %v\n%s", got, inside)

@@ -1538,7 +1538,7 @@ func buildAC(report Report, path string, validation validationOutcome) string {
 	if len(layout) > 0 {
 		b.WriteString("### plan.md layout to conform\n\n")
 		for _, f := range layout {
-			fmt.Fprintf(&b, "- `%s` — bring it to the layout in the cycle document's `## Notes`: lines within 120 characters, IE items under `### Deferred` or `### Open`, one blank line between items%s; keep every word and each item's order. The file otherwise stays the repository's own (`%s`).\n", f.Path, layoutDirection(report), f.Classification)
+			fmt.Fprintf(&b, "- `%s` — bring it to the layout in the cycle document's `## Notes`: lines within 110 characters, IE items under `### Deferred` or `### Open`, one blank line between items%s; keep every word and each item's order. The file otherwise stays the repository's own (`%s`).\n", f.Path, layoutDirection(report), f.Classification)
 		}
 		b.WriteString("\n")
 	}

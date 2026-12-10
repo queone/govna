@@ -120,21 +120,24 @@ func TestRenderedPlanCheckPerStack(t *testing.T) {
 	pass := map[string]string{
 		"conforming":        head + "- IE1: One.\n  Two.\n",
 		"single token":      head + "- IE1: " + strings.Repeat("t", 130) + "\n",
-		"pointer only":      head + "- IE1: x\n  → govna/ac1-" + strings.Repeat("p", 120) + ".md\n",
-		"fenced line":       head + "```\n" + strings.Repeat("f ", 60) + "f\n```\n",
-		"nested fence":      head + "````\n```\n" + strings.Repeat("n ", 60) + "n\n````\n",
-		"multibyte at 120":  head + strings.Repeat("é", 120) + "\n",
+		"pointer only":      head + "- IE1: x\n  → govna/ac1-" + strings.Repeat("p", 110) + ".md\n",
+		"fenced line":       head + "```\n" + strings.Repeat("f ", 55) + "f\n```\n",
+		"nested fence":      head + "````\n```\n" + strings.Repeat("n ", 55) + "n\n````\n",
+		"multibyte at 110":  head + strings.Repeat("é", 110) + "\n",
+		"prose at 110":      head + strings.Repeat("a ", 54) + "ab\n",
+		"multibyte prose":   head + strings.Repeat("é ", 54) + "éé\n",
 		"conformed old one": "",
 	}
 	old := "# widget Plan\n\n## Ideas To Explore\n\n- IE1: " + strings.Repeat("word ", 30) + "end.\n"
 	fail := map[string]string{
-		"121 characters": head + strings.Repeat("a ", 60) + "b\n",
+		"111 characters": head + strings.Repeat("a ", 55) + "b\n",
+		"multibyte 111":  head + strings.Repeat("é ", 55) + "é\n",
 		"loose item":     "# widget Plan\n\n## Ideas To Explore\n\n- IE1: x\n\n### Deferred\n\n### Open\n",
 		"missing open":   "# widget Plan\n\n## Ideas To Explore\n\n### Deferred\n",
 		"open first":     "# widget Plan\n\n## Ideas To Explore\n\n### Open\n\n### Deferred\n",
 		"split pointer":  head + "- IE1: x →\n  govna/ac1-a.md\n",
 		"old layout":     old,
-		"after nested":   head + "````\n```\n````\n" + strings.Repeat("a ", 60) + "b\n",
+		"after nested":   head + "````\n```\n````\n" + strings.Repeat("a ", 55) + "b\n",
 	}
 	for name, runPlan := range planCheckStacks() {
 		t.Run(name, func(t *testing.T) {

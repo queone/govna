@@ -2238,7 +2238,7 @@ _bare_id_check() {
 
 # --- plan.md check (one fragment in every build script) ---
 # Checks plan.md against the cycle document's `## Notes`: each line holds at
-# most 120 characters unless it sits in a fenced code block or the text after
+# most 110 characters unless it sits in a fenced code block or the text after
 # its indentation, list marker, and IE label is one word or one AC pointer; no
 # line ends with the pointer arrow; `## Ideas To Explore` holds `### Deferred`,
 # then `### Open`, and every IE item sits under one of them.
@@ -2278,13 +2278,13 @@ _plan_scan() {
     {
       rest = $0
       chars = length($0) - gsub(/[\200-\277]/, "", rest)
-      if (chars > 120) {
+      if (chars > 110) {
         rest = $0
         sub(/^[ \t]*/, "", rest)
         sub(/^[-*+] /, "", rest)
         sub(/^IE[0-9]+: /, "", rest)
         if (index(rest, " ") && rest !~ /^→ govna\/ac[0-9]+-[^ ]+\.md$/)
-          problem(NR, "line has " chars " characters; wrap it at a space within 120 characters")
+          problem(NR, "line has " chars " characters; wrap it at a space within 110 characters")
       }
       if ($0 ~ /→[ \t]*$/) problem(NR, "line ends with →; keep → and its pointer path on one line")
     }

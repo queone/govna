@@ -8,7 +8,7 @@ import (
 )
 
 // PlanLineLimit is the most characters a plan.md line may hold.
-const PlanLineLimit = 120
+const PlanLineLimit = 110
 
 const (
 	ideasHeading      = "## Ideas To Explore"
@@ -344,8 +344,8 @@ func wrapPlanLines(lines []string) []string {
 // wrapPlanLine breaks line at the last space that keeps each piece within
 // PlanLineLimit. It never breaks inside the indentation, list marker, or IE
 // label, before the first word, between → and its path, or where the next
-// piece would start a list item or heading. A list item continues two spaces
-// deeper than its marker.
+// piece would start a list item, heading, or code fence. A list item continues
+// two spaces deeper than its marker.
 func wrapPlanLine(line string) []string {
 	trimmed := strings.TrimLeft(line, " \t")
 	indent := line[:len(line)-len(trimmed)]
@@ -368,7 +368,7 @@ func wrapPlanLine(line string) []string {
 				continue
 			}
 			next := cur[i+1:]
-			if next == "" || next[0] == ' ' || planListStart.MatchString(next) {
+			if next == "" || next[0] == ' ' || planListStart.MatchString(next) || startsFence(next) {
 				continue
 			}
 			at = i
@@ -389,6 +389,17 @@ func wrapPlanLine(line string) []string {
 	return append(out, cur)
 }
 
+// startsFence reports whether a wrapped piece that begins with next would
+// open fenced code: its first word, or all of it, reads as a fence line.
+func startsFence(next string) bool {
+	word, _, _ := strings.Cut(next, " ")
+	if _, _, _, ok := fenceLine(word); ok {
+		return true
+	}
+	_, _, _, ok := fenceLine(next)
+	return ok
+}
+
 // firstBreak returns the first space after start where wrapPlanLine may
 // break, ignoring the limit, or -1.
 func firstBreak(cur string, start int) int {
@@ -396,7 +407,7 @@ func firstBreak(cur string, start int) int {
 		if cur[i] != ' ' || strings.TrimSpace(cur[start:i]) == "" || strings.HasSuffix(cur[:i], "→") {
 			continue
 		}
-		if next := cur[i+1:]; next != "" && next[0] != ' ' && !planListStart.MatchString(next) {
+		if next := cur[i+1:]; next != "" && next[0] != ' ' && !planListStart.MatchString(next) && !startsFence(next) {
 			return i
 		}
 	}

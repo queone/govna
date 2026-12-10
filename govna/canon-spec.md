@@ -384,7 +384,7 @@ Pass `--json` to print a machine-readable report (`header`: invocation, canon SH
 
 - Check root `plan.md` right after the Markdown identifier scan in every build that runs that scan.
 - Skip the check when `plan.md` is absent.
-- Fail on each line over 120 characters outside a fenced code block.
+- Fail on each line over 110 characters outside a fenced code block.
 - Pass an over-limit line whose text after its indentation, list marker, and IE label is one word or one AC pointer.
 - Count characters as the bytes outside 0x80 to 0xBF.
 - Fail on each line that ends with `→`.

@@ -50,7 +50,7 @@ The lifecycle makes recurring programming checkpoints and their settled context 
 - Place each IE item under `### Deferred` or `### Open` in `## Ideas To Explore`.
 - Place an IE item under `### Deferred` only when the Director defers it.
 - State the Director's reason in each deferred IE item.
-- Keep each `plan.md` line to about 120 characters or fewer.
+- Keep each `plan.md` line to about 110 characters or fewer.
 - Apply the `govna/build-release.md` `## Release History Format` line-limit exception to `plan.md`.
 - Number IE items sequentially.
 - Write an idea IE as `- IE<N>: <text>`.

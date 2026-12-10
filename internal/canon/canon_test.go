@@ -2551,7 +2551,7 @@ func TestRenderedIESpacingRuleLivesInSyncedFiles(t *testing.T) {
 			}
 		}
 		preamble := "\n## Ideas To Explore\n\nIdeas captured for future reference. [`" + cycle + "`](" + cycle + ") `## Notes` holds the rules for these items.\n"
-		// The stub wraps the preamble at 120 characters, so compare words.
+		// The stub wraps the preamble at 110 characters, so compare words.
 		if !strings.Contains(strings.Join(strings.Fields(plan), " "), strings.Join(strings.Fields(preamble), " ")) {
 			t.Errorf("%v %s plan.md lacks the linked preamble %q", config.Flavor, config.Stack, preamble)
 		}

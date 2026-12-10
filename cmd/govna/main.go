@@ -21,7 +21,7 @@ import (
 	"github.com/queone/govna/internal/update"
 )
 
-const programVersion = "0.97.0"
+const programVersion = "0.98.0"
 
 // canonVersion is the embedded canon version, owned by internal/canon.
 const canonVersion = canon.Version

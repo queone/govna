@@ -196,7 +196,7 @@ func TestSupportedProfileCommandParity(t *testing.T) {
 			binding{claim: "Treat a repository as a child when its `AGENTS.md` has a line that starts with `This repository is a Govna child repository.`.", implementation: "_bare_id_is_child", regression: scanTest},
 			binding{claim: "Check root `plan.md` right after the Markdown identifier scan in every build that runs that scan.", implementation: "_plan_check || return 1", regression: "TestRenderedPlanCheckPerStack"},
 			binding{claim: "Keep the check in one fragment that every build script renders.", implementation: strings.TrimSuffix(planCheckBlockStart, "\n"), regression: "TestPlanCheckIsSharedByEveryScript"},
-			binding{claim: "Fail on each line over 120 characters outside a fenced code block.", implementation: "wrap it at a space within 120 characters", regression: "TestRenderedPlanCheckPerStack"},
+			binding{claim: "Fail on each line over 110 characters outside a fenced code block.", implementation: "wrap it at a space within 110 characters", regression: "TestRenderedPlanCheckPerStack"},
 			binding{claim: "Fail on a `## Product Direction` heading in a CODE `plan.md`.", implementation: "## Product Direction belongs in arch.md", regression: "TestRenderedPlanCheckPerStack"},
 			binding{claim: "Require Bash 5.0 or later in self-contained build scripts, through a version check that runs under any Bash.", implementation: bashGateLine, regression: "TestBuildScriptsStopOnOldBash"},
 			binding{claim: "Fail prep when the root `CHANGELOG.md` target is missing.", implementation: "no canonical CHANGELOG.md target was found", regression: "TestPrepChangelogChecksPerStack"},
