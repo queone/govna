@@ -1,0 +1,21 @@
+{
+  "conditions": {
+    "none": {},
+    "short": {
+      "AGENTS.md": "../../../review/conditions/short-AGENTS.md"
+    },
+    "full": {
+      "AGENTS.md": "full/AGENTS.md",
+      "govna/README.md": "full/govna/README.md",
+      "govna/ac-template.md": "full/govna/ac-template.md",
+      "govna/audit.md": "full/govna/audit.md",
+      "govna/build-release.md": "full/govna/build-release.md",
+      "govna/canon-baseline.txt": "full/govna/canon-baseline.txt",
+      "govna/development-cycle.md": "full/govna/development-cycle.md",
+      "govna/development-guidelines.md": "full/govna/development-guidelines.md",
+      "govna/metadata.txt": "full/govna/metadata.txt",
+      "govna/preserve.txt": "full/govna/preserve.txt",
+      "govna/roles.md": "full/govna/roles.md"
+    }
+  }
+}

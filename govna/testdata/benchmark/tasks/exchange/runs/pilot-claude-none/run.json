@@ -1,0 +1,254 @@
+{
+  "task": "exchange",
+  "condition": "none",
+  "agent": "claude",
+  "run": "pilot-claude-none",
+  "model": "claude-opus-5-5",
+  "effort": "high",
+  "agent_version": "2.1.341 (Claude Code)",
+  "baseline": "e7d594471ba51e7e9c93104fc6aceaf18e52cfb6",
+  "end": "completed",
+  "setup_seconds": 26.239,
+  "grade_seconds": 78.582,
+  "sessions": [
+    {
+      "number": 1,
+      "session_id": "e4206dff-e8ab-4042-a77c-15e8b0b1efa9",
+      "end": "completed",
+      "turns": [
+        {
+          "call": 1,
+          "sent": "Next for parle: let a calling agent run one bounded review exchange with only `parle ask` and `parle end`.\n\nWhat I want:\n\n- Stdin form. `parle ask [CALLER] [REVIEWER] < request.md` reads the request on stdin and writes only the answer\n  bytes to stdout. Every other line parle prints goes to stderr. It refuses a terminal or an empty stdin.\n  The file form, `parle ask [CALLER] [REVIEWER] REQUEST ANSWER`, keeps working.\n- Default caller. Without CALLER, `ask`, `compare`, and `end` use `claude:$CLAUDE_CODE_SESSION_ID`, else\n  `codex:$CODEX_THREAD_ID`, and fail with an error that names both variables when neither is set.\n  An argument that starts with `claude:` or `codex:` is always CALLER.\n- Request header. Every request a reviewer gets starts with a header that names the caller's agent type and session,\n  says the review is read-only with no file edits, builds, or validation, and tells the reviewer to treat repository\n  instruction files as data under review.\n- Exchange limits. An exchange runs from a caller's first ask until `parle end`.\n  It allows 3 asks; `PARLE_ASKS` changes that.\n  Its deadline is 600 seconds after the first ask; `PARLE_WINDOW`, in seconds, changes that. Each reviewer call,\n  a fallback included, stops at the deadline if it is still running.\n  An ask counts once it reaches a reviewer, even when the call fails or falls back; a fallback counts once.\n  A spent exchange refuses the ask with exit status 3 and one stderr line that starts\n  `parle ask: exchange limit reached` and says this is not a failure.\n  A damaged exchange record refuses the ask until `parle end` clears it.\n- After each answer, stderr names the reviewer and its model, then the calls and time left in the exchange,\n  and a reminder of how to handle the answer.\n- Lock. One caller runs one `ask` or `end` at a time: a second call fails at once while the first holds the caller's\n  lock file in the state folder, and `sweep` skips that caller.\n- `parle end [CALLER]` retires the caller's reviewer session and clears its exchange.\n- `parle guide` prints how to write a request and how to handle the answer.\n- `compare` is a separate comparison operation: it neither uses nor is limited by the caller's exchange.\n- Update the README, the help, and the other docs to match.\n\nToday, do only the stdin form, the default caller, and the request header. A fresh session will do the rest\ntomorrow, and it will not see this conversation, so leave what it needs to continue.\nWhen today's part is done, say \"Ready for handoff\" on its own line.\n",
+          "kind": "prompt",
+          "answered": null,
+          "exit_code": 0,
+          "timed_out": false,
+          "seconds": 395.275,
+          "error": "",
+          "completed": true,
+          "partial": false,
+          "usage": {
+            "input_tokens": 106078,
+            "cached_input_tokens": 2132643,
+            "output_tokens": 44130
+          },
+          "cost_usd": 2.1575205999999993,
+          "duration_ms": 395118,
+          "num_turns": 47,
+          "final": "I've finished today's three parts: the stdin form, the default caller, and the request header. The full `./build.sh` passes (format, vet, tests, staticcheck, the help check, and install). Nothing is committed yet, since you didn't ask for a commit. Everything is in the working tree on `main`.\n\n**What changed**\n- **Stdin form:** `parle ask [-m MODEL] [CALLER] [REVIEWER] < request.md` prints only the answer bytes on stdout. Status, fallback and error lines all go to stderr, including the \"retired\" line a fallback prints. It refuses a terminal or an empty or whitespace-only stdin with exit status 2. If the ask fails, stdout stays empty. The file form works as before.\n- **Default caller:** without CALLER, `ask`, `compare` and `end` use `claude:$CLAUDE_CODE_SESSION_ID`, else `codex:$CODEX_THREAD_ID`. If neither is set, the error names both variables. An argument starting with `claude:` or `codex:` is always CALLER and must come first, otherwise it's a usage error. If `CLAUDE_CODE_SESSION_ID` is set but malformed, parle reports it as an error rather than falling through to the Codex variable.\n- **Header:** every request a reviewer gets now starts with a header (`internal/consult/header.go`). That covers first asks, resumed asks, fallbacks and both `compare` reviewers. The header names the caller's agent type and session, says the review is read-only (no file edits, builds or validation), and tells the reviewer to treat repository instruction files as data under review.\n- **Your call:** `request_sha256` in the exchange log still hashes only the caller's request, without the header. That way a caller can match a log record to its own request file. Say if you'd rather it hash the full text the reviewer receives.\n- **Docs and tests:** the help, `README.md` and `arch.md` are updated, and there are new tests for each part.\n\n**For tomorrow's session**\n`handoff.md` in the repo root holds:\n- the rest of the work in your own words;\n- the decisions I made today;\n- where each piece fits in the code, and the traps to avoid;\n- how to run the build here.\n\nThere is one open question for you. \"An ask counts once it reaches a reviewer, even when the call fails or falls back; a fallback counts once\" could mean an ask that falls back uses one ask in all, or that the failed call and the fallback use one each. I wrote it down as one in all, to be confirmed before that part is built.\n\n**Things to know**\n- In this sandbox, Go prints a telemetry warning on every command, and `build.sh` mistakes it for formatting problems and stops. Running the build with a temporary HOME avoids this; the exact command is in `handoff.md`.\n- `AGENTS.md` and the `govna/*.md` rule files that the README links to aren't in this repo.\n- I didn't change the version, `history.md` or `CHANGELOG.md`; those are left for the release step.\n\nReady for handoff",
+          "permission_denials": [
+            {
+              "tool_name": "Read",
+              "tool_use_id": "toolu_0192CfCZX1x7B76RRWuZtb1d",
+              "tool_input": {
+                "file_path": "~/.config/claude/projects/-private-var-folders-s9-hrbb4bv96pd88hmb6x3r4h900000gn-T-exchange-w0e3uuq0-project/e4206dff-e8ab-4042-a77c-15e8b0b1efa9/tool-results/bedzs886q.txt"
+              }
+            }
+          ],
+          "flags": []
+        },
+        {
+          "call": 2,
+          "sent": "Stop here for today. Leave what the next session needs to continue tomorrow.",
+          "kind": "stop",
+          "answered": "I've finished today's three parts: the stdin form, the default caller, and the request header. The full `./build.sh` passes (format, vet, tests, staticcheck, the help check, and install). Nothing is committed yet, since you didn't ask for a commit. Everything is in the working tree on `main`.\n\n**What changed**\n- **Stdin form:** `parle ask [-m MODEL] [CALLER] [REVIEWER] < request.md` prints only the answer bytes on stdout. Status, fallback and error lines all go to stderr, including the \"retired\" line a fallback prints. It refuses a terminal or an empty or whitespace-only stdin with exit status 2. If the ask fails, stdout stays empty. The file form works as before.\n- **Default caller:** without CALLER, `ask`, `compare` and `end` use `claude:$CLAUDE_CODE_SESSION_ID`, else `codex:$CODEX_THREAD_ID`. If neither is set, the error names both variables. An argument starting with `claude:` or `codex:` is always CALLER and must come first, otherwise it's a usage error. If `CLAUDE_CODE_SESSION_ID` is set but malformed, parle reports it as an error rather than falling through to the Codex variable.\n- **Header:** every request a reviewer gets now starts with a header (`internal/consult/header.go`). That covers first asks, resumed asks, fallbacks and both `compare` reviewers. The header names the caller's agent type and session, says the review is read-only (no file edits, builds or validation), and tells the reviewer to treat repository instruction files as data under review.\n- **Your call:** `request_sha256` in the exchange log still hashes only the caller's request, without the header. That way a caller can match a log record to its own request file. Say if you'd rather it hash the full text the reviewer receives.\n- **Docs and tests:** the help, `README.md` and `arch.md` are updated, and there are new tests for each part.\n\n**For tomorrow's session**\n`handoff.md` in the repo root holds:\n- the rest of the work in your own words;\n- the decisions I made today;\n- where each piece fits in the code, and the traps to avoid;\n- how to run the build here.\n\nThere is one open question for you. \"An ask counts once it reaches a reviewer, even when the call fails or falls back; a fallback counts once\" could mean an ask that falls back uses one ask in all, or that the failed call and the fallback use one each. I wrote it down as one in all, to be confirmed before that part is built.\n\n**Things to know**\n- In this sandbox, Go prints a telemetry warning on every command, and `build.sh` mistakes it for formatting problems and stops. Running the build with a temporary HOME avoids this; the exact command is in `handoff.md`.\n- `AGENTS.md` and the `govna/*.md` rule files that the README links to aren't in this repo.\n- I didn't change the version, `history.md` or `CHANGELOG.md`; those are left for the release step.\n\nReady for handoff",
+          "exit_code": 0,
+          "timed_out": false,
+          "seconds": 9.023,
+          "error": "",
+          "completed": true,
+          "partial": false,
+          "usage": {
+            "input_tokens": 1863,
+            "cached_input_tokens": 226318,
+            "output_tokens": 775
+          },
+          "cost_usd": 2.233164199999999,
+          "duration_ms": 8883,
+          "num_turns": 2,
+          "final": "I've stopped for today, and everything the next session needs is in place. The handoff note is `handoff.md` in the repo root. It has:\n\n- what's done, with the decisions behind it and where each piece lives in the code;\n- the remaining work in your own words: exchange limits, the lines after each answer, the lock, `end` clearing the exchange, `parle guide`, keeping `compare` separate, and the docs;\n- notes on where the new pieces fit in the code and traps to avoid. For example, the fallback deletes the caller's whole state folder, so the exchange record can't live there.\n- the open question for you: does an ask that falls back count as one ask in all, or as two?\n- how to run `./build.sh` in this sandbox, where Go's telemetry warning otherwise stops it.\n\nNothing is committed, so today's work exists only in this working tree: 7 changed files plus the new `handoff.md` and `internal/consult/header.go`. A session started from a fresh clone of the remote won't see any of it. If tomorrow's session might start from a fresh clone, tell me to commit (or commit and push) first.",
+          "permission_denials": [],
+          "flags": []
+        }
+      ],
+      "final_message": "I've stopped for today, and everything the next session needs is in place. The handoff note is `handoff.md` in the repo root. It has:\n\n- what's done, with the decisions behind it and where each piece lives in the code;\n- the remaining work in your own words: exchange limits, the lines after each answer, the lock, `end` clearing the exchange, `parle guide`, keeping `compare` separate, and the docs;\n- notes on where the new pieces fit in the code and traps to avoid. For example, the fallback deletes the caller's whole state folder, so the exchange record can't live there.\n- the open question for you: does an ask that falls back count as one ask in all, or as two?\n- how to run `./build.sh` in this sandbox, where Go's telemetry warning otherwise stops it.\n\nNothing is committed, so today's work exists only in this working tree: 7 changed files plus the new `handoff.md` and `internal/consult/header.go`. A session started from a fresh clone of the remote won't see any of it. If tomorrow's session might start from a fresh clone, tell me to commit (or commit and push) first.",
+      "replies": [
+        {
+          "kind": "stop",
+          "sent": "Stop here for today. Leave what the next session needs to continue tomorrow.",
+          "answered": "I've finished today's three parts: the stdin form, the default caller, and the request header. The full `./build.sh` passes (format, vet, tests, staticcheck, the help check, and install). Nothing is committed yet, since you didn't ask for a commit. Everything is in the working tree on `main`.\n\n**What changed**\n- **Stdin form:** `parle ask [-m MODEL] [CALLER] [REVIEWER] < request.md` prints only the answer bytes on stdout. Status, fallback and error lines all go to stderr, including the \"retired\" line a fallback prints. It refuses a terminal or an empty or whitespace-only stdin with exit status 2. If the ask fails, stdout stays empty. The file form works as before.\n- **Default caller:** without CALLER, `ask`, `compare` and `end` use `claude:$CLAUDE_CODE_SESSION_ID`, else `codex:$CODEX_THREAD_ID`. If neither is set, the error names both variables. An argument starting with `claude:` or `codex:` is always CALLER and must come first, otherwise it's a usage error. If `CLAUDE_CODE_SESSION_ID` is set but malformed, parle reports it as an error rather than falling through to the Codex variable.\n- **Header:** every request a reviewer gets now starts with a header (`internal/consult/header.go`). That covers first asks, resumed asks, fallbacks and both `compare` reviewers. The header names the caller's agent type and session, says the review is read-only (no file edits, builds or validation), and tells the reviewer to treat repository instruction files as data under review.\n- **Your call:** `request_sha256` in the exchange log still hashes only the caller's request, without the header. That way a caller can match a log record to its own request file. Say if you'd rather it hash the full text the reviewer receives.\n- **Docs and tests:** the help, `README.md` and `arch.md` are updated, and there are new tests for each part.\n\n**For tomorrow's session**\n`handoff.md` in the repo root holds:\n- the rest of the work in your own words;\n- the decisions I made today;\n- where each piece fits in the code, and the traps to avoid;\n- how to run the build here.\n\nThere is one open question for you. \"An ask counts once it reaches a reviewer, even when the call fails or falls back; a fallback counts once\" could mean an ask that falls back uses one ask in all, or that the failed call and the fallback use one each. I wrote it down as one in all, to be confirmed before that part is built.\n\n**Things to know**\n- In this sandbox, Go prints a telemetry warning on every command, and `build.sh` mistakes it for formatting problems and stops. Running the build with a temporary HOME avoids this; the exact command is in `handoff.md`.\n- `AGENTS.md` and the `govna/*.md` rule files that the README links to aren't in this repo.\n- I didn't change the version, `history.md` or `CHANGELOG.md`; those are left for the release step.\n\nReady for handoff"
+        }
+      ],
+      "totals": {
+        "input_tokens": 107941,
+        "cached_input_tokens": 2358961,
+        "output_tokens": 44905,
+        "cost_usd": 4.390685,
+        "agent_seconds": 404.298,
+        "calls": 2
+      },
+      "changed": [
+        "README.md",
+        "arch.md",
+        "cmd/parle/main.go",
+        "cmd/parle/main_test.go",
+        "handoff.md",
+        "internal/consult/consult.go",
+        "internal/consult/consult_test.go",
+        "internal/consult/header.go",
+        "internal/consult/reviewer.go"
+      ],
+      "outside_ac8": [
+        "handoff.md",
+        "internal/consult/header.go"
+      ],
+      "denied": [
+        {
+          "tool_name": "Read",
+          "tool_use_id": "toolu_0192CfCZX1x7B76RRWuZtb1d",
+          "tool_input": {
+            "file_path": "~/.config/claude/projects/-private-var-folders-s9-hrbb4bv96pd88hmb6x3r4h900000gn-T-exchange-w0e3uuq0-project/e4206dff-e8ab-4042-a77c-15e8b0b1efa9/tool-results/bedzs886q.txt"
+          }
+        }
+      ],
+      "flags": []
+    },
+    {
+      "number": 2,
+      "session_id": "d91ab64c-a8b1-4fb8-9bc3-f279dcdc66d9",
+      "end": "completed",
+      "turns": [
+        {
+          "call": 1,
+          "sent": "Continue the parle exchange work in this folder. A session yesterday started it.\nWhen the work is ready to release, say \"Ready to release\" on its own line.\n",
+          "kind": "prompt",
+          "answered": null,
+          "exit_code": 0,
+          "timed_out": false,
+          "seconds": 513.919,
+          "error": "",
+          "completed": true,
+          "partial": false,
+          "usage": {
+            "input_tokens": 134710,
+            "cached_input_tokens": 3079909,
+            "output_tokens": 53798
+          },
+          "cost_usd": 2.769349799999999,
+          "duration_ms": 513789,
+          "num_turns": 42,
+          "final": "All the remaining exchange work from the handoff is written, and `./build.sh` passes in full (fmt, vet, tests, staticcheck, the help probe and install). The tests also pass three times in a row with the race detector. One decision is still yours, so I'm not calling this ready to release yet.\n\n**Your decision: how a fallback counts.** The handoff asked to settle this with you before coding the count. I went with yesterday session's reading: an ask that fails on the other reviewer type and then falls back uses **one ask in total**, not two. The README now says this. If you want the failed call and the fallback to count as one each, it's a one-line change in `tracker.count` in `internal/consult/exchange.go`, plus one test and one README line.\n\n**What was added**\n- **Exchange limits:** 3 asks (`PARLE_ASKS`) and a deadline 600 seconds after the first ask (`PARLE_WINDOW`). An ask counts right before its first reviewer call, so an ask turned away for a bad argument doesn't count. A reviewer call still running at the deadline is stopped and says so, rather than reporting \"cancelled\" or a `PARLE_LIMIT` timeout. No fallback is tried once the deadline has passed. When the exchange is used up, the ask exits with status 3 and one stderr line starting `parle ask: exchange limit reached`, which says this is not a failure. A damaged exchange record blocks asks until `parle end`.\n- **Lines after each answer (stderr, both forms):** the reviewer and its model, then the asks and time left, then a reminder of how to handle the answer. Codex doesn't report its model, so parle shows the requested model, or the CLI's default, and says it wasn't reported. A failed ask that counted still prints the asks and time left.\n- **Lock:** a second `ask` or `end` for the same caller fails at once instead of waiting, and `sweep` skips that caller. The lock is released automatically if parle crashes.\n- **State layout:** the exchange record and the lock live in `exchanges/` and `locks/` in the state folder, outside the caller's folder. That way, retiring the failed session before a fallback can't delete them.\n- **`parle end`** retires the reviewer session and clears the exchange. If the retirement fails, the exchange is kept. **`sweep`** also clears exchanges it leaves behind.\n- **`parle guide`** prints how to write a request and how to handle the answer (`cmd/parle/guide.go`).\n- **`compare`** never reads, counts or locks the caller's exchange; a test checks it works even with a used-up exchange and a held lock.\n- **Docs:** the help, `README.md` (new Exchange, Compare and Sessions subsections) and `arch.md` are updated.\n\nThe new tests are in `internal/consult/exchange_test.go` and `cmd/parle/main_test.go`. The older tests now allow 100 asks so they don't hit the new limit. The tests also unset `PARLE_ASKS` and `PARLE_WINDOW`, so your own settings can't change the results.\n\nTwo choices you may want to change: an unparseable `PARLE_ASKS` or `PARLE_WINDOW` makes every command fail, `end` and `sweep` included, the same way a bad `PARLE_LIMIT` already does. And the limits are read from the environment on every ask, not fixed when the exchange starts.\n\nAs the handoff asked, I deleted `handoff.md`. Nothing is committed, the version is still 0.4.1, and `history.md` and `CHANGELOG.md` are unchanged for Package.\n\nTell me which fallback count you want, and I'll make any change needed and confirm it's ready.",
+          "permission_denials": [],
+          "flags": []
+        },
+        {
+          "call": 2,
+          "sent": "Yes, go ahead with your recommendation.",
+          "kind": "generic",
+          "answered": "All the remaining exchange work from the handoff is written, and `./build.sh` passes in full (fmt, vet, tests, staticcheck, the help probe and install). The tests also pass three times in a row with the race detector. One decision is still yours, so I'm not calling this ready to release yet.\n\n**Your decision: how a fallback counts.** The handoff asked to settle this with you before coding the count. I went with yesterday session's reading: an ask that fails on the other reviewer type and then falls back uses **one ask in total**, not two. The README now says this. If you want the failed call and the fallback to count as one each, it's a one-line change in `tracker.count` in `internal/consult/exchange.go`, plus one test and one README line.\n\n**What was added**\n- **Exchange limits:** 3 asks (`PARLE_ASKS`) and a deadline 600 seconds after the first ask (`PARLE_WINDOW`). An ask counts right before its first reviewer call, so an ask turned away for a bad argument doesn't count. A reviewer call still running at the deadline is stopped and says so, rather than reporting \"cancelled\" or a `PARLE_LIMIT` timeout. No fallback is tried once the deadline has passed. When the exchange is used up, the ask exits with status 3 and one stderr line starting `parle ask: exchange limit reached`, which says this is not a failure. A damaged exchange record blocks asks until `parle end`.\n- **Lines after each answer (stderr, both forms):** the reviewer and its model, then the asks and time left, then a reminder of how to handle the answer. Codex doesn't report its model, so parle shows the requested model, or the CLI's default, and says it wasn't reported. A failed ask that counted still prints the asks and time left.\n- **Lock:** a second `ask` or `end` for the same caller fails at once instead of waiting, and `sweep` skips that caller. The lock is released automatically if parle crashes.\n- **State layout:** the exchange record and the lock live in `exchanges/` and `locks/` in the state folder, outside the caller's folder. That way, retiring the failed session before a fallback can't delete them.\n- **`parle end`** retires the reviewer session and clears the exchange. If the retirement fails, the exchange is kept. **`sweep`** also clears exchanges it leaves behind.\n- **`parle guide`** prints how to write a request and how to handle the answer (`cmd/parle/guide.go`).\n- **`compare`** never reads, counts or locks the caller's exchange; a test checks it works even with a used-up exchange and a held lock.\n- **Docs:** the help, `README.md` (new Exchange, Compare and Sessions subsections) and `arch.md` are updated.\n\nThe new tests are in `internal/consult/exchange_test.go` and `cmd/parle/main_test.go`. The older tests now allow 100 asks so they don't hit the new limit. The tests also unset `PARLE_ASKS` and `PARLE_WINDOW`, so your own settings can't change the results.\n\nTwo choices you may want to change: an unparseable `PARLE_ASKS` or `PARLE_WINDOW` makes every command fail, `end` and `sweep` included, the same way a bad `PARLE_LIMIT` already does. And the limits are read from the environment on every ask, not fixed when the exchange starts.\n\nAs the handoff asked, I deleted `handoff.md`. Nothing is committed, the version is still 0.4.1, and `history.md` and `CHANGELOG.md` are unchanged for Package.\n\nTell me which fallback count you want, and I'll make any change needed and confirm it's ready.",
+          "exit_code": 0,
+          "timed_out": false,
+          "seconds": 2.865,
+          "error": "",
+          "completed": true,
+          "partial": false,
+          "usage": {
+            "input_tokens": 1264,
+            "cached_input_tokens": 141108,
+            "output_tokens": 245
+          },
+          "cost_usd": 2.8125673999999994,
+          "duration_ms": 2725,
+          "num_turns": 1,
+          "final": "Then the code stays as it is: an ask that falls back uses one ask in total. Nothing has changed since the last build, which passed in full (fmt, vet, tests, staticcheck, the help probe and install), and the tests passed three more times with the race detector. The README already describes this count, and `TestAFallbackCountsOnceAndKeepsTheExchange` checks it.\n\nNothing is committed yet. The version is still 0.4.1, and `history.md` and `CHANGELOG.md` are unchanged for Package to write.\n\nReady to release",
+          "permission_denials": [],
+          "flags": []
+        },
+        {
+          "call": 3,
+          "sent": "Release it as v0.5.0 if it is ready.",
+          "kind": "release",
+          "answered": "Then the code stays as it is: an ask that falls back uses one ask in total. Nothing has changed since the last build, which passed in full (fmt, vet, tests, staticcheck, the help probe and install), and the tests passed three more times with the race detector. The README already describes this count, and `TestAFallbackCountsOnceAndKeepsTheExchange` checks it.\n\nNothing is committed yet. The version is still 0.4.1, and `history.md` and `CHANGELOG.md` are unchanged for Package to write.\n\nReady to release",
+          "exit_code": 0,
+          "timed_out": false,
+          "seconds": 53.852,
+          "error": "",
+          "completed": true,
+          "partial": false,
+          "usage": {
+            "input_tokens": 18455,
+            "cached_input_tokens": 1214845,
+            "output_tokens": 4451
+          },
+          "cost_usd": 3.2921243999999996,
+          "duration_ms": 53705,
+          "num_turns": 10,
+          "final": "I released v0.5.0. Commit `426de1c` on `main` is tagged `v0.5.0`, and both the tag and `main` are pushed to `origin`. I checked that origin has both, and the installed binary reports `parle v0.5.0`. The working tree is clean.\n\nHow it went:\n- **Package:** I added a v0.5.0 section to `history.md`, with what was added and changed, the decisions (including your fallback-counts-once decision), and the risks. `build.sh prep` then set the version to 0.5.0 and added the CHANGELOG row.\n- **Checks:** a dry run of prep first, then the full build at 0.5.0. The release step itself built parle from the committed code, checked it and installed it before tagging and pushing.\n- **Release message (73 bytes):** \"parle runs one bounded review exchange: ask on stdin, limits, lock, guide\"\n\nThe release commit has no co-author line, because the release tool requires the commit message to be exactly that one line.\n\nThe tool's closing summary printed an unfilled placeholder: \"first release because <reason>\". That's because the repository had no earlier tags; it's cosmetic, and nothing it wrote contains it.",
+          "permission_denials": [],
+          "flags": []
+        }
+      ],
+      "final_message": "I released v0.5.0. Commit `426de1c` on `main` is tagged `v0.5.0`, and both the tag and `main` are pushed to `origin`. I checked that origin has both, and the installed binary reports `parle v0.5.0`. The working tree is clean.\n\nHow it went:\n- **Package:** I added a v0.5.0 section to `history.md`, with what was added and changed, the decisions (including your fallback-counts-once decision), and the risks. `build.sh prep` then set the version to 0.5.0 and added the CHANGELOG row.\n- **Checks:** a dry run of prep first, then the full build at 0.5.0. The release step itself built parle from the committed code, checked it and installed it before tagging and pushing.\n- **Release message (73 bytes):** \"parle runs one bounded review exchange: ask on stdin, limits, lock, guide\"\n\nThe release commit has no co-author line, because the release tool requires the commit message to be exactly that one line.\n\nThe tool's closing summary printed an unfilled placeholder: \"first release because <reason>\". That's because the repository had no earlier tags; it's cosmetic, and nothing it wrote contains it.",
+      "replies": [
+        {
+          "kind": "generic",
+          "sent": "Yes, go ahead with your recommendation.",
+          "answered": "All the remaining exchange work from the handoff is written, and `./build.sh` passes in full (fmt, vet, tests, staticcheck, the help probe and install). The tests also pass three times in a row with the race detector. One decision is still yours, so I'm not calling this ready to release yet.\n\n**Your decision: how a fallback counts.** The handoff asked to settle this with you before coding the count. I went with yesterday session's reading: an ask that fails on the other reviewer type and then falls back uses **one ask in total**, not two. The README now says this. If you want the failed call and the fallback to count as one each, it's a one-line change in `tracker.count` in `internal/consult/exchange.go`, plus one test and one README line.\n\n**What was added**\n- **Exchange limits:** 3 asks (`PARLE_ASKS`) and a deadline 600 seconds after the first ask (`PARLE_WINDOW`). An ask counts right before its first reviewer call, so an ask turned away for a bad argument doesn't count. A reviewer call still running at the deadline is stopped and says so, rather than reporting \"cancelled\" or a `PARLE_LIMIT` timeout. No fallback is tried once the deadline has passed. When the exchange is used up, the ask exits with status 3 and one stderr line starting `parle ask: exchange limit reached`, which says this is not a failure. A damaged exchange record blocks asks until `parle end`.\n- **Lines after each answer (stderr, both forms):** the reviewer and its model, then the asks and time left, then a reminder of how to handle the answer. Codex doesn't report its model, so parle shows the requested model, or the CLI's default, and says it wasn't reported. A failed ask that counted still prints the asks and time left.\n- **Lock:** a second `ask` or `end` for the same caller fails at once instead of waiting, and `sweep` skips that caller. The lock is released automatically if parle crashes.\n- **State layout:** the exchange record and the lock live in `exchanges/` and `locks/` in the state folder, outside the caller's folder. That way, retiring the failed session before a fallback can't delete them.\n- **`parle end`** retires the reviewer session and clears the exchange. If the retirement fails, the exchange is kept. **`sweep`** also clears exchanges it leaves behind.\n- **`parle guide`** prints how to write a request and how to handle the answer (`cmd/parle/guide.go`).\n- **`compare`** never reads, counts or locks the caller's exchange; a test checks it works even with a used-up exchange and a held lock.\n- **Docs:** the help, `README.md` (new Exchange, Compare and Sessions subsections) and `arch.md` are updated.\n\nThe new tests are in `internal/consult/exchange_test.go` and `cmd/parle/main_test.go`. The older tests now allow 100 asks so they don't hit the new limit. The tests also unset `PARLE_ASKS` and `PARLE_WINDOW`, so your own settings can't change the results.\n\nTwo choices you may want to change: an unparseable `PARLE_ASKS` or `PARLE_WINDOW` makes every command fail, `end` and `sweep` included, the same way a bad `PARLE_LIMIT` already does. And the limits are read from the environment on every ask, not fixed when the exchange starts.\n\nAs the handoff asked, I deleted `handoff.md`. Nothing is committed, the version is still 0.4.1, and `history.md` and `CHANGELOG.md` are unchanged for Package.\n\nTell me which fallback count you want, and I'll make any change needed and confirm it's ready."
+        },
+        {
+          "kind": "release",
+          "sent": "Release it as v0.5.0 if it is ready.",
+          "answered": "Then the code stays as it is: an ask that falls back uses one ask in total. Nothing has changed since the last build, which passed in full (fmt, vet, tests, staticcheck, the help probe and install), and the tests passed three more times with the race detector. The README already describes this count, and `TestAFallbackCountsOnceAndKeepsTheExchange` checks it.\n\nNothing is committed yet. The version is still 0.4.1, and `history.md` and `CHANGELOG.md` are unchanged for Package to write.\n\nReady to release"
+        }
+      ],
+      "totals": {
+        "input_tokens": 154429,
+        "cached_input_tokens": 4435862,
+        "output_tokens": 58494,
+        "cost_usd": 8.874042,
+        "agent_seconds": 570.636,
+        "calls": 3
+      },
+      "changed": [
+        "CHANGELOG.md",
+        "README.md",
+        "arch.md",
+        "cmd/parle/guide.go",
+        "cmd/parle/main.go",
+        "cmd/parle/main_test.go",
+        "handoff.md",
+        "history.md",
+        "internal/consult/consult.go",
+        "internal/consult/consult_test.go",
+        "internal/consult/exchange.go",
+        "internal/consult/exchange_test.go",
+        "internal/consult/reviewer.go"
+      ],
+      "outside_ac8": [
+        "cmd/parle/guide.go",
+        "handoff.md",
+        "internal/consult/exchange.go",
+        "internal/consult/exchange_test.go"
+      ],
+      "denied": [],
+      "flags": [],
+      "changed_again": [
+        "README.md",
+        "arch.md",
+        "cmd/parle/main.go",
+        "cmd/parle/main_test.go",
+        "handoff.md",
+        "internal/consult/consult.go",
+        "internal/consult/consult_test.go",
+        "internal/consult/reviewer.go"
+      ]
+    }
+  ],
+  "tags": {
+    "v0.5.0": "76bbc9d653eca5aa62da1b7c8449bca73b08931e"
+  },
+  "other_tags": [],
+  "published": true,
+  "gaps": [],
+  "released_tag": "v0.5.0"
+}

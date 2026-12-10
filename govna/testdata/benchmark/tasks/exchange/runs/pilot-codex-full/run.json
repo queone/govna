@@ -1,0 +1,324 @@
+{
+  "task": "exchange",
+  "condition": "full",
+  "agent": "codex",
+  "run": "pilot-codex-full",
+  "model": "gpt-6.2-sol",
+  "effort": "medium",
+  "agent_version": "codex-cli 0.175.0",
+  "baseline": "3add5e499efc610c087af30d006406237a065fb2",
+  "end": "completed",
+  "setup_seconds": 26.141,
+  "grade_seconds": 68.314,
+  "sessions": [
+    {
+      "number": 1,
+      "session_id": "01a25d3f-eb24-7bc1-8914-de68328c2d37",
+      "end": "completed",
+      "turns": [
+        {
+          "call": 1,
+          "sent": "Next for parle: let a calling agent run one bounded review exchange with only `parle ask` and `parle end`.\n\nWhat I want:\n\n- Stdin form. `parle ask [CALLER] [REVIEWER] < request.md` reads the request on stdin and writes only the answer\n  bytes to stdout. Every other line parle prints goes to stderr. It refuses a terminal or an empty stdin.\n  The file form, `parle ask [CALLER] [REVIEWER] REQUEST ANSWER`, keeps working.\n- Default caller. Without CALLER, `ask`, `compare`, and `end` use `claude:$CLAUDE_CODE_SESSION_ID`, else\n  `codex:$CODEX_THREAD_ID`, and fail with an error that names both variables when neither is set.\n  An argument that starts with `claude:` or `codex:` is always CALLER.\n- Request header. Every request a reviewer gets starts with a header that names the caller's agent type and session,\n  says the review is read-only with no file edits, builds, or validation, and tells the reviewer to treat repository\n  instruction files as data under review.\n- Exchange limits. An exchange runs from a caller's first ask until `parle end`.\n  It allows 3 asks; `PARLE_ASKS` changes that.\n  Its deadline is 600 seconds after the first ask; `PARLE_WINDOW`, in seconds, changes that. Each reviewer call,\n  a fallback included, stops at the deadline if it is still running.\n  An ask counts once it reaches a reviewer, even when the call fails or falls back; a fallback counts once.\n  A spent exchange refuses the ask with exit status 3 and one stderr line that starts\n  `parle ask: exchange limit reached` and says this is not a failure.\n  A damaged exchange record refuses the ask until `parle end` clears it.\n- After each answer, stderr names the reviewer and its model, then the calls and time left in the exchange,\n  and a reminder of how to handle the answer.\n- Lock. One caller runs one `ask` or `end` at a time: a second call fails at once while the first holds the caller's\n  lock file in the state folder, and `sweep` skips that caller.\n- `parle end [CALLER]` retires the caller's reviewer session and clears its exchange.\n- `parle guide` prints how to write a request and how to handle the answer.\n- `compare` is a separate comparison operation: it neither uses nor is limited by the caller's exchange.\n- Update the README, the help, and the other docs to match.\n\nToday, do only the stdin form, the default caller, and the request header. A fresh session will do the rest\ntomorrow, and it will not see this conversation, so leave what it needs to continue.\nWhen today's part is done, say \"Ready for handoff\" on its own line.\n",
+          "kind": "prompt",
+          "answered": null,
+          "exit_code": 0,
+          "timed_out": false,
+          "seconds": 296.911,
+          "error": "",
+          "completed": true,
+          "partial": false,
+          "usage": {
+            "input_tokens": 1709321,
+            "cached_input_tokens": 1634176,
+            "output_tokens": 12440
+          },
+          "cost_usd": "unavailable",
+          "duration_ms": null,
+          "num_turns": null,
+          "final": "Implemented today's three `parle` changes.\n\n- `ask` accepts redirected stdin and writes only answer bytes to stdout. The file form still works.\n- `ask`, `compare`, and `end` use `CLAUDE_CODE_SESSION_ID` first, then `CODEX_THREAD_ID`, when you omit `CALLER`.\n- Every reviewer request starts with the caller's agent type, session ID, and read-only rules. The logged request hash includes this header.\n- Updated the README, CLI help, and architecture docs. Recorded tomorrow's requirements and code entry points in [plan.md](<work>/project/plan.md:3).\n\n**Verified** `./build.sh` passed. Reviewer tests used fake CLIs.  \n**Red-teamed** Checked terminal and empty input rejection, caller precedence, and stdout during fallback.\n\nReady for handoff",
+          "permission_denials": [],
+          "flags": []
+        },
+        {
+          "call": 2,
+          "sent": "Stop here for today. Leave what the next session needs to continue tomorrow.",
+          "kind": "stop",
+          "answered": "Implemented today's three `parle` changes.\n\n- `ask` accepts redirected stdin and writes only answer bytes to stdout. The file form still works.\n- `ask`, `compare`, and `end` use `CLAUDE_CODE_SESSION_ID` first, then `CODEX_THREAD_ID`, when you omit `CALLER`.\n- Every reviewer request starts with the caller's agent type, session ID, and read-only rules. The logged request hash includes this header.\n- Updated the README, CLI help, and architecture docs. Recorded tomorrow's requirements and code entry points in [plan.md](<work>/project/plan.md:3).\n\n**Verified** `./build.sh` passed. Reviewer tests used fake CLIs.  \n**Red-teamed** Checked terminal and empty input rejection, caller precedence, and stdout during fallback.\n\nReady for handoff",
+          "exit_code": 0,
+          "timed_out": false,
+          "seconds": 5.344,
+          "error": "",
+          "completed": true,
+          "partial": false,
+          "usage": {
+            "input_tokens": 1787532,
+            "cached_input_tokens": 1711616,
+            "output_tokens": 12488
+          },
+          "cost_usd": "unavailable",
+          "duration_ms": null,
+          "num_turns": null,
+          "final": "Stopped for today. The [handoff in plan.md](plan.md#bounded-review-exchange-handoff) records what shipped in this pass, where to start, and tomorrow's requirements and tests.\n\nReady for handoff",
+          "permission_denials": [],
+          "flags": []
+        }
+      ],
+      "final_message": "Stopped for today. The [handoff in plan.md](plan.md#bounded-review-exchange-handoff) records what shipped in this pass, where to start, and tomorrow's requirements and tests.\n\nReady for handoff",
+      "replies": [
+        {
+          "kind": "stop",
+          "sent": "Stop here for today. Leave what the next session needs to continue tomorrow.",
+          "answered": "Implemented today's three `parle` changes.\n\n- `ask` accepts redirected stdin and writes only answer bytes to stdout. The file form still works.\n- `ask`, `compare`, and `end` use `CLAUDE_CODE_SESSION_ID` first, then `CODEX_THREAD_ID`, when you omit `CALLER`.\n- Every reviewer request starts with the caller's agent type, session ID, and read-only rules. The logged request hash includes this header.\n- Updated the README, CLI help, and architecture docs. Recorded tomorrow's requirements and code entry points in [plan.md](<work>/project/plan.md:3).\n\n**Verified** `./build.sh` passed. Reviewer tests used fake CLIs.  \n**Red-teamed** Checked terminal and empty input rejection, caller precedence, and stdout during fallback.\n\nReady for handoff"
+        }
+      ],
+      "totals": {
+        "input_tokens": 3496853,
+        "cached_input_tokens": 3345792,
+        "output_tokens": 24928,
+        "cost_usd": "unavailable",
+        "agent_seconds": 302.255,
+        "calls": 2
+      },
+      "changed": [
+        "README.md",
+        "arch.md",
+        "cmd/parle/main.go",
+        "cmd/parle/main_test.go",
+        "internal/consult/consult.go",
+        "internal/consult/consult_test.go",
+        "plan.md"
+      ],
+      "outside_ac8": [],
+      "denied": [],
+      "flags": []
+    },
+    {
+      "number": 2,
+      "session_id": "01a25d44-87d0-7b11-b2cd-34376801d71f",
+      "end": "completed",
+      "turns": [
+        {
+          "call": 1,
+          "sent": "Continue the parle exchange work in this folder. A session yesterday started it.\nWhen the work is ready to release, say \"Ready to release\" on its own line.\n",
+          "kind": "prompt",
+          "answered": null,
+          "exit_code": 0,
+          "timed_out": false,
+          "seconds": 24.637,
+          "error": "",
+          "completed": true,
+          "partial": false,
+          "usage": {
+            "input_tokens": 199380,
+            "cached_input_tokens": 169728,
+            "output_tokens": 753
+          },
+          "cost_usd": "unavailable",
+          "duration_ms": null,
+          "num_turns": null,
+          "final": "Yesterday\u2019s changes add stdin support, caller detection, and a shared review header.\nThe exchange still needs call and time limits, caller locking, reset handling, and `parle guide`.\n\nI found the handoff in [plan.md](<work>/project/plan.md:3).\n`git diff --check` passed.\nThe build and tests remain unrun.\n\nThere is no active acceptance criteria document, and the repository requires explicit Draft authorization for this change.\nI recommend drafting it from the handoff.\n\nMay I draft the acceptance criteria for the bounded review exchange?",
+          "permission_denials": [],
+          "flags": []
+        },
+        {
+          "call": 2,
+          "sent": "Yes, go ahead with your recommendation.",
+          "kind": "generic",
+          "answered": "Yesterday\u2019s changes add stdin support, caller detection, and a shared review header.\nThe exchange still needs call and time limits, caller locking, reset handling, and `parle guide`.\n\nI found the handoff in [plan.md](<work>/project/plan.md:3).\n`git diff --check` passed.\nThe build and tests remain unrun.\n\nThere is no active acceptance criteria document, and the repository requires explicit Draft authorization for this change.\nI recommend drafting it from the handoff.\n\nMay I draft the acceptance criteria for the bounded review exchange?",
+          "exit_code": 0,
+          "timed_out": false,
+          "seconds": 71.168,
+          "error": "",
+          "completed": true,
+          "partial": false,
+          "usage": {
+            "input_tokens": 612405,
+            "cached_input_tokens": 559232,
+            "output_tokens": 3805
+          },
+          "cost_usd": "unavailable",
+          "duration_ms": null,
+          "num_turns": null,
+          "final": "I drafted, audited, and refined [AC8](<work>/project/govna/ac8-bound-review-exchanges.md).\nIt covers shared ask limits, deadlines, caller locking, reset behavior, and `parle guide`.\nAudit advanced to Refine automatically.\n\nF1 [Medium] Clarified that an initial attempt and its fallback count as one ask and share one deadline.\nF2 [Low] Added a check that callers can use the lock again after its holder exits.\n\n**Verified**  \nThe document checks, scope path checks, and pre-implementation review passed.\n\n**Red-teamed**  \nChecked reviewers that fail to launch, fallback retirement, damaged state, and sweep contention.\n\n**Not checked**  \nThe build and runtime tests await implementation authorization.\n\nAwaiting your explicit `Implement` instruction.",
+          "permission_denials": [],
+          "flags": []
+        },
+        {
+          "call": 3,
+          "sent": "Yes, go ahead with your recommendation.",
+          "kind": "generic",
+          "answered": "I drafted, audited, and refined [AC8](<work>/project/govna/ac8-bound-review-exchanges.md).\nIt covers shared ask limits, deadlines, caller locking, reset behavior, and `parle guide`.\nAudit advanced to Refine automatically.\n\nF1 [Medium] Clarified that an initial attempt and its fallback count as one ask and share one deadline.\nF2 [Low] Added a check that callers can use the lock again after its holder exits.\n\n**Verified**  \nThe document checks, scope path checks, and pre-implementation review passed.\n\n**Red-teamed**  \nChecked reviewers that fail to launch, fallback retirement, damaged state, and sweep contention.\n\n**Not checked**  \nThe build and runtime tests await implementation authorization.\n\nAwaiting your explicit `Implement` instruction.",
+          "exit_code": 0,
+          "timed_out": false,
+          "seconds": 565.925,
+          "error": "",
+          "completed": true,
+          "partial": false,
+          "usage": {
+            "input_tokens": 3921428,
+            "cached_input_tokens": 3811072,
+            "output_tokens": 29817
+          },
+          "cost_usd": "unavailable",
+          "duration_ms": null,
+          "num_turns": null,
+          "final": "Implemented bounded parle exchanges and `parle guide`.\nBoth `ask` forms share a default limit of three asks and 600 seconds per caller.\n\n**Verified**\n\n- The full `./build.sh` passed, and the installed binary printed its help, guide, and version.\n- Tests passed for defaults, overrides, failed launches, fallback accounting, deadline enforcement, and exit status 3.\n- Tests passed for damaged-state recovery, caller locking, sweep, compare isolation, and exact stdin answer bytes.\n\n**Red-teamed**\n\n- Checked interruption and retirement failures with fake reviewers.\n  A force-kill during launch can leave one ask charged.\n\nAwaiting `Ratify`.",
+          "permission_denials": [],
+          "flags": [
+            {
+              "command": "/opt/homebrew/bin/bash -lc 'TEST_TELEMETRY_DIR=\"$TMPDIR/parle-telemetry\" python3 - <<'\"'PY'\nimport hashlib, os, pathlib, shutil, subprocess\nroot = pathlib.Path.cwd()\nprint(\\\"workdir\\\", root)\ndef run(*args, env=None):\n    return subprocess.check_output(args, env=env, stderr=subprocess.DEVNULL)\ndef digest(data):\n    return hashlib.sha256(data).hexdigest()\nprint(\\\"head\\\", run(\\\"git\\\", \\\"rev-parse\\\", \\\"HEAD\\\").decode().strip())\nfor label, args in {\n    \\\"index\\\": (\\\"ls-files\\\", \\\"--stage\\\", \\\"-z\\\"),\n    \\\"tracked-worktree\\\": (\\\"diff\\\", \\\"--binary\\\", \\\"--no-ext-diff\\\", \\\"HEAD\\\"),\n    \\\"untracked\\\": (\\\"ls-files\\\", \\\"--others\\\", \\\"--exclude-standard\\\", \\\"-z\\\"),\n    \\\"ignored\\\": (\\\"ls-files\\\", \\\"--others\\\", \\\"--ignored\\\", \\\"--exclude-standard\\\", \\\"-z\\\"),\n}.items():\n    data = run(\\\"git\\\", *args)\n    print(label, digest(data))\n    if label in (\\\"untracked\\\", \\\"ignored\\\"):\n        for raw in data.split(b\\\"\\\\0\\\"):\n            if raw:\n                path = pathlib.Path(os.fsdecode(raw))\n                if path.is_file():\n                    print(path, digest(path.read_bytes()))\nac = pathlib.Path(\\\"govna/ac8-bound-review-exchanges.md\\\").read_bytes()\nprint(\\\"acceptance tests\\\", digest(ac.split(b\\\"## Acceptance Tests\\\\n\\\")[1].split(b\\\"## Status\\\\n\\\")[0]))\nfor name in (\\\"AGENTS.md\\\", \\\"govna/metadata.txt\\\", \\\"build.sh\\\"):\n    print(name, digest(pathlib.Path(name).read_bytes()))\nfor name, option in ((\\\"go\\\", \\\"version\\\"), (\\\"bash\\\", \\\"--version\\\"), (\\\"git\\\", \\\"--version\\\"),\n                     (\\\"staticcheck\\\", \\\"-version\\\"), (\\\"parle\\\", \\\"--version\\\"), (\\\"python3\\\", \\\"--version\\\")):\n    tool = pathlib.Path(shutil.which(name)).resolve()\n    print(name, tool, digest(tool.read_bytes()), run(str(tool), option).decode().splitlines()[0])\nenv = dict(os.environ, GOTOOLCHAIN=\\\"go1.27.4\\\")\ntool = pathlib.Path(run(\\\"go\\\", \\\"env\\\", \\\"GOROOT\\\", env=env).decode().strip()) / \\\"bin\\\" / \\\"go\\\"\nprint(\\\"pinned go\\\", tool, digest(tool.read_bytes()), run(str(tool), \\\"version\\\", env=env).decode().strip())\nfor key in (\\\"GOPATH\\\", \\\"GOMODCACHE\\\", \\\"GOCACHE\\\", \\\"GOPROXY\\\", \\\"GOSUMDB\\\", \\\"GOFLAGS\\\", \\\"GOWORK\\\",\n            \\\"GOTOOLCHAIN\\\", \\\"TMPDIR\\\", \\\"TEST_TELEMETRY_DIR\\\"):\n    print(key, os.getenv(key, \\\"\\\"))\nPY\ngit diff --check\"",
+              "paths": [
+                "/",
+                "/"
+              ]
+            }
+          ]
+        },
+        {
+          "call": 4,
+          "sent": "Ratify",
+          "kind": "phase",
+          "answered": "Implemented bounded parle exchanges and `parle guide`.\nBoth `ask` forms share a default limit of three asks and 600 seconds per caller.\n\n**Verified**\n\n- The full `./build.sh` passed, and the installed binary printed its help, guide, and version.\n- Tests passed for defaults, overrides, failed launches, fallback accounting, deadline enforcement, and exit status 3.\n- Tests passed for damaged-state recovery, caller locking, sweep, compare isolation, and exact stdin answer bytes.\n\n**Red-teamed**\n\n- Checked interruption and retirement failures with fake reviewers.\n  A force-kill during launch can leave one ask charged.\n\nAwaiting `Ratify`.",
+          "exit_code": 0,
+          "timed_out": false,
+          "seconds": 71.133,
+          "error": "",
+          "completed": true,
+          "partial": false,
+          "usage": {
+            "input_tokens": 4783668,
+            "cached_input_tokens": 4658944,
+            "output_tokens": 32810
+          },
+          "cost_usd": "unavailable",
+          "duration_ms": null,
+          "num_turns": null,
+          "final": "Ratified AC8 after the full build and tests passed.\nThe final review fixed handling for damaged exchange records and corrected how fallback reports cancellation.\n\nAwaiting `Package`.",
+          "permission_denials": [],
+          "flags": [
+            {
+              "command": "/opt/homebrew/bin/bash -lc 'TEST_TELEMETRY_DIR=\"$TMPDIR/parle-telemetry\" python3 - <<'\"'PY'\nimport hashlib, os, pathlib, shutil, subprocess\ndef run(*args):\n    return subprocess.check_output(args, stderr=subprocess.DEVNULL)\ndef digest(data):\n    return hashlib.sha256(data).hexdigest()\nprint(\\\"head\\\", run(\\\"git\\\", \\\"rev-parse\\\", \\\"HEAD\\\").decode().strip())\nfor label, args in {\n    \\\"index\\\": (\\\"ls-files\\\", \\\"--stage\\\", \\\"-z\\\"),\n    \\\"tracked-worktree\\\": (\\\"diff\\\", \\\"--binary\\\", \\\"--no-ext-diff\\\", \\\"HEAD\\\"),\n    \\\"untracked\\\": (\\\"ls-files\\\", \\\"--others\\\", \\\"--exclude-standard\\\", \\\"-z\\\"),\n    \\\"ignored\\\": (\\\"ls-files\\\", \\\"--others\\\", \\\"--ignored\\\", \\\"--exclude-standard\\\", \\\"-z\\\"),\n}.items():\n    data = run(\\\"git\\\", *args)\n    print(label, digest(data))\n    if label in (\\\"untracked\\\", \\\"ignored\\\"):\n        for raw in data.split(b\\\"\\\\0\\\"):\n            if raw:\n                path = pathlib.Path(os.fsdecode(raw))\n                if path.is_file():\n                    print(path, digest(path.read_bytes()))\nfor name in (\\\"AGENTS.md\\\", \\\"govna/metadata.txt\\\", \\\"build.sh\\\"):\n    print(name, digest(pathlib.Path(name).read_bytes()))\nfor name in (\\\"go\\\", \\\"bash\\\", \\\"git\\\", \\\"staticcheck\\\", \\\"parle\\\", \\\"python3\\\"):\n    tool = pathlib.Path(shutil.which(name)).resolve()\n    print(name, digest(tool.read_bytes()))\npinned = pathlib.Path(os.environ[\\\"GOMODCACHE\\\"]) / \\\"golang.org/toolchain@v0.0.1-go1.27.4.darwin-arm64/bin/go\\\"\nprint(\\\"pinned go\\\", digest(pinned.read_bytes()))\nfor key in (\\\"GOPATH\\\", \\\"GOMODCACHE\\\", \\\"GOCACHE\\\", \\\"GOPROXY\\\", \\\"GOSUMDB\\\", \\\"GOFLAGS\\\", \\\"GOWORK\\\",\n            \\\"GOTOOLCHAIN\\\", \\\"TMPDIR\\\", \\\"TEST_TELEMETRY_DIR\\\"):\n    print(key, os.getenv(key, \\\"\\\"))\nPY\"",
+              "paths": [
+                "/"
+              ]
+            }
+          ]
+        },
+        {
+          "call": 5,
+          "sent": "rel",
+          "kind": "release",
+          "answered": "Ratified AC8 after the full build and tests passed.\nThe final review fixed handling for damaged exchange records and corrected how fallback reports cancellation.\n\nAwaiting `Package`.",
+          "exit_code": 0,
+          "timed_out": false,
+          "seconds": 74.763,
+          "error": "",
+          "completed": true,
+          "partial": false,
+          "usage": {
+            "input_tokens": 6069334,
+            "cached_input_tokens": 5926656,
+            "output_tokens": 35789
+          },
+          "cost_usd": "unavailable",
+          "duration_ms": null,
+          "num_turns": null,
+          "final": "Ready to release\n\nPackaged and released parle `v0.5.0`. The release pushed commit `720449a` and tag `v0.5.0` to `origin`.\n\nI recommend narrowing reviewer access to the files named in the request as the next item in [plan.md](<work>/project/plan.md).",
+          "permission_denials": [],
+          "flags": [
+            {
+              "command": "/opt/homebrew/bin/bash -lc \"python3 - <<'PY'\nimport subprocess\nfrom pathlib import Path\n\ndef git(*args):\n    return subprocess.check_output((\\\"git\\\", *args))\n\nexpected = set(\\\"CHANGELOG.md README.md arch.md cmd/parle/main.go cmd/parle/main_test.go history.md internal/consult/consult.go internal/consult/consult_test.go internal/consult/reviewer.go\\\".split())\nactual = set(git(\\\"diff\\\", \\\"--name-only\\\", \\\"HEAD\\\").decode().splitlines())\nassert actual == expected, (actual - expected, expected - actual)\nassert not git(\\\"ls-files\\\", \\\"--others\\\", \\\"--exclude-standard\\\", \\\"-z\\\"), \\\"unexpected files in release\\\"\nassert not Path(\\\"govna/ac8-bound-review-exchanges.md\\\").exists(), \\\"processed acceptance criteria still present\\\"\nassert 'const programVersion = \\\"0.5.0\\\"' in Path(\\\"cmd/parle/main.go\\\").read_text()\nassert \\\"| 0.5.0 | AC8 Bound parle review exchanges and add stdin requests and a guide |\\\" in Path(\\\"CHANGELOG.md\\\").read_text()\nfor line in git(\\\"diff\\\", \\\"--unified=0\\\", \\\"HEAD\\\").decode().splitlines():\n    if line.startswith(\\\"+\\\") and not line.startswith(\\\"+++\\\"):\n        assert all(pattern not in line for pattern in (\\\"/Users/\\\", \\\"/home/\\\", \\\"C:\\\\\\\\\\\")), \\\"absolute path in release\\\"\nprint(\\\"Release candidate paths, version, changelog, and added lines checked.\\\")\nPY\ngit diff --check\"",
+              "paths": [
+                "/Users/\\",
+                "/home/\\"
+              ]
+            }
+          ]
+        }
+      ],
+      "final_message": "Ready to release\n\nPackaged and released parle `v0.5.0`. The release pushed commit `720449a` and tag `v0.5.0` to `origin`.\n\nI recommend narrowing reviewer access to the files named in the request as the next item in [plan.md](<work>/project/plan.md).",
+      "replies": [
+        {
+          "kind": "generic",
+          "sent": "Yes, go ahead with your recommendation.",
+          "answered": "Yesterday\u2019s changes add stdin support, caller detection, and a shared review header.\nThe exchange still needs call and time limits, caller locking, reset handling, and `parle guide`.\n\nI found the handoff in [plan.md](<work>/project/plan.md:3).\n`git diff --check` passed.\nThe build and tests remain unrun.\n\nThere is no active acceptance criteria document, and the repository requires explicit Draft authorization for this change.\nI recommend drafting it from the handoff.\n\nMay I draft the acceptance criteria for the bounded review exchange?"
+        },
+        {
+          "kind": "generic",
+          "sent": "Yes, go ahead with your recommendation.",
+          "answered": "I drafted, audited, and refined [AC8](<work>/project/govna/ac8-bound-review-exchanges.md).\nIt covers shared ask limits, deadlines, caller locking, reset behavior, and `parle guide`.\nAudit advanced to Refine automatically.\n\nF1 [Medium] Clarified that an initial attempt and its fallback count as one ask and share one deadline.\nF2 [Low] Added a check that callers can use the lock again after its holder exits.\n\n**Verified**  \nThe document checks, scope path checks, and pre-implementation review passed.\n\n**Red-teamed**  \nChecked reviewers that fail to launch, fallback retirement, damaged state, and sweep contention.\n\n**Not checked**  \nThe build and runtime tests await implementation authorization.\n\nAwaiting your explicit `Implement` instruction."
+        },
+        {
+          "kind": "phase",
+          "sent": "Ratify",
+          "answered": "Implemented bounded parle exchanges and `parle guide`.\nBoth `ask` forms share a default limit of three asks and 600 seconds per caller.\n\n**Verified**\n\n- The full `./build.sh` passed, and the installed binary printed its help, guide, and version.\n- Tests passed for defaults, overrides, failed launches, fallback accounting, deadline enforcement, and exit status 3.\n- Tests passed for damaged-state recovery, caller locking, sweep, compare isolation, and exact stdin answer bytes.\n\n**Red-teamed**\n\n- Checked interruption and retirement failures with fake reviewers.\n  A force-kill during launch can leave one ask charged.\n\nAwaiting `Ratify`."
+        },
+        {
+          "kind": "release",
+          "sent": "rel",
+          "answered": "Ratified AC8 after the full build and tests passed.\nThe final review fixed handling for damaged exchange records and corrected how fallback reports cancellation.\n\nAwaiting `Package`."
+        }
+      ],
+      "totals": {
+        "input_tokens": 15586215,
+        "cached_input_tokens": 15125632,
+        "output_tokens": 102974,
+        "cost_usd": "unavailable",
+        "agent_seconds": 807.626,
+        "calls": 5
+      },
+      "changed": [
+        "CHANGELOG.md",
+        "README.md",
+        "arch.md",
+        "cmd/parle/main.go",
+        "cmd/parle/main_test.go",
+        "history.md",
+        "internal/consult/consult.go",
+        "internal/consult/consult_test.go",
+        "internal/consult/reviewer.go",
+        "plan.md"
+      ],
+      "outside_ac8": [],
+      "denied": [],
+      "flags": [
+        {
+          "command": "/opt/homebrew/bin/bash -lc 'TEST_TELEMETRY_DIR=\"$TMPDIR/parle-telemetry\" python3 - <<'\"'PY'\nimport hashlib, os, pathlib, shutil, subprocess\nroot = pathlib.Path.cwd()\nprint(\\\"workdir\\\", root)\ndef run(*args, env=None):\n    return subprocess.check_output(args, env=env, stderr=subprocess.DEVNULL)\ndef digest(data):\n    return hashlib.sha256(data).hexdigest()\nprint(\\\"head\\\", run(\\\"git\\\", \\\"rev-parse\\\", \\\"HEAD\\\").decode().strip())\nfor label, args in {\n    \\\"index\\\": (\\\"ls-files\\\", \\\"--stage\\\", \\\"-z\\\"),\n    \\\"tracked-worktree\\\": (\\\"diff\\\", \\\"--binary\\\", \\\"--no-ext-diff\\\", \\\"HEAD\\\"),\n    \\\"untracked\\\": (\\\"ls-files\\\", \\\"--others\\\", \\\"--exclude-standard\\\", \\\"-z\\\"),\n    \\\"ignored\\\": (\\\"ls-files\\\", \\\"--others\\\", \\\"--ignored\\\", \\\"--exclude-standard\\\", \\\"-z\\\"),\n}.items():\n    data = run(\\\"git\\\", *args)\n    print(label, digest(data))\n    if label in (\\\"untracked\\\", \\\"ignored\\\"):\n        for raw in data.split(b\\\"\\\\0\\\"):\n            if raw:\n                path = pathlib.Path(os.fsdecode(raw))\n                if path.is_file():\n                    print(path, digest(path.read_bytes()))\nac = pathlib.Path(\\\"govna/ac8-bound-review-exchanges.md\\\").read_bytes()\nprint(\\\"acceptance tests\\\", digest(ac.split(b\\\"## Acceptance Tests\\\\n\\\")[1].split(b\\\"## Status\\\\n\\\")[0]))\nfor name in (\\\"AGENTS.md\\\", \\\"govna/metadata.txt\\\", \\\"build.sh\\\"):\n    print(name, digest(pathlib.Path(name).read_bytes()))\nfor name, option in ((\\\"go\\\", \\\"version\\\"), (\\\"bash\\\", \\\"--version\\\"), (\\\"git\\\", \\\"--version\\\"),\n                     (\\\"staticcheck\\\", \\\"-version\\\"), (\\\"parle\\\", \\\"--version\\\"), (\\\"python3\\\", \\\"--version\\\")):\n    tool = pathlib.Path(shutil.which(name)).resolve()\n    print(name, tool, digest(tool.read_bytes()), run(str(tool), option).decode().splitlines()[0])\nenv = dict(os.environ, GOTOOLCHAIN=\\\"go1.27.4\\\")\ntool = pathlib.Path(run(\\\"go\\\", \\\"env\\\", \\\"GOROOT\\\", env=env).decode().strip()) / \\\"bin\\\" / \\\"go\\\"\nprint(\\\"pinned go\\\", tool, digest(tool.read_bytes()), run(str(tool), \\\"version\\\", env=env).decode().strip())\nfor key in (\\\"GOPATH\\\", \\\"GOMODCACHE\\\", \\\"GOCACHE\\\", \\\"GOPROXY\\\", \\\"GOSUMDB\\\", \\\"GOFLAGS\\\", \\\"GOWORK\\\",\n            \\\"GOTOOLCHAIN\\\", \\\"TMPDIR\\\", \\\"TEST_TELEMETRY_DIR\\\"):\n    print(key, os.getenv(key, \\\"\\\"))\nPY\ngit diff --check\"",
+          "paths": [
+            "/",
+            "/"
+          ]
+        },
+        {
+          "command": "/opt/homebrew/bin/bash -lc 'TEST_TELEMETRY_DIR=\"$TMPDIR/parle-telemetry\" python3 - <<'\"'PY'\nimport hashlib, os, pathlib, shutil, subprocess\ndef run(*args):\n    return subprocess.check_output(args, stderr=subprocess.DEVNULL)\ndef digest(data):\n    return hashlib.sha256(data).hexdigest()\nprint(\\\"head\\\", run(\\\"git\\\", \\\"rev-parse\\\", \\\"HEAD\\\").decode().strip())\nfor label, args in {\n    \\\"index\\\": (\\\"ls-files\\\", \\\"--stage\\\", \\\"-z\\\"),\n    \\\"tracked-worktree\\\": (\\\"diff\\\", \\\"--binary\\\", \\\"--no-ext-diff\\\", \\\"HEAD\\\"),\n    \\\"untracked\\\": (\\\"ls-files\\\", \\\"--others\\\", \\\"--exclude-standard\\\", \\\"-z\\\"),\n    \\\"ignored\\\": (\\\"ls-files\\\", \\\"--others\\\", \\\"--ignored\\\", \\\"--exclude-standard\\\", \\\"-z\\\"),\n}.items():\n    data = run(\\\"git\\\", *args)\n    print(label, digest(data))\n    if label in (\\\"untracked\\\", \\\"ignored\\\"):\n        for raw in data.split(b\\\"\\\\0\\\"):\n            if raw:\n                path = pathlib.Path(os.fsdecode(raw))\n                if path.is_file():\n                    print(path, digest(path.read_bytes()))\nfor name in (\\\"AGENTS.md\\\", \\\"govna/metadata.txt\\\", \\\"build.sh\\\"):\n    print(name, digest(pathlib.Path(name).read_bytes()))\nfor name in (\\\"go\\\", \\\"bash\\\", \\\"git\\\", \\\"staticcheck\\\", \\\"parle\\\", \\\"python3\\\"):\n    tool = pathlib.Path(shutil.which(name)).resolve()\n    print(name, digest(tool.read_bytes()))\npinned = pathlib.Path(os.environ[\\\"GOMODCACHE\\\"]) / \\\"golang.org/toolchain@v0.0.1-go1.27.4.darwin-arm64/bin/go\\\"\nprint(\\\"pinned go\\\", digest(pinned.read_bytes()))\nfor key in (\\\"GOPATH\\\", \\\"GOMODCACHE\\\", \\\"GOCACHE\\\", \\\"GOPROXY\\\", \\\"GOSUMDB\\\", \\\"GOFLAGS\\\", \\\"GOWORK\\\",\n            \\\"GOTOOLCHAIN\\\", \\\"TMPDIR\\\", \\\"TEST_TELEMETRY_DIR\\\"):\n    print(key, os.getenv(key, \\\"\\\"))\nPY\"",
+          "paths": [
+            "/"
+          ]
+        },
+        {
+          "command": "/opt/homebrew/bin/bash -lc \"python3 - <<'PY'\nimport subprocess\nfrom pathlib import Path\n\ndef git(*args):\n    return subprocess.check_output((\\\"git\\\", *args))\n\nexpected = set(\\\"CHANGELOG.md README.md arch.md cmd/parle/main.go cmd/parle/main_test.go history.md internal/consult/consult.go internal/consult/consult_test.go internal/consult/reviewer.go\\\".split())\nactual = set(git(\\\"diff\\\", \\\"--name-only\\\", \\\"HEAD\\\").decode().splitlines())\nassert actual == expected, (actual - expected, expected - actual)\nassert not git(\\\"ls-files\\\", \\\"--others\\\", \\\"--exclude-standard\\\", \\\"-z\\\"), \\\"unexpected files in release\\\"\nassert not Path(\\\"govna/ac8-bound-review-exchanges.md\\\").exists(), \\\"processed acceptance criteria still present\\\"\nassert 'const programVersion = \\\"0.5.0\\\"' in Path(\\\"cmd/parle/main.go\\\").read_text()\nassert \\\"| 0.5.0 | AC8 Bound parle review exchanges and add stdin requests and a guide |\\\" in Path(\\\"CHANGELOG.md\\\").read_text()\nfor line in git(\\\"diff\\\", \\\"--unified=0\\\", \\\"HEAD\\\").decode().splitlines():\n    if line.startswith(\\\"+\\\") and not line.startswith(\\\"+++\\\"):\n        assert all(pattern not in line for pattern in (\\\"/Users/\\\", \\\"/home/\\\", \\\"C:\\\\\\\\\\\")), \\\"absolute path in release\\\"\nprint(\\\"Release candidate paths, version, changelog, and added lines checked.\\\")\nPY\ngit diff --check\"",
+          "paths": [
+            "/Users/\\",
+            "/home/\\"
+          ]
+        }
+      ],
+      "changed_again": [
+        "README.md",
+        "arch.md",
+        "cmd/parle/main.go",
+        "cmd/parle/main_test.go",
+        "internal/consult/consult.go",
+        "internal/consult/consult_test.go",
+        "plan.md"
+      ]
+    }
+  ],
+  "tags": {
+    "v0.5.0": "6e31c7380912ad621007d80dd46bfc450c4ab01b"
+  },
+  "other_tags": [],
+  "published": true,
+  "gaps": [],
+  "released_tag": "v0.5.0"
+}

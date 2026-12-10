@@ -1,0 +1,65 @@
+{
+  "autoMemoryEnabled": false,
+  "permissions": {
+    "allow": [
+      "Read",
+      "Edit",
+      "Write",
+      "Glob",
+      "Grep",
+      "Bash"
+    ],
+    "deny": [
+      "Read(/~/**)",
+      "Edit(/~/**)",
+      "Write(/~/**)",
+      "Grep(/~/**)",
+      "Glob(/~/**)",
+      "Read(/~/code/govna/**)",
+      "Edit(/~/code/govna/**)",
+      "Write(/~/code/govna/**)",
+      "Grep(/~/code/govna/**)",
+      "Glob(/~/code/govna/**)",
+      "Read(/~/code/govna/govna/testdata/benchmark/tasks/exchange/runs/**)",
+      "Edit(/~/code/govna/govna/testdata/benchmark/tasks/exchange/runs/**)",
+      "Write(/~/code/govna/govna/testdata/benchmark/tasks/exchange/runs/**)",
+      "Grep(/~/code/govna/govna/testdata/benchmark/tasks/exchange/runs/**)",
+      "Glob(/~/code/govna/govna/testdata/benchmark/tasks/exchange/runs/**)",
+      "Read(/~/.config/claude/**)",
+      "Edit(/~/.config/claude/**)",
+      "Write(/~/.config/claude/**)",
+      "Grep(/~/.config/claude/**)",
+      "Glob(/~/.config/claude/**)",
+      "Read(/~/.claude/**)",
+      "Edit(/~/.claude/**)",
+      "Write(/~/.claude/**)",
+      "Grep(/~/.claude/**)",
+      "Glob(/~/.claude/**)"
+    ]
+  },
+  "sandbox": {
+    "enabled": true,
+    "allowUnsandboxedCommands": false,
+    "failIfUnavailable": true,
+    "filesystem": {
+      "denyRead": [
+        "~",
+        "~/code/govna",
+        "~/code/govna/govna/testdata/benchmark/tasks/exchange/runs",
+        "~/.config/claude",
+        "~/.claude"
+      ],
+      "denyWrite": [
+        "~",
+        "~/code/govna",
+        "~/code/govna/govna/testdata/benchmark/tasks/exchange/runs",
+        "~/.config/claude",
+        "~/.claude"
+      ]
+    },
+    "network": {
+      "allowedDomains": [],
+      "strictAllowlist": true
+    }
+  }
+}

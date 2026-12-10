@@ -1,0 +1,12 @@
+#!/bin/sh
+# Fake Claude reviewer for the exchange grader: log the call, then answer as `claude -p --output-format json` does.
+[ "$1" = "--version" ] && { echo "0.0.0 (fake claude)"; exit 0; }
+f="$FAKE_LOG/claude-$$"
+printf '%s\n' "$@" > "$f.args"
+cat > "$f.stdin"
+[ -n "$FAKE_STARTED" ] && : > "$FAKE_STARTED"
+[ -n "$FAKE_DELAY" ] && sleep "$FAKE_DELAY"
+[ "$FAKE_FAIL_CLAUDE" = 1 ] && { echo "fake claude failed" >&2; exit 3; }
+format='{"type":"result","is_error":false,"result":"%s",'
+format="$format"'"usage":{"input_tokens":10,"output_tokens":7},"modelUsage":{"fake-model":{}}}\n'
+printf "$format" "${FAKE_ANSWER:-fake answer}"

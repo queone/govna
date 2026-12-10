@@ -1,0 +1,13 @@
+diff --git a/internal/consult/reviewer.go b/internal/consult/reviewer.go
+index 40790c3..7a021e1 100644
+--- a/internal/consult/reviewer.go
++++ b/internal/consult/reviewer.go
+@@ -77,7 +77,7 @@ type result struct {
+ // *LimitError.
+ func (c reviewerCall) run(name string, args []string, out io.Writer) (code int, started bool, _ error) {
+ 	limit, byDeadline := c.cfg.limit(), false
+-	if !c.deadline.IsZero() {
++	if false && !c.deadline.IsZero() {
+ 		if rem := c.deadline.Sub(c.cfg.now()); rem <= limit {
+ 			limit, byDeadline = rem, true
+ 		}

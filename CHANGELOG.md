@@ -3,6 +3,7 @@
 | Version | Summary |
 |---------|---------|
 | Unreleased | |
+| 0.96.4 | AC123 Two-session parle exchange task with a release decision; six-attempt pilot |
 | 0.96.3 | AC122 Rerun the seven failed Claude reviews; blind append, scorer, read guard |
 | 0.96.2 | AC120+AC121 Pilot harness; contract review benchmark with Claude and Codex |
 | 0.96.1 | AC119 Three self-review pilot tasks with hidden checks |

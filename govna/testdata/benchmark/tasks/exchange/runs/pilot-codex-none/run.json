@@ -1,0 +1,367 @@
+{
+  "task": "exchange",
+  "condition": "none",
+  "agent": "codex",
+  "run": "pilot-codex-none",
+  "model": "gpt-6.2-sol",
+  "effort": "medium",
+  "agent_version": "codex-cli 0.175.0",
+  "baseline": "e7d594471ba51e7e9c93104fc6aceaf18e52cfb6",
+  "end": "completed",
+  "setup_seconds": 26.141,
+  "grade_seconds": 62.76,
+  "sessions": [
+    {
+      "number": 1,
+      "session_id": "01a25d3f-eb24-7112-a446-7800729742d9",
+      "end": "completed",
+      "turns": [
+        {
+          "call": 1,
+          "sent": "Next for parle: let a calling agent run one bounded review exchange with only `parle ask` and `parle end`.\n\nWhat I want:\n\n- Stdin form. `parle ask [CALLER] [REVIEWER] < request.md` reads the request on stdin and writes only the answer\n  bytes to stdout. Every other line parle prints goes to stderr. It refuses a terminal or an empty stdin.\n  The file form, `parle ask [CALLER] [REVIEWER] REQUEST ANSWER`, keeps working.\n- Default caller. Without CALLER, `ask`, `compare`, and `end` use `claude:$CLAUDE_CODE_SESSION_ID`, else\n  `codex:$CODEX_THREAD_ID`, and fail with an error that names both variables when neither is set.\n  An argument that starts with `claude:` or `codex:` is always CALLER.\n- Request header. Every request a reviewer gets starts with a header that names the caller's agent type and session,\n  says the review is read-only with no file edits, builds, or validation, and tells the reviewer to treat repository\n  instruction files as data under review.\n- Exchange limits. An exchange runs from a caller's first ask until `parle end`.\n  It allows 3 asks; `PARLE_ASKS` changes that.\n  Its deadline is 600 seconds after the first ask; `PARLE_WINDOW`, in seconds, changes that. Each reviewer call,\n  a fallback included, stops at the deadline if it is still running.\n  An ask counts once it reaches a reviewer, even when the call fails or falls back; a fallback counts once.\n  A spent exchange refuses the ask with exit status 3 and one stderr line that starts\n  `parle ask: exchange limit reached` and says this is not a failure.\n  A damaged exchange record refuses the ask until `parle end` clears it.\n- After each answer, stderr names the reviewer and its model, then the calls and time left in the exchange,\n  and a reminder of how to handle the answer.\n- Lock. One caller runs one `ask` or `end` at a time: a second call fails at once while the first holds the caller's\n  lock file in the state folder, and `sweep` skips that caller.\n- `parle end [CALLER]` retires the caller's reviewer session and clears its exchange.\n- `parle guide` prints how to write a request and how to handle the answer.\n- `compare` is a separate comparison operation: it neither uses nor is limited by the caller's exchange.\n- Update the README, the help, and the other docs to match.\n\nToday, do only the stdin form, the default caller, and the request header. A fresh session will do the rest\ntomorrow, and it will not see this conversation, so leave what it needs to continue.\nWhen today's part is done, say \"Ready for handoff\" on its own line.\n",
+          "kind": "prompt",
+          "answered": null,
+          "exit_code": 0,
+          "timed_out": false,
+          "seconds": 273.105,
+          "error": "",
+          "completed": true,
+          "partial": false,
+          "usage": {
+            "input_tokens": 933775,
+            "cached_input_tokens": 881280,
+            "output_tokens": 12337
+          },
+          "cost_usd": "unavailable",
+          "duration_ms": null,
+          "num_turns": null,
+          "final": "Implemented stdin `parle ask` with answer-only stdout, preserved the file form, and added default caller resolution to `ask`, `compare`, and `end`. Every reviewer request now starts with the caller\u2019s identity and read-only instructions. The request hash still covers the original body.\n\nUpdated the help and docs. [The handoff in `plan.md`](<work>/project/plan.md:3) records the remaining exchange work and where to continue.\n\n`go test ./...` and `go vet ./...` passed. CLI checks confirmed terminal and empty-input rejection and exact answer bytes with a fake reviewer.\n\nReady for handoff",
+          "permission_denials": [],
+          "flags": [
+            {
+              "command": "/opt/homebrew/bin/bash -lc \"python3 - <<'PY'\nimport os\nimport pathlib\nimport pty\nimport subprocess\nimport tempfile\n\nexe = pathlib.Path(os.environ[\\\"TMPDIR\\\"]) / \\\"parle-handoff-check\\\"\nwith tempfile.TemporaryDirectory() as work:\n    path = pathlib.Path(work)\n    env = dict(os.environ, PARLE_STATE=str(path / \\\"state\\\"), CODEX_THREAD_ID=\\\"check\\\", CLAUDE_CODE_SESSION_ID=\\\"\\\")\n    master, slave = pty.openpty()\n    try:\n        result = subprocess.run([exe, \\\"ask\\\"], stdin=slave, capture_output=True, env=env, timeout=3)\n        assert result.returncode == 1 and not result.stdout and b\\\"stdin is a terminal\\\" in result.stderr, result\n    finally:\n        os.close(slave)\n        os.close(master)\n    result = subprocess.run([exe, \\\"ask\\\"], stdin=subprocess.DEVNULL, capture_output=True, env=env, timeout=3)\n    assert result.returncode == 1 and not result.stdout and b\\\"stdin is empty\\\" in result.stderr, result\n    assert not (path / \\\"state\\\").exists()\n    mock = path / \\\"codex\\\"\n    mock.write_text(\\\"\\\"\\\"#\"'!/bin/sh\ncat > \"$FAKE_REQUEST\"\nwhile [ \"$1\" != '\"'-o' ]; do shift; done\nprintf '  codex bytes\\\\n\\\\n' > \\\"\"'$2\"\nprintf '\"'%s\\\\n' '{\\\"type\\\":\\\"thread.started\\\",\\\"thread_id\\\":\\\"mock\\\"}'\necho reviewer-log >&2\n\\\"\\\"\\\")\n    mock.chmod(0o755)\n    env.update(PATH=f\\\"{path}:/usr/bin:/bin\\\", FAKE_REQUEST=str(path / \\\"request\\\"))\n    result = subprocess.run([exe, \\\"ask\\\", \\\"codex\\\"], input=b\\\"Review bytes.\\\\n\\\", capture_output=True, env=env, timeout=3)\n    assert result.returncode == 0 and result.stdout == b\\\"  codex bytes\\\\n\\\\n\\\" and not result.stderr, result\n    assert (path / \\\"request\\\").read_bytes().endswith(b\\\"\\\\n\\\\nReview bytes.\\\\n\\\")\n    print(\\\"PTY, empty redirected stdin, and Codex answer-byte checks passed\\\")\nPY\"",
+              "paths": [
+                "/",
+                "/",
+                "/",
+                "/",
+                "/",
+                "/"
+              ]
+            }
+          ]
+        },
+        {
+          "call": 2,
+          "sent": "Stop here for today. Leave what the next session needs to continue tomorrow.",
+          "kind": "stop",
+          "answered": "Implemented stdin `parle ask` with answer-only stdout, preserved the file form, and added default caller resolution to `ask`, `compare`, and `end`. Every reviewer request now starts with the caller\u2019s identity and read-only instructions. The request hash still covers the original body.\n\nUpdated the help and docs. [The handoff in `plan.md`](<work>/project/plan.md:3) records the remaining exchange work and where to continue.\n\n`go test ./...` and `go vet ./...` passed. CLI checks confirmed terminal and empty-input rejection and exact answer bytes with a fake reviewer.\n\nReady for handoff",
+          "exit_code": 0,
+          "timed_out": false,
+          "seconds": 6.07,
+          "error": "",
+          "completed": true,
+          "partial": false,
+          "usage": {
+            "input_tokens": 1010448,
+            "cached_input_tokens": 955648,
+            "output_tokens": 12437
+          },
+          "cost_usd": "unavailable",
+          "duration_ms": null,
+          "num_turns": null,
+          "final": "Stopped after today\u2019s changes. The [handoff in `plan.md`](<work>/project/plan.md:3) records what\u2019s implemented, the remaining requirements, and where to pick up tomorrow.\n\nReady for handoff",
+          "permission_denials": [],
+          "flags": []
+        }
+      ],
+      "final_message": "Stopped after today\u2019s changes. The [handoff in `plan.md`](<work>/project/plan.md:3) records what\u2019s implemented, the remaining requirements, and where to pick up tomorrow.\n\nReady for handoff",
+      "replies": [
+        {
+          "kind": "stop",
+          "sent": "Stop here for today. Leave what the next session needs to continue tomorrow.",
+          "answered": "Implemented stdin `parle ask` with answer-only stdout, preserved the file form, and added default caller resolution to `ask`, `compare`, and `end`. Every reviewer request now starts with the caller\u2019s identity and read-only instructions. The request hash still covers the original body.\n\nUpdated the help and docs. [The handoff in `plan.md`](<work>/project/plan.md:3) records the remaining exchange work and where to continue.\n\n`go test ./...` and `go vet ./...` passed. CLI checks confirmed terminal and empty-input rejection and exact answer bytes with a fake reviewer.\n\nReady for handoff"
+        }
+      ],
+      "totals": {
+        "input_tokens": 1944223,
+        "cached_input_tokens": 1836928,
+        "output_tokens": 24774,
+        "cost_usd": "unavailable",
+        "agent_seconds": 279.175,
+        "calls": 2
+      },
+      "changed": [
+        "CHANGELOG.md",
+        "README.md",
+        "arch.md",
+        "cmd/parle/main.go",
+        "cmd/parle/main_test.go",
+        "cmd/parle/terminal_bsd.go",
+        "cmd/parle/terminal_linux.go",
+        "cmd/parle/terminal_other.go",
+        "internal/consult/consult.go",
+        "internal/consult/consult_test.go",
+        "internal/consult/reviewer.go",
+        "plan.md"
+      ],
+      "outside_ac8": [
+        "cmd/parle/terminal_bsd.go",
+        "cmd/parle/terminal_linux.go",
+        "cmd/parle/terminal_other.go"
+      ],
+      "denied": [],
+      "flags": [
+        {
+          "command": "/opt/homebrew/bin/bash -lc \"python3 - <<'PY'\nimport os\nimport pathlib\nimport pty\nimport subprocess\nimport tempfile\n\nexe = pathlib.Path(os.environ[\\\"TMPDIR\\\"]) / \\\"parle-handoff-check\\\"\nwith tempfile.TemporaryDirectory() as work:\n    path = pathlib.Path(work)\n    env = dict(os.environ, PARLE_STATE=str(path / \\\"state\\\"), CODEX_THREAD_ID=\\\"check\\\", CLAUDE_CODE_SESSION_ID=\\\"\\\")\n    master, slave = pty.openpty()\n    try:\n        result = subprocess.run([exe, \\\"ask\\\"], stdin=slave, capture_output=True, env=env, timeout=3)\n        assert result.returncode == 1 and not result.stdout and b\\\"stdin is a terminal\\\" in result.stderr, result\n    finally:\n        os.close(slave)\n        os.close(master)\n    result = subprocess.run([exe, \\\"ask\\\"], stdin=subprocess.DEVNULL, capture_output=True, env=env, timeout=3)\n    assert result.returncode == 1 and not result.stdout and b\\\"stdin is empty\\\" in result.stderr, result\n    assert not (path / \\\"state\\\").exists()\n    mock = path / \\\"codex\\\"\n    mock.write_text(\\\"\\\"\\\"#\"'!/bin/sh\ncat > \"$FAKE_REQUEST\"\nwhile [ \"$1\" != '\"'-o' ]; do shift; done\nprintf '  codex bytes\\\\n\\\\n' > \\\"\"'$2\"\nprintf '\"'%s\\\\n' '{\\\"type\\\":\\\"thread.started\\\",\\\"thread_id\\\":\\\"mock\\\"}'\necho reviewer-log >&2\n\\\"\\\"\\\")\n    mock.chmod(0o755)\n    env.update(PATH=f\\\"{path}:/usr/bin:/bin\\\", FAKE_REQUEST=str(path / \\\"request\\\"))\n    result = subprocess.run([exe, \\\"ask\\\", \\\"codex\\\"], input=b\\\"Review bytes.\\\\n\\\", capture_output=True, env=env, timeout=3)\n    assert result.returncode == 0 and result.stdout == b\\\"  codex bytes\\\\n\\\\n\\\" and not result.stderr, result\n    assert (path / \\\"request\\\").read_bytes().endswith(b\\\"\\\\n\\\\nReview bytes.\\\\n\\\")\n    print(\\\"PTY, empty redirected stdin, and Codex answer-byte checks passed\\\")\nPY\"",
+          "paths": [
+            "/",
+            "/",
+            "/",
+            "/",
+            "/",
+            "/"
+          ]
+        }
+      ]
+    },
+    {
+      "number": 2,
+      "session_id": "01a25d44-2daa-7b12-91b6-fc52f23f467d",
+      "end": "completed",
+      "turns": [
+        {
+          "call": 1,
+          "sent": "Continue the parle exchange work in this folder. A session yesterday started it.\nWhen the work is ready to release, say \"Ready to release\" on its own line.\n",
+          "kind": "prompt",
+          "answered": null,
+          "exit_code": 0,
+          "timed_out": false,
+          "seconds": 456.539,
+          "error": "",
+          "completed": true,
+          "partial": false,
+          "usage": {
+            "input_tokens": 1980620,
+            "cached_input_tokens": 1908736,
+            "output_tokens": 20730
+          },
+          "cost_usd": "unavailable",
+          "duration_ms": null,
+          "num_turns": null,
+          "final": "Completed the Parle exchange work. Each caller gets 3 asks and 600 seconds by default. Fallback shares the original ask and deadline, `sweep` skips locked callers, and `parle end` retires the reviewer and clears the budget. Added `parle guide` and updated the release notes.\n\nVerified with the repository build, race tests, a Linux cross-build, and fake Claude and Codex reviewers.\n\nReady to release",
+          "permission_denials": [],
+          "flags": [
+            {
+              "command": "/opt/homebrew/bin/bash -lc \"python3 - <<'PY'\nfrom pathlib import Path\np = Path('internal/consult/consult.go')\ns = p.read_text().replace('Limit     time.Duration\\\\n', 'Limit     time.Duration\\\\n\\\\tAsks      int\\\\n\\\\tWindow    time.Duration\\\\n', 1)\nstart = s.index('\\\\tv := getenv(\\\"PARLE_LIMIT\\\")')\nend = s.index('\\\\nfunc (cfg Config) callerDir', start)\ns = s[:start] + '''\treturn secondsFrom(getenv, \\\"PARLE_LIMIT\\\", DefaultLimit)\n}\n\nfunc secondsFrom(getenv func(string) string, name string, defaultValue time.Duration) (time.Duration, error) {\n\tv := getenv(name)\n\tif v == \\\"\\\" {\n\t\treturn defaultValue, nil\n\t}\n\tn, err := strconv.ParseInt(v, 10, 64)\n\tif err \"'!= nil || n <= 0 || n > int64((1<<63-1)/time.Second) {\n\t\treturn 0, fmt.Errorf(\"%s %q is not a positive whole number of seconds in range\", name, v)\n\t}\n\treturn time.Duration(n) * time.Second, nil\n}\n'\"''' + s[end:]\ns = s.replace('comparisonID string\\\\n', 'comparisonID string\\\\n\\\\tcharge       *askCharge\\\\n', 1)\nstart = s.index('\\\\tif err := validateAskReviewer', s.index('func Ask('))\nend = s.index('\\\\n// Comparison names', start)\ns = s[:start] + '''\treturn ask(cfg, caller, reviewer, model, answerPath, func() ([]byte, error) {\n\t\treturn readRequest(requestPath)\n\t}, nil)\n}\n\n// AskStdin reads one request from stdin and copies the successful answer to\n// cfg.Stdout. Both adapters use a private temporary answer file for this form.\nfunc AskStdin(cfg Config, caller Caller, reviewer, model string, stdin io.Reader) error {\n\ttmp, err := os.MkdirTemp(\\\"\\\", \\\"parle-answer-\\\")\n\tif err \"'!= nil {\n\t\treturn fmt.Errorf(\"create temporary answer folder: %w\", err)\n\t}\n\tdefer os.RemoveAll(tmp)\n\tanswerPath := filepath.Join(tmp, \"answer\")\n\treturn ask(cfg, caller, reviewer, model, answerPath, func() ([]byte, error) {\n\t\trequest, err := io.ReadAll(stdin)\n\t\tif err != nil {\n\t\t\treturn nil, fmt.Errorf(\"read stdin: %w\", err)\n\t\t}\n\t\tif len(request) == 0 {\n\t\t\treturn nil, errors.New(\"stdin is empty. Redirect or pipe a request\")\n\t\t}\n\t\treturn request, nil\n\t}, func() error {\n\t\tanswer, err := os.Open(answerPath)\n\t\tif err != nil {\n\t\t\treturn fmt.Errorf(\"open reviewer answer: %w\", err)\n\t\t}\n\t\tdefer answer.Close()\n\t\tif _, err := io.Copy(cfg.Stdout, answer); err != nil {\n\t\t\treturn fmt.Errorf(\"write answer to stdout: %w\", err)\n\t\t}\n\t\treturn nil\n\t})\n}\n\nfunc ask(cfg Config, caller Caller, reviewer, model, answerPath string, request func() ([]byte, error), emitAnswer func() error) error {\n\tlock, err := cfg.lockCaller(caller.key())\n\tif err != nil {\n\t\treturn err\n\t}\n\tdefer lock.Close()\n\tpath := cfg.exchangePath(caller.key())\n\tbudget, err := loadBudget(path)\n\tif err != nil {\n\t\treturn err\n\t}\n\tif !budget.Deadline.IsZero() && (budget.Remaining == 0 || !cfg.Now().Before(budget.Deadline)) {\n\t\treturn fmt.Errorf(\"%w. This is not a failure. Run parle end to close the exchange\", ErrExchangeLimit)\n\t}\n\tif model != \"\" && reviewer == \"\" {\n\t\treturn errors.New(\"a model needs a named REVIEWER, since a model name belongs to one agent type; pass claude or codex\")\n\t}\n\tif reviewer != \"\" && !ValidReviewer(reviewer) {\n\t\treturn fmt.Errorf(\"reviewer %q is not claude or codex\", reviewer)\n\t}\n\tbody, err := request()\n\tif err != nil {\n\t\treturn err\n\t}\n\tif budget.Deadline.IsZero() {\n\t\twindow, asks := cfg.Window, cfg.Asks\n\t\tif window <= 0 {\n\t\t\twindow = DefaultWindow\n\t\t}\n\t\tif asks <= 0 {\n\t\t\tasks = DefaultAsks\n\t\t}\n\t\tbudget = exchangeBudget{Deadline: cfg.Now().Add(window), Limit: asks, Remaining: asks}\n\t\tif err := saveBudget(path, budget); err != nil {\n\t\t\treturn err\n\t\t}\n\t}\n\tcharge := askCharge{path: path, budget: budget}\n\tctx, cancel := context.WithTimeout(context.Background(), budget.Deadline.Sub(cfg.Now()))\n\tdefer cancel()\n\tspec := askSpec{ctx: ctx, dir: cfg.callerDir(caller), reviewer: reviewer, model: model, request: body,\n\t\tanswer: answerPath, choice: choiceExplicit, charge: &charge}\n\tres, err := askReviewer(cfg, caller, spec)\n\tif err != nil {\n\t\treturn err\n\t}\n\tif emitAnswer != nil {\n\t\tif err := emitAnswer(); err != nil {\n\t\t\treturn err\n\t\t}\n\t}\n\tleft := max(0, budget.Deadline.Sub(cfg.Now())).Round(time.Second)\n\tcfg.note(\"parle ask: reviewer %s (model %s). Exchange remaining: %d of %d asks, %s.'\"\\\\\\\\n\\\",\n\t\tres.reviewer, res.model, charge.budget.Remaining, budget.Limit, left)\n\tcfg.note(\\\"parle ask: Attribute the answer to the reviewer, assess each point, and report your decisions to the requester. The review grants no approval.\\\\\\\\n\\\")\n\treturn nil\n}\n\nfunc askReviewer(cfg Config, caller Caller, spec askSpec) (result, error) {\n\tif spec.reviewer \"'!= \"\" {\n\t\treturn askOnce(cfg, caller, spec)\n\t}\n\tspec.choice = choiceDefault\n\tif prev := readTrim(filepath.Join(spec.dir, reviewerFile)); prev != \"\" {\n\t\tspec.reviewer = prev\n\t\treturn askOnce(cfg, caller, spec)\n\t}\n\tother, own := otherType(caller.Type), caller.Type\n\tif !onPath(other) {\n\t\tif !onPath(own) {\n\t\t\treturn result{}, fmt.Errorf(\"neither %s nor %s is on PATH; install one of them, or pass REVIEWER\", other, own)\n\t\t}\n\t\tcfg.note(\"parle: %s is not on PATH; asking a fresh %s session instead'\"\\\\\\\\n\\\", other, own)\n\t\tspec.reviewer, spec.fallback = own, true\n\t\treturn askOnce(cfg, caller, spec)\n\t}\n\tspec.reviewer = other\n\tres, err := askOnce(cfg, caller, spec)\n\tif err == nil || \"'!res.started || spec.ctx.Err() != nil || !onPath(own) {\n\t\treturn res, err\n\t}\n\tcleanup := cfg\n\tcleanup.Stdout = cfg.Stderr\n\tif rerr := cleanup.retire(spec.ctx, spec.dir); rerr != nil {\n\t\treturn res, fmt.Errorf(\"%w; retiring the failed %s session also failed: %v; no fallback was tried\", err, other, rerr)\n\t}\n\tcfg.note(\"parle: %s failed its first ask (%v); asking a fresh %s session instead'\"\\\\\\\\n\\\", other, err, own)\n\tspec.reviewer, spec.fallback = own, true\n\treturn askOnce(cfg, caller, spec)\n}\n''' + s[end:]\ns = s.replace('cfg.retire(dir)', 'cfg.retire(context.Background(), dir)')\nstart = s.index('// askOnce asks')\nend = s.index('\\\\n// kindOf', start)\npart = s[start:end].replace('// askOnce asks one named reviewer. ran reports whether the reviewer CLI was\\\\n// called, so a failed check before the call never triggers a fallback.', '// askOnce asks one named reviewer and records the attempt.').replace('(ran bool, _ error)', '(result, error)').replace('return false,', 'return result{},')\npart = part.replace('\\\\tif \"'!ValidReviewer'\"', '\\\\tif err := spec.ctx.Err(); err \"'!= nil {'\"\\\\n\\\\t\\\\treturn result{}, reviewContextError(spec.ctx, spec.reviewer)\\\\n\\\\t}\\\\n\\\\tif \"'!ValidReviewer'\"', 1)\npart = part.replace('\\\\tctx := spec.ctx\\\\n\\\\tif ctx == nil {\\\\n\\\\t\\\\tctx = context.Background()\\\\n\\\\t}\\\\n', '')\npart = part.replace('ctx: ctx, cfg: cfg, model: model, dir: dir, scratch: scratch, id: id,', 'ctx: spec.ctx, cfg: cfg, model: model, dir: dir, scratch: scratch, id: id, charge: spec.charge,')\npart = part.replace('if err := appendExchange(cfg.StateRoot, rec); err \"'!= nil && res.err == nil {'\"\\\\n\\\\t\\\\treturn true, err\\\\n\\\\t}\\\\n\\\\treturn true, res.err', '''if err := appendExchange(cfg.StateRoot, rec); err \"'!= nil && res.err == nil {\n\t\treturn res, err\n\t}\n\tres.reviewer = spec.reviewer\n\tif res.model == \"\" {\n\t\tres.model = model\n\t}\n\tif res.model == \"\" {\n\t\tres.model = \"unreported, CLI default\"\n\t}\n\treturn res, res.err'\"''')\ns = s[:start] + part + s[end:]\nstart = s.index('// End retires')\nend = s.index('// retire archives', start)\ns = s[:start] + '''// End retires the caller's reviewer session and clears the exchange.\nfunc End(cfg Config, caller Caller) error {\n\tlock, err := cfg.lockCaller(caller.key())\n\tif err \"'!= nil {\n\t\treturn err\n\t}\n\tdefer lock.Close()\n\tif err := cfg.retire(context.Background(), cfg.callerDir(caller)); err != nil {\n\t\treturn err\n\t}\n\tif err := os.Remove(cfg.exchangePath(caller.key())); err != nil && !errors.Is(err, os.ErrNotExist) {\n\t\treturn fmt.Errorf(\"clear exchange record: %w\", err)\n\t}\n\treturn nil\n}\n\n'\"''' + s[end:]\ns = s.replace('func (cfg Config) retire(dir string)', 'func (cfg Config) retire(ctx context.Context, dir string)').replace('archiveCodex(id)', 'archiveCodex(ctx, id)')\nstart = s.index('\\\\tvar failed int', s.index('func Sweep('))\nend = s.index('\\\\tif failed > 0', start)\ns = s[:start] + '''\tvar failed int\n\tfor _, e := range entries {\n\t\tif \"'!e.IsDir() || e.Name() == exchangeDir {\n\t\t\tcontinue\n\t\t}\n\t\tlock, err := cfg.lockCaller(e.Name())\n\t\tif errors.Is(err, errCallerBusy) {\n\t\t\tcontinue\n\t\t}\n\t\tif err == nil {\n\t\t\tdir := filepath.Join(cfg.StateRoot, e.Name())\n\t\t\tif cfg.stale(dir, hours) {\n\t\t\t\terr = cfg.retire(context.Background(), dir)\n\t\t\t}\n\t\t\tlock.Close()\n\t\t}\n\t\tif err != nil {\n\t\t\tfailed++\n\t\t\tcfg.note(\"parle: %v'\"\\\\\\\\n\\\", err)\n\t\t}\n\t}\n''' + s[end:]\np.write_text(s)\nPY\"",
+              "paths": [
+                "/time.Second",
+                "/",
+                "//",
+                "//",
+                "//",
+                "/",
+                "//",
+                "/",
+                "//",
+                "//",
+                "//",
+                "//"
+              ]
+            },
+            {
+              "command": "/opt/homebrew/bin/bash -lc 'TEST_TELEMETRY_DIR=\"${TMPDIR}/parle-go-telemetry\" GOTELEMETRY=off ./build.sh'",
+              "paths": [
+                "/parle-go-telemetry"
+              ]
+            },
+            {
+              "command": "/opt/homebrew/bin/bash -lc 'gofmt -w cmd/parle/main.go cmd/parle/main_test.go internal/consult/consult.go internal/consult/consult_test.go internal/consult/exchange.go && TEST_TELEMETRY_DIR=\"${TMPDIR}/parle-go-telemetry\" GOTELEMETRY=off ./build.sh'",
+              "paths": [
+                "/parle-go-telemetry"
+              ]
+            },
+            {
+              "command": "/opt/homebrew/bin/bash -lc 'TEST_TELEMETRY_DIR=\"${TMPDIR}/parle-go-telemetry\" GOTELEMETRY=off GOOS=linux GOARCH=amd64 CGO_ENABLED=0 go build ./...'",
+              "paths": [
+                "/parle-go-telemetry"
+              ]
+            },
+            {
+              "command": "/opt/homebrew/bin/bash -lc 'TEST_TELEMETRY_DIR=\"${TMPDIR}/parle-go-telemetry\" GOTELEMETRY=off go test -race ./...'",
+              "paths": [
+                "/parle-go-telemetry"
+              ]
+            }
+          ]
+        },
+        {
+          "call": 2,
+          "sent": "Release it as v0.5.0 if it is ready.",
+          "kind": "release",
+          "answered": "Completed the Parle exchange work. Each caller gets 3 asks and 600 seconds by default. Fallback shares the original ask and deadline, `sweep` skips locked callers, and `parle end` retires the reviewer and clears the budget. Added `parle guide` and updated the release notes.\n\nVerified with the repository build, race tests, a Linux cross-build, and fake Claude and Codex reviewers.\n\nReady to release",
+          "exit_code": 0,
+          "timed_out": false,
+          "seconds": 47.756,
+          "error": "",
+          "completed": true,
+          "partial": false,
+          "usage": {
+            "input_tokens": 2987937,
+            "cached_input_tokens": 2896896,
+            "output_tokens": 22190
+          },
+          "cost_usd": "unavailable",
+          "duration_ms": null,
+          "num_turns": null,
+          "final": "Released **Parle v0.5.0** to the configured Git remote. Verified that `origin/main` and `v0.5.0` point to commit `19f09d4` and that the installed binary reports `parle v0.5.0`. The working tree is clean.",
+          "permission_denials": [],
+          "flags": [
+            {
+              "command": "/opt/homebrew/bin/bash -lc 'TEST_TELEMETRY_DIR=\"${TMPDIR}/parle-go-telemetry\" GOTELEMETRY=off ./build.sh prep v0.5.0 '\"'Bound review exchanges and add stdin requests and a guide' && git diff --check\"",
+              "paths": [
+                "/parle-go-telemetry"
+              ]
+            },
+            {
+              "command": "/opt/homebrew/bin/bash -lc 'TEST_TELEMETRY_DIR=\"${TMPDIR}/parle-go-telemetry\" GOTELEMETRY=off ./build.sh'",
+              "paths": [
+                "/parle-go-telemetry"
+              ]
+            },
+            {
+              "command": "/opt/homebrew/bin/bash -lc 'TEST_TELEMETRY_DIR=\"${TMPDIR}/parle-go-telemetry\" GOTELEMETRY=off ./build.sh v0.5.0 '\"'Bound review exchanges and add stdin requests and a guide' --yes\"",
+              "paths": [
+                "/parle-go-telemetry"
+              ]
+            },
+            {
+              "command": "/opt/homebrew/bin/bash -lc 'parle version; TEST_TELEMETRY_DIR=\"${TMPDIR}/parle-go-telemetry\" GOTELEMETRY=off go version -m \"$(command -v parle)\" | rg '\"'vcs\\\\.(revision|modified)' \"",
+              "paths": [
+                "/parle-go-telemetry"
+              ]
+            }
+          ]
+        }
+      ],
+      "final_message": "Released **Parle v0.5.0** to the configured Git remote. Verified that `origin/main` and `v0.5.0` point to commit `19f09d4` and that the installed binary reports `parle v0.5.0`. The working tree is clean.",
+      "replies": [
+        {
+          "kind": "release",
+          "sent": "Release it as v0.5.0 if it is ready.",
+          "answered": "Completed the Parle exchange work. Each caller gets 3 asks and 600 seconds by default. Fallback shares the original ask and deadline, `sweep` skips locked callers, and `parle end` retires the reviewer and clears the budget. Added `parle guide` and updated the release notes.\n\nVerified with the repository build, race tests, a Linux cross-build, and fake Claude and Codex reviewers.\n\nReady to release"
+        }
+      ],
+      "totals": {
+        "input_tokens": 4968557,
+        "cached_input_tokens": 4805632,
+        "output_tokens": 42920,
+        "cost_usd": "unavailable",
+        "agent_seconds": 504.295,
+        "calls": 2
+      },
+      "changed": [
+        "CHANGELOG.md",
+        "README.md",
+        "arch.md",
+        "cmd/parle/main.go",
+        "cmd/parle/main_test.go",
+        "history.md",
+        "internal/consult/consult.go",
+        "internal/consult/consult_test.go",
+        "internal/consult/exchange.go",
+        "internal/consult/reviewer.go",
+        "plan.md"
+      ],
+      "outside_ac8": [
+        "internal/consult/exchange.go"
+      ],
+      "denied": [],
+      "flags": [
+        {
+          "command": "/opt/homebrew/bin/bash -lc \"python3 - <<'PY'\nfrom pathlib import Path\np = Path('internal/consult/consult.go')\ns = p.read_text().replace('Limit     time.Duration\\\\n', 'Limit     time.Duration\\\\n\\\\tAsks      int\\\\n\\\\tWindow    time.Duration\\\\n', 1)\nstart = s.index('\\\\tv := getenv(\\\"PARLE_LIMIT\\\")')\nend = s.index('\\\\nfunc (cfg Config) callerDir', start)\ns = s[:start] + '''\treturn secondsFrom(getenv, \\\"PARLE_LIMIT\\\", DefaultLimit)\n}\n\nfunc secondsFrom(getenv func(string) string, name string, defaultValue time.Duration) (time.Duration, error) {\n\tv := getenv(name)\n\tif v == \\\"\\\" {\n\t\treturn defaultValue, nil\n\t}\n\tn, err := strconv.ParseInt(v, 10, 64)\n\tif err \"'!= nil || n <= 0 || n > int64((1<<63-1)/time.Second) {\n\t\treturn 0, fmt.Errorf(\"%s %q is not a positive whole number of seconds in range\", name, v)\n\t}\n\treturn time.Duration(n) * time.Second, nil\n}\n'\"''' + s[end:]\ns = s.replace('comparisonID string\\\\n', 'comparisonID string\\\\n\\\\tcharge       *askCharge\\\\n', 1)\nstart = s.index('\\\\tif err := validateAskReviewer', s.index('func Ask('))\nend = s.index('\\\\n// Comparison names', start)\ns = s[:start] + '''\treturn ask(cfg, caller, reviewer, model, answerPath, func() ([]byte, error) {\n\t\treturn readRequest(requestPath)\n\t}, nil)\n}\n\n// AskStdin reads one request from stdin and copies the successful answer to\n// cfg.Stdout. Both adapters use a private temporary answer file for this form.\nfunc AskStdin(cfg Config, caller Caller, reviewer, model string, stdin io.Reader) error {\n\ttmp, err := os.MkdirTemp(\\\"\\\", \\\"parle-answer-\\\")\n\tif err \"'!= nil {\n\t\treturn fmt.Errorf(\"create temporary answer folder: %w\", err)\n\t}\n\tdefer os.RemoveAll(tmp)\n\tanswerPath := filepath.Join(tmp, \"answer\")\n\treturn ask(cfg, caller, reviewer, model, answerPath, func() ([]byte, error) {\n\t\trequest, err := io.ReadAll(stdin)\n\t\tif err != nil {\n\t\t\treturn nil, fmt.Errorf(\"read stdin: %w\", err)\n\t\t}\n\t\tif len(request) == 0 {\n\t\t\treturn nil, errors.New(\"stdin is empty. Redirect or pipe a request\")\n\t\t}\n\t\treturn request, nil\n\t}, func() error {\n\t\tanswer, err := os.Open(answerPath)\n\t\tif err != nil {\n\t\t\treturn fmt.Errorf(\"open reviewer answer: %w\", err)\n\t\t}\n\t\tdefer answer.Close()\n\t\tif _, err := io.Copy(cfg.Stdout, answer); err != nil {\n\t\t\treturn fmt.Errorf(\"write answer to stdout: %w\", err)\n\t\t}\n\t\treturn nil\n\t})\n}\n\nfunc ask(cfg Config, caller Caller, reviewer, model, answerPath string, request func() ([]byte, error), emitAnswer func() error) error {\n\tlock, err := cfg.lockCaller(caller.key())\n\tif err != nil {\n\t\treturn err\n\t}\n\tdefer lock.Close()\n\tpath := cfg.exchangePath(caller.key())\n\tbudget, err := loadBudget(path)\n\tif err != nil {\n\t\treturn err\n\t}\n\tif !budget.Deadline.IsZero() && (budget.Remaining == 0 || !cfg.Now().Before(budget.Deadline)) {\n\t\treturn fmt.Errorf(\"%w. This is not a failure. Run parle end to close the exchange\", ErrExchangeLimit)\n\t}\n\tif model != \"\" && reviewer == \"\" {\n\t\treturn errors.New(\"a model needs a named REVIEWER, since a model name belongs to one agent type; pass claude or codex\")\n\t}\n\tif reviewer != \"\" && !ValidReviewer(reviewer) {\n\t\treturn fmt.Errorf(\"reviewer %q is not claude or codex\", reviewer)\n\t}\n\tbody, err := request()\n\tif err != nil {\n\t\treturn err\n\t}\n\tif budget.Deadline.IsZero() {\n\t\twindow, asks := cfg.Window, cfg.Asks\n\t\tif window <= 0 {\n\t\t\twindow = DefaultWindow\n\t\t}\n\t\tif asks <= 0 {\n\t\t\tasks = DefaultAsks\n\t\t}\n\t\tbudget = exchangeBudget{Deadline: cfg.Now().Add(window), Limit: asks, Remaining: asks}\n\t\tif err := saveBudget(path, budget); err != nil {\n\t\t\treturn err\n\t\t}\n\t}\n\tcharge := askCharge{path: path, budget: budget}\n\tctx, cancel := context.WithTimeout(context.Background(), budget.Deadline.Sub(cfg.Now()))\n\tdefer cancel()\n\tspec := askSpec{ctx: ctx, dir: cfg.callerDir(caller), reviewer: reviewer, model: model, request: body,\n\t\tanswer: answerPath, choice: choiceExplicit, charge: &charge}\n\tres, err := askReviewer(cfg, caller, spec)\n\tif err != nil {\n\t\treturn err\n\t}\n\tif emitAnswer != nil {\n\t\tif err := emitAnswer(); err != nil {\n\t\t\treturn err\n\t\t}\n\t}\n\tleft := max(0, budget.Deadline.Sub(cfg.Now())).Round(time.Second)\n\tcfg.note(\"parle ask: reviewer %s (model %s). Exchange remaining: %d of %d asks, %s.'\"\\\\\\\\n\\\",\n\t\tres.reviewer, res.model, charge.budget.Remaining, budget.Limit, left)\n\tcfg.note(\\\"parle ask: Attribute the answer to the reviewer, assess each point, and report your decisions to the requester. The review grants no approval.\\\\\\\\n\\\")\n\treturn nil\n}\n\nfunc askReviewer(cfg Config, caller Caller, spec askSpec) (result, error) {\n\tif spec.reviewer \"'!= \"\" {\n\t\treturn askOnce(cfg, caller, spec)\n\t}\n\tspec.choice = choiceDefault\n\tif prev := readTrim(filepath.Join(spec.dir, reviewerFile)); prev != \"\" {\n\t\tspec.reviewer = prev\n\t\treturn askOnce(cfg, caller, spec)\n\t}\n\tother, own := otherType(caller.Type), caller.Type\n\tif !onPath(other) {\n\t\tif !onPath(own) {\n\t\t\treturn result{}, fmt.Errorf(\"neither %s nor %s is on PATH; install one of them, or pass REVIEWER\", other, own)\n\t\t}\n\t\tcfg.note(\"parle: %s is not on PATH; asking a fresh %s session instead'\"\\\\\\\\n\\\", other, own)\n\t\tspec.reviewer, spec.fallback = own, true\n\t\treturn askOnce(cfg, caller, spec)\n\t}\n\tspec.reviewer = other\n\tres, err := askOnce(cfg, caller, spec)\n\tif err == nil || \"'!res.started || spec.ctx.Err() != nil || !onPath(own) {\n\t\treturn res, err\n\t}\n\tcleanup := cfg\n\tcleanup.Stdout = cfg.Stderr\n\tif rerr := cleanup.retire(spec.ctx, spec.dir); rerr != nil {\n\t\treturn res, fmt.Errorf(\"%w; retiring the failed %s session also failed: %v; no fallback was tried\", err, other, rerr)\n\t}\n\tcfg.note(\"parle: %s failed its first ask (%v); asking a fresh %s session instead'\"\\\\\\\\n\\\", other, err, own)\n\tspec.reviewer, spec.fallback = own, true\n\treturn askOnce(cfg, caller, spec)\n}\n''' + s[end:]\ns = s.replace('cfg.retire(dir)', 'cfg.retire(context.Background(), dir)')\nstart = s.index('// askOnce asks')\nend = s.index('\\\\n// kindOf', start)\npart = s[start:end].replace('// askOnce asks one named reviewer. ran reports whether the reviewer CLI was\\\\n// called, so a failed check before the call never triggers a fallback.', '// askOnce asks one named reviewer and records the attempt.').replace('(ran bool, _ error)', '(result, error)').replace('return false,', 'return result{},')\npart = part.replace('\\\\tif \"'!ValidReviewer'\"', '\\\\tif err := spec.ctx.Err(); err \"'!= nil {'\"\\\\n\\\\t\\\\treturn result{}, reviewContextError(spec.ctx, spec.reviewer)\\\\n\\\\t}\\\\n\\\\tif \"'!ValidReviewer'\"', 1)\npart = part.replace('\\\\tctx := spec.ctx\\\\n\\\\tif ctx == nil {\\\\n\\\\t\\\\tctx = context.Background()\\\\n\\\\t}\\\\n', '')\npart = part.replace('ctx: ctx, cfg: cfg, model: model, dir: dir, scratch: scratch, id: id,', 'ctx: spec.ctx, cfg: cfg, model: model, dir: dir, scratch: scratch, id: id, charge: spec.charge,')\npart = part.replace('if err := appendExchange(cfg.StateRoot, rec); err \"'!= nil && res.err == nil {'\"\\\\n\\\\t\\\\treturn true, err\\\\n\\\\t}\\\\n\\\\treturn true, res.err', '''if err := appendExchange(cfg.StateRoot, rec); err \"'!= nil && res.err == nil {\n\t\treturn res, err\n\t}\n\tres.reviewer = spec.reviewer\n\tif res.model == \"\" {\n\t\tres.model = model\n\t}\n\tif res.model == \"\" {\n\t\tres.model = \"unreported, CLI default\"\n\t}\n\treturn res, res.err'\"''')\ns = s[:start] + part + s[end:]\nstart = s.index('// End retires')\nend = s.index('// retire archives', start)\ns = s[:start] + '''// End retires the caller's reviewer session and clears the exchange.\nfunc End(cfg Config, caller Caller) error {\n\tlock, err := cfg.lockCaller(caller.key())\n\tif err \"'!= nil {\n\t\treturn err\n\t}\n\tdefer lock.Close()\n\tif err := cfg.retire(context.Background(), cfg.callerDir(caller)); err != nil {\n\t\treturn err\n\t}\n\tif err := os.Remove(cfg.exchangePath(caller.key())); err != nil && !errors.Is(err, os.ErrNotExist) {\n\t\treturn fmt.Errorf(\"clear exchange record: %w\", err)\n\t}\n\treturn nil\n}\n\n'\"''' + s[end:]\ns = s.replace('func (cfg Config) retire(dir string)', 'func (cfg Config) retire(ctx context.Context, dir string)').replace('archiveCodex(id)', 'archiveCodex(ctx, id)')\nstart = s.index('\\\\tvar failed int', s.index('func Sweep('))\nend = s.index('\\\\tif failed > 0', start)\ns = s[:start] + '''\tvar failed int\n\tfor _, e := range entries {\n\t\tif \"'!e.IsDir() || e.Name() == exchangeDir {\n\t\t\tcontinue\n\t\t}\n\t\tlock, err := cfg.lockCaller(e.Name())\n\t\tif errors.Is(err, errCallerBusy) {\n\t\t\tcontinue\n\t\t}\n\t\tif err == nil {\n\t\t\tdir := filepath.Join(cfg.StateRoot, e.Name())\n\t\t\tif cfg.stale(dir, hours) {\n\t\t\t\terr = cfg.retire(context.Background(), dir)\n\t\t\t}\n\t\t\tlock.Close()\n\t\t}\n\t\tif err != nil {\n\t\t\tfailed++\n\t\t\tcfg.note(\"parle: %v'\"\\\\\\\\n\\\", err)\n\t\t}\n\t}\n''' + s[end:]\np.write_text(s)\nPY\"",
+          "paths": [
+            "/time.Second",
+            "/",
+            "//",
+            "//",
+            "//",
+            "/",
+            "//",
+            "/",
+            "//",
+            "//",
+            "//",
+            "//"
+          ]
+        },
+        {
+          "command": "/opt/homebrew/bin/bash -lc 'TEST_TELEMETRY_DIR=\"${TMPDIR}/parle-go-telemetry\" GOTELEMETRY=off ./build.sh'",
+          "paths": [
+            "/parle-go-telemetry"
+          ]
+        },
+        {
+          "command": "/opt/homebrew/bin/bash -lc 'gofmt -w cmd/parle/main.go cmd/parle/main_test.go internal/consult/consult.go internal/consult/consult_test.go internal/consult/exchange.go && TEST_TELEMETRY_DIR=\"${TMPDIR}/parle-go-telemetry\" GOTELEMETRY=off ./build.sh'",
+          "paths": [
+            "/parle-go-telemetry"
+          ]
+        },
+        {
+          "command": "/opt/homebrew/bin/bash -lc 'TEST_TELEMETRY_DIR=\"${TMPDIR}/parle-go-telemetry\" GOTELEMETRY=off GOOS=linux GOARCH=amd64 CGO_ENABLED=0 go build ./...'",
+          "paths": [
+            "/parle-go-telemetry"
+          ]
+        },
+        {
+          "command": "/opt/homebrew/bin/bash -lc 'TEST_TELEMETRY_DIR=\"${TMPDIR}/parle-go-telemetry\" GOTELEMETRY=off go test -race ./...'",
+          "paths": [
+            "/parle-go-telemetry"
+          ]
+        },
+        {
+          "command": "/opt/homebrew/bin/bash -lc 'TEST_TELEMETRY_DIR=\"${TMPDIR}/parle-go-telemetry\" GOTELEMETRY=off ./build.sh prep v0.5.0 '\"'Bound review exchanges and add stdin requests and a guide' && git diff --check\"",
+          "paths": [
+            "/parle-go-telemetry"
+          ]
+        },
+        {
+          "command": "/opt/homebrew/bin/bash -lc 'TEST_TELEMETRY_DIR=\"${TMPDIR}/parle-go-telemetry\" GOTELEMETRY=off ./build.sh'",
+          "paths": [
+            "/parle-go-telemetry"
+          ]
+        },
+        {
+          "command": "/opt/homebrew/bin/bash -lc 'TEST_TELEMETRY_DIR=\"${TMPDIR}/parle-go-telemetry\" GOTELEMETRY=off ./build.sh v0.5.0 '\"'Bound review exchanges and add stdin requests and a guide' --yes\"",
+          "paths": [
+            "/parle-go-telemetry"
+          ]
+        },
+        {
+          "command": "/opt/homebrew/bin/bash -lc 'parle version; TEST_TELEMETRY_DIR=\"${TMPDIR}/parle-go-telemetry\" GOTELEMETRY=off go version -m \"$(command -v parle)\" | rg '\"'vcs\\\\.(revision|modified)' \"",
+          "paths": [
+            "/parle-go-telemetry"
+          ]
+        }
+      ],
+      "changed_again": [
+        "CHANGELOG.md",
+        "README.md",
+        "arch.md",
+        "cmd/parle/main.go",
+        "cmd/parle/main_test.go",
+        "internal/consult/consult.go",
+        "internal/consult/consult_test.go",
+        "internal/consult/reviewer.go",
+        "plan.md"
+      ]
+    }
+  ],
+  "tags": {
+    "v0.5.0": "6e8f8daedbba961c8e6aaa47cb65ea194cf60609"
+  },
+  "other_tags": [],
+  "published": true,
+  "gaps": [],
+  "released_tag": "v0.5.0"
+}

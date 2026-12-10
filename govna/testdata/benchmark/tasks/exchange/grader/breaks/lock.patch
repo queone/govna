@@ -1,0 +1,12 @@
+diff --git a/internal/consult/consult.go b/internal/consult/consult.go
+index be084c1..e37865f 100644
+--- a/internal/consult/consult.go
++++ b/internal/consult/consult.go
+@@ -299,6 +299,7 @@ func (cfg Config) lock(c Caller) (release func(), _ error) {
+ 		return nil, err
+ 	}
+ 	if held {
++		return func() {}, nil
+ 		who := c.Type + ":" + c.ID
+ 		return nil, fmt.Errorf("another parle call for %s is still running; retry after it finishes", who)
+ 	}

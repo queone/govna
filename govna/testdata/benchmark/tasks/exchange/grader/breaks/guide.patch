@@ -1,0 +1,14 @@
+diff --git a/cmd/parle/main.go b/cmd/parle/main.go
+index 3f024de..22cfc1e 100644
+--- a/cmd/parle/main.go
++++ b/cmd/parle/main.go
+@@ -79,7 +79,8 @@ func helpPage() usage.Page {
+ }
+ 
+ // guideText is what parle guide prints.
+-const guideText = `Writing a request
++const guideText = ``
++const unusedGuide = `Writing a request
+   Send only the open questions and the context they need.
+   Name each file by its path instead of pasting it.
+   List settled decisions and resolved findings as settled.

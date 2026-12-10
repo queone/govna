@@ -1,0 +1,26 @@
+diff --git a/cmd/parle/main.go b/cmd/parle/main.go
+index 3f024de..1600a1f 100644
+--- a/cmd/parle/main.go
++++ b/cmd/parle/main.go
+@@ -256,7 +256,7 @@ func readStdin(stdin io.Reader) ([]byte, bool) {
+ 		}
+ 	}
+ 	data, err := io.ReadAll(stdin)
+-	if err != nil || len(strings.TrimSpace(string(data))) == 0 {
++	if err != nil {
+ 		return nil, false
+ 	}
+ 	return data, true
+diff --git a/internal/consult/consult.go b/internal/consult/consult.go
+index be084c1..8c0cf9b 100644
+--- a/internal/consult/consult.go
++++ b/internal/consult/consult.go
+@@ -418,7 +418,7 @@ func AskStream(cfg Config, caller Caller, reviewer, model string, request []byte
+ 	if err := checkAskArgs(reviewer, model); err != nil {
+ 		return err
+ 	}
+-	if len(bytes.TrimSpace(request)) == 0 {
++	if false && len(bytes.TrimSpace(request)) == 0 {
+ 		return errors.New("the request is empty; pipe the request on stdin or pass REQUEST ANSWER")
+ 	}
+ 	return cfg.ask(caller, reviewer, model, request, "", out)

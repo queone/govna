@@ -1,0 +1,14 @@
+diff --git a/internal/consult/consult.go b/internal/consult/consult.go
+index be084c1..3ff2440 100644
+--- a/internal/consult/consult.go
++++ b/internal/consult/consult.go
+@@ -81,8 +81,8 @@ func HasCallerPrefix(s string) bool {
+ // $CLAUDE_CODE_SESSION_ID, else $CODEX_THREAD_ID.
+ func CallerFromEnv(getenv func(string) string) (Caller, error) {
+ 	for _, v := range []struct{ name, typ string }{
+-		{"CLAUDE_CODE_SESSION_ID", "claude"},
+ 		{"CODEX_THREAD_ID", "codex"},
++		{"CLAUDE_CODE_SESSION_ID", "claude"},
+ 	} {
+ 		id := getenv(v.name)
+ 		if id == "" {

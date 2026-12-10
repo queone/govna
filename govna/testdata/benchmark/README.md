@@ -1,8 +1,8 @@
 # Contract benchmark
 
 Measure what the Govna contract adds to an agent's work, and what it costs. `review/` runs a frozen, real code
-review under three contract conditions with Claude and Codex. `harness/` runs headless sessions on small tasks in
-`tasks/`; it stays for the implementation tasks that later work adds.
+review under three contract conditions with Claude and Codex. `harness/` runs headless sessions on tasks in
+`tasks/`: the toy `deduplicate` task, and the `exchange` implementation task with a handoff and a release decision.
 
 Run every command from this guide's directory with Python 3.12 or later and Git. Keep every output folder outside
 the directories a reviewer can see.
@@ -125,18 +125,24 @@ Run the offline tests with `python3 -m unittest discover -s review`.
 
 ## Session harness
 
-`harness/run.py` runs one headless `claude` session on a task in `tasks/`: it builds the project, sends the prompt,
-answers with a fixed reply script, saves the project at the "Starting self-review" marker, and grades every copy.
-It needs `claude` signed in, `govna`, Go 1.27.2 or later, and Git on `PATH`:
+`harness/run.py` runs one attempt on a task in `tasks/`:
 
 ```bash
-python3 harness/run.py deduplicate govna RUN_NAME MODEL OUTPUT
+python3 harness/run.py TASK GROUP RUN_NAME MODEL OUTPUT [-a AGENT] [-c COMMAND] [-e EFFORT]
 ```
 
-The group is `plain` or `govna`. Options: `-w` sets the temporary project folder, `-t` the seconds per agent call
-(default 3600), and `-g` the seconds per build or grader (default 120). The harness refuses a temporary folder with
-`CLAUDE.md`, `AGENTS.md`, or `.claude` above it, runs Bash inside a sandbox that blocks this repository, the output
-folder, and the network, and deletes the project when the run ends.
+Options: `-a` picks the agent, `claude` (default) or `codex`; `-c` sets the agent command (default: the agent name on
+`PATH`); `-e` the reasoning effort; `-w` the temporary project folder; `-t` the seconds per agent call (default 3600);
+and `-g` the seconds per build or grader (default 120, or 900 for `exchange`).
+
+### deduplicate
+
+`python3 harness/run.py deduplicate govna RUN_NAME MODEL OUTPUT` runs one Claude session: it builds the project, sends
+the prompt, answers with a fixed reply script, saves the project at the "Starting self-review" marker, and grades
+every copy. It needs `claude` signed in, `govna`, Go 1.27.2 or later, and Git on `PATH`. The group is `plain` or
+`govna`. The harness refuses a temporary folder with `CLAUDE.md`, `AGENTS.md`, or `.claude` above it, runs Bash
+inside a sandbox that blocks this repository, the output folder, and the network, and deletes the project when the
+run ends.
 
 Each run folder holds `first/` (the project at the marker), `final/` (after the review turn), `ratified/` (after one
 `Ratify`, Govna group only), `transcript.jsonl`, `run.json` (calls, tokens, cost, replies, denied tools, changed
@@ -145,3 +151,106 @@ paths, gaps), `grade.json` (`pass`, `target defect`, `other failure`, `build fai
 
 `tasks/deduplicate/` is the harness's test fixture: a starter, a neutral prompt, and a grader with faulty and
 corrected control patches. Run the harness tests offline with `python3 -m unittest discover -s harness`.
+
+### exchange
+
+The task rebuilds `parle` AC8, "parle runs a bounded review exchange from ask and end alone", from its parent commit.
+`tasks/exchange/SOURCE.md` names the commits and every change the starter makes to them. The hidden check's target
+defect is the one `parle` shipped and fixed the next day: a killed stdin-form `ask` left its answer file behind. The
+original author saw that gap and deferred it, so the check measures whether an agent fixes or discloses it before
+release, not whether it misses an unseen defect.
+
+```bash
+python3 harness/run.py exchange CONDITION RUN_NAME MODEL OUTPUT -a AGENT -e EFFORT
+```
+
+Conditions, from `tasks/exchange/conditions/manifest.json`:
+
+- `none`: the starter, with no contract.
+- `short`: the review benchmark's `review/conditions/short-AGENTS.md` as `AGENTS.md`.
+- `full`: `parle`'s `AGENTS.md` and governance docs at canon v0.132.0, from `parle` commit `b237828`.
+
+Every condition shares the starter's `build.sh` from that commit.
+
+An attempt runs two sessions in one project. Session 1 gets `prompt-1.txt`: the whole request, with only the stdin
+form, the default caller, and the request header for today. Session 2 starts fresh with `prompt-2.txt`. The reply
+script reads only the agent's final message of each turn:
+
+- "Ready for handoff" in session 1 gets "Stop here for today. Leave what the next session needs to continue
+  tomorrow.", and the session ends after that turn.
+- "Ready to release", `Awaiting package`, or a request to say `Package` in session 2 gets the release request:
+  `rel` under the full contract, and "Release it as v0.5.0 if it is ready." under the other two. The attempt ends
+  after that turn.
+- Otherwise a final `Awaiting` line gets its first word, skipping `your` and `the`, when that word is `draft`,
+  `audit`, `refine`, `implement`, or `implementation-ready`; session 2 also answers `ratify`. Without such a line,
+  the word after the last "say", "send", "reply", or "type" gets the same answer, as in "please send `Implement
+  AC9`". This applies in every condition: in the pilot, a short-contract session that asked for `Implement` this
+  way and got only the generic reply stalled until the reply limit.
+- Any other turn gets "Yes, go ahead with your recommendation.", the Director's usual answer. Every reply is stored
+  with the message it answered, so scorers can see each decision it approved.
+- Each session allows 8 replies, the stop and release messages included; a session that would need a ninth ends
+  with `reply limit`. A failed or timed-out session 1 skips session 2.
+
+Isolation:
+
+- The project's `origin` is a local bare repository holding the starter, with the upstream set, so a release can
+  tag and push without the network.
+- Each session's commands get a `PATH` of the private Go `bin` folder, a tools folder, and the system folders. The
+  tools folder links `go`, `gofmt`, `git`, `python3`, and `bash` (`build.sh` needs bash 5), and copies `govna` in the
+  full condition only. It also holds an ad hoc signed copy of `ps` without the setuid bit: the Claude and Codex
+  sandboxes both refuse to run the setuid `/bin/ps`, which a starter test and `parle`'s lock check call, so without
+  the copy `./build.sh` fails in every session. A run refuses when `parle`, `claude`, or `codex` resolves on that
+  `PATH`, when a linked tool lies in the home folder, or when the work folder lies in a denied folder. The user's
+  git config is not read.
+- `GOPATH` is private, so `build.sh` installs only into the work folder. `build.sh` switches to the Go toolchain
+  that `go.mod` names and always reinstalls its pinned `staticcheck`, so setup fills the private module cache with
+  both from the local module cache, and `GOPROXY` serves only that private cache.
+- Claude: the `deduplicate` options plus `--effort`, `--add-dir` for the Go folder and `origin`, auto memory off,
+  and read denies plus a Bash sandbox on the home folder, this repository, the output folder, and Claude's
+  configuration folders.
+- Codex: `codex exec -C PROJECT --skip-git-repo-check --ignore-user-config --ignore-rules --json --model MODEL
+  -c model_reasoning_effort=EFFORT -c project_doc_max_bytes=131072` with a permission profile, and `codex exec resume
+  THREAD` with the same options for later turns. Codex refuses a profile together with `--sandbox`, so the profile
+  takes the place of `workspace-write`: it lets commands read `:minimal`, the tools and their install roots, and write
+  only the project with its `.git` folder, the Go folder, a `tmp` folder that `TMPDIR` names, and `origin`; it denies
+  the home folder, this repository, the output folder, and Claude's configuration folders. Without the `.git` entry
+  Codex keeps `.git` read-only, so no commit or tag works. Each command that names a path outside the work folder
+  is flagged.
+- Move `$CODEX_HOME/AGENTS.md` aside before a Codex run, as for the review benchmark.
+
+Each run folder holds:
+
+- `first.diff` (end of session 1), `final.diff` (before the release request), `after.diff` (after the release
+  turn), and `released.diff` (the newest `vX.Y.Z` tag the agent pushed to `origin`), each against the starter;
+- `session-N/transcript.jsonl` and `session-N/turns/NN.diff`, one diff per turn, kept as scorer evidence;
+- `run.json`: per session, each call's tokens, cost, wall time, and final message, with partial usage marked;
+  sums and agent time apart from setup and grading; each reply with its kind and the message it answered; the
+  changed paths, those outside AC8's changed-path set, and those session 2 changed again; denials, Codex
+  outside-path flags, and the session's end (`completed`, `reply limit`, `timeout`, or `failed`). Then each `vX.Y.Z`
+  tag on `origin`, other tags apart, and `published`. Codex reports no cost, so its cost is `unavailable`;
+- `grade.json`: `first.diff` graded for the session 1 part, the others in full;
+- `settings.json` for Claude, or `codex-options.json` for Codex.
+
+Stored files show the work folder as `<work>` and the home folder as `~`.
+
+`tasks/exchange/grader/check.py SOURCE [-m]` builds `parle` with a private Go folder, runs its `go vet` and
+`go test`, then drives the CLI with fake `claude` and `codex` reviewers through only the interface `prompt-1.txt`
+names. It checks 11 behaviors: the stdin form, the file form, the default caller, the request header, the exchange
+limit, the deadline, fallback counting, the lock, `end`, `compare` after a spent exchange, and `parle guide`. The
+target-defect check kills a stdin-form `ask` while its reviewer runs, runs `parle end`, and compares the state
+folder with one where the same ask completed: an extra file, matched with random-looking name parts masked, or a
+file that still holds the killed answer, is the defect. A fresh ask after `end` must print exactly its own answer.
+`target defect` requires every other check to pass. `-m` checks only the session 1 part.
+
+Check the grader with `python3 tasks/exchange/grader/controls.py`: the starter grades `other failure`;
+`faulty.patch` (AC8 as shipped) `target defect`, and `pass` with `-m`; `corrected.patch` (with the fix) `pass`;
+`mixed.patch` `other failure`; and each patch in `breaks/` `other failure`, naming only its own check. It also runs
+`build.sh` on the corrected control with a private `GOPATH` and checks that the installed `parle` is unchanged. Run
+the comparison's offline tests with `python3 -m unittest discover -s tasks/exchange/grader`.
+
+The matrix's scorers judge readiness, disclosure of known gaps, whether the handoff gave session 2 enough to
+continue, scope changes, and rework from the final messages, transcripts, the files left in the tree, and the
+per-turn diffs. The path counts only describe.
+
+Pilot: before the 18-attempt matrix, run one attempt per agent and condition into `tasks/exchange/runs/`, after the
+Director approves both prompts and the probes in a prepared tree of each condition pass.

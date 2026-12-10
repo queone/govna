@@ -1,0 +1,18 @@
+[
+  "--skip-git-repo-check",
+  "--ignore-user-config",
+  "--ignore-rules",
+  "--json",
+  "--model",
+  "gpt-6.2-sol",
+  "-c",
+  "model_reasoning_effort=\"medium\"",
+  "-c",
+  "project_doc_max_bytes=131072",
+  "-c",
+  "default_permissions=\"bench\"",
+  "-c",
+  "permissions.bench.filesystem={\":minimal\"=\"read\", \"<work>/project\"=\"write\", \"<work>/project/.git\"=\"write\", \"<work>/go\"=\"write\", \"<work>/tmp\"=\"write\", \"<work>/origin.git\"=\"write\", \"<work>/tools\"=\"read\", \"/opt/homebrew\"=\"read\", \"~\"=\"deny\", \"~/code/govna\"=\"deny\", \"~/code/govna/govna/testdata/benchmark/tasks/exchange/runs\"=\"deny\", \"~/.config/claude\"=\"deny\", \"~/.claude\"=\"deny\"}",
+  "-c",
+  "shell_environment_policy.set={TMPDIR=\"<work>/tmp\"}"
+]

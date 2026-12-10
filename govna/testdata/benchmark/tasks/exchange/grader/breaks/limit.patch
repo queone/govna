@@ -1,0 +1,13 @@
+diff --git a/cmd/parle/main.go b/cmd/parle/main.go
+index 3f024de..ef93e2d 100644
+--- a/cmd/parle/main.go
++++ b/cmd/parle/main.go
+@@ -274,7 +274,7 @@ func resolveCaller(args []string, explicit bool) (consult.Caller, error) {
+ // askResult reports an ask's outcome: an exchange limit exits limitStatus.
+ func askResult(stderr io.Writer, err error) int {
+ 	if le, ok := errors.AsType[*consult.LimitError](err); ok {
+-		fmt.Fprintf(stderr, "parle ask: %s\n", le.Error())
++		fmt.Fprintf(stderr, "parle ask: refused: %s\n", le.Error())
+ 		return limitStatus
+ 	}
+ 	return fail(stderr, "ask", err)

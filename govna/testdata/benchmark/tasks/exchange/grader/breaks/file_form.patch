@@ -1,0 +1,15 @@
+diff --git a/cmd/parle/main.go b/cmd/parle/main.go
+index 3f024de..20b89cd 100644
+--- a/cmd/parle/main.go
++++ b/cmd/parle/main.go
+@@ -233,7 +233,9 @@ func runAsk(cfg consult.Config, args []string, stdin io.Reader, stdout, stderr i
+ 		return fail(stderr, "ask", err)
+ 	}
+ 	if files != nil {
+-		return askResult(stderr, consult.Ask(cfg, caller, reviewer, opts["model"], files[0], files[1]))
++		code := askResult(stderr, consult.Ask(cfg, caller, reviewer, opts["model"], files[0], files[1]))
++		fmt.Fprintln(stdout, "answer written")
++		return code
+ 	}
+ 	if reviewer != "" && !consult.ValidReviewer(reviewer) {
+ 		fmt.Fprintf(stderr, "parle: REVIEWER %q is not claude or codex; %s\n", reviewer, use)

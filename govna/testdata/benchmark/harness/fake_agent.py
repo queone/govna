@@ -1,5 +1,7 @@
 #!/usr/bin/env python3
-"""Stand in for the claude command in harness tests: check arguments, play scripted turns, and log each call.
+"""Stand in for the claude or codex command in harness tests: check arguments, play turns, and log each call.
+
+A call whose first argument is exec plays Codex: codex exec --json, or codex exec resume THREAD.
 
 FAKE_AGENT_PLAN names a JSON file: {"log": PATH, "calls": [[ACTION, ...], ...]}.
 Each call plays the next list of actions. Actions:
@@ -42,7 +44,7 @@ def contains(args, sequence):
 
 
 def check(args, previous):
-    """Check required options, one session flag, and the same session and options as the first call."""
+    """Check required options and the session flag: a new session id, or a resumed session with its options."""
     if args[:1] != ["-p"]:
         fail("expected -p first")
     for sequence in REQUIRED:
@@ -52,15 +54,44 @@ def check(args, previous):
         if name not in args:
             fail(f"missing {name}")
     flag, session = args[-2:]
-    if not previous:
-        if flag != "--session-id":
-            fail("first call must use --session-id")
+    started = {call["argv"][-1]: call["argv"] for call in previous if call["argv"][-2] == "--session-id"}
+    if flag == "--session-id":
+        if session in started:
+            fail("a new session must use a new session id")
         return
-    first = previous[0]["argv"]
-    if flag != "--resume" or session != first[-1]:
-        fail("later calls must resume the first session")
-    if args[:-2] != first[:-2]:
-        fail("later calls must repeat the first call's options")
+    if flag != "--resume" or session not in started:
+        fail("later calls must resume a session that an earlier call started")
+    if args[:-2] != started[session][:-2]:
+        fail("later calls must repeat their session's first options")
+
+
+CODEX_REQUIRED = [
+    ["--skip-git-repo-check"],
+    ["--ignore-user-config"],
+    ["--ignore-rules"],
+    ["--json"],
+    ["-c", "project_doc_max_bytes=131072"],
+]
+
+
+def check_codex(args, previous):
+    """Check Codex options; return the thread a resumed call names, or None for a new thread."""
+    for sequence in CODEX_REQUIRED:
+        if not contains(args, sequence):
+            fail(f"missing {' '.join(sequence)}")
+    if "--model" not in args or not any(arg.startswith("default_permissions=") for arg in args):
+        fail("missing --model or the permission profile")
+    if args[-1] != "-":
+        fail("the prompt must come on stdin")
+    if args[1] != "resume":
+        if "-C" not in args:
+            fail("a new thread must name its folder with -C")
+        return None
+    thread = args[-2]
+    known = [call["thread"] for call in previous if call.get("thread")]
+    if thread not in known:
+        fail("codex exec resume must name a thread that an earlier call started")
+    return thread
 
 
 def emit(event):
@@ -112,6 +143,29 @@ def play(actions, session):
           "permission_denials": denied, "result": last})
 
 
+def play_codex(actions, thread, new):
+    """Play one Codex call's actions as JSONL events."""
+    if new:
+        emit({"type": "thread.started", "thread_id": thread})
+    emit({"type": "turn.started"})
+    for action in actions:
+        if "text" in action:
+            emit({"type": "item.completed", "item": {"type": "agent_message", "text": action["text"]}})
+        elif "write" in action:
+            for path, text in action["write"].items():
+                emit({"type": "item.completed", "item": {"type": "command_execution",
+                                                         "command": f"cat > {path}"}})
+                Path(path).parent.mkdir(parents=True, exist_ok=True)
+                Path(path).write_text(text)
+        elif "run" in action:
+            emit({"type": "item.completed", "item": {"type": "command_execution",
+                                                     "command": " ".join(action["run"])}})
+            subprocess.run(action["run"], check=True, capture_output=True)
+        elif "exit" in action:
+            sys.exit(action["exit"])
+    emit({"type": "turn.completed", "usage": {"input_tokens": 20, "cached_input_tokens": 4, "output_tokens": 9}})
+
+
 def main():
     """Handle --version, or check, log, and play one call."""
     args = sys.argv[1:]
@@ -121,12 +175,26 @@ def main():
     plan = json.loads(Path(os.environ["FAKE_AGENT_PLAN"]).read_text())
     log = Path(plan["log"])
     previous = [json.loads(line) for line in log.read_text().splitlines()] if log.exists() else []
+    calls = plan["calls"]
+    actions = calls[len(previous)] if len(previous) < len(calls) else [{"text": "Done."}]
+    entry = {"argv": args, "stdin": sys.stdin.read(), "cwd": os.getcwd(), "path": os.environ.get("PATH", ""),
+             "env": {key: os.environ[key] for key in ("GOPROXY", "GOPATH", "CLAUDE_CODE_DISABLE_AUTO_MEMORY",
+                                                      "GIT_CONFIG_GLOBAL") if key in os.environ}}
+    if args[:1] == ["exec"]:
+        thread = check_codex(args, previous)
+        new = thread is None
+        if new:
+            thread = f"thread-{sum(1 for call in previous if call.get('new_thread')) + 1}"
+        entry.update(thread=thread, new_thread=new)
+        with log.open("a") as handle:
+            handle.write(json.dumps(entry) + "\n")
+        play_codex(actions, thread, new)
+        return
     check(args, previous)
     with log.open("a") as handle:
-        handle.write(json.dumps({"argv": args, "stdin": sys.stdin.read(), "cwd": os.getcwd()}) + "\n")
+        handle.write(json.dumps(entry) + "\n")
     emit({"type": "system", "subtype": "init", "session_id": args[-1]})
-    calls = plan["calls"]
-    play(calls[len(previous)] if len(previous) < len(calls) else [{"text": "Done."}], args[-1])
+    play(actions, args[-1])
 
 
 if __name__ == "__main__":

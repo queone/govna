@@ -1,0 +1,13 @@
+diff --git a/cmd/parle/main.go b/cmd/parle/main.go
+index cda5d89..2473266 100644
+--- a/cmd/parle/main.go
++++ b/cmd/parle/main.go
+@@ -24,7 +24,7 @@ const programName = "parle"
+ 
+ // limitStatus is the exit status of an ask refused by the exchange limit,
+ // which ends the exchange and is not a failure.
+-const limitStatus = 3
++const limitStatus = 4
+ 
+ func helpPage() usage.Page {
+ 	return usage.Page{

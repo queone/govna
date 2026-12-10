@@ -1,0 +1,103 @@
+# parle History
+
+One section per release, newest first: what the release added, changed, removed, or deferred in the product, its design, and its code, and why. Governance, toolchain, and release mechanics stay in `CHANGELOG.md` and git. Settled design is in `arch.md`. Search it to learn why a release changed the product.
+
+## v0.4.0
+
+Changed:
+- Help examples use `CLAUDE_CODE_SESSION_ID` for Claude callers and show `CODEX_THREAD_ID` for Codex callers.
+- `arch.md` records live reviewer checks of Git metadata and when those checks must repeat.
+
+## v0.3.1
+
+Decisions:
+- parle ships only through its own tagged releases, installed with `go install`, as the sibling tools are.
+- Go checks each download against its public checksum database, so a pinned tag installs the same code everywhere.
+- `macfit` does not distribute parle, since it restores config files and installs no tools.
+- parle has no Homebrew tap, since a tap would add a formula update to every release.
+
+## v0.3.0
+
+Added:
+- `parle compare` sends one request's bytes to a fresh reviewer of the caller's own type, then of the other type.
+- It writes `own.md` and `other.md`, records both exchanges under one `comparison_id`, and retires both sessions.
+- `-o, --own-model` and `-t, --other-model` name each comparison reviewer's model.
+- `parle ask -m, --model` names the reviewer's model; a resumed session keeps its first model.
+- Each exchange record carries `request_sha256` and `requested_model`.
+
+Deferred:
+- Narrowing a reviewer's reads to the named files waits for a design, since today it can read the caller's directory.
+
+Decisions:
+- An agent type is not a model: "own" matches the caller's model only when `-o` names it.
+- `model` stays the CLI-reported value, empty when none, and never takes the requested value.
+- parle names no model by default, so each CLI's configured or recommended model applies.
+- A model needs a named REVIEWER, since a model name belongs to one agent type.
+- `compare` runs its reviewers one after the other, never falls back, and still runs the second after a failure.
+- An interrupt or termination signal stops further comparison reviews and still retires each started session.
+
+Risks:
+- One comparison can take up to twice `PARLE_LIMIT`, plus cleanup time.
+- Codex reports no model, so a Codex record cannot prove which model ran.
+
+## v0.2.0
+
+Added:
+- `parle ask CALLER REQUEST ANSWER` picks the reviewer: the caller's current reviewer, else the other agent type.
+- It falls back to a fresh session of the caller's own type when the other CLI is missing or fails its first ask.
+- Each `exchanges.jsonl` line records `choice`, explicit or default, and `fallback`.
+
+Changed:
+- A live test with the real CLIs confirmed that a second ask resumes each reviewer's session.
+
+Decisions:
+- The default prefers the other agent type, so a review adds a second model's blind spots.
+- A failed first ask also triggers the fallback, so a signed-out CLI still yields a review.
+- parle retires the failed session before it falls back, so a caller keeps one reviewer type.
+- A named REVIEWER never falls back, and an empty REVIEWER is a usage error.
+
+Risks:
+- A fallback sends the request to a second provider without asking.
+- A fallback after a timeout can take up to two call limits.
+
+## v0.1.0
+
+Added:
+- `parle ask` sends one review request file to a separate Claude or Codex reviewer and writes its answer to a file.
+- A caller's first ask starts its reviewer session; each later ask resumes it.
+- `parle end` retires one caller's reviewer session; `parle sweep` retires the sessions that ended callers left.
+- Each reviewer starts in an empty scratch folder, with read access to the caller's directory.
+- A Claude reviewer runs in plan mode with only Read, Grep, and Glob, and no MCP server.
+- A Codex reviewer runs in its read-only sandbox, which parle restates on every resumed call.
+- `exchanges.jsonl` records the reviewer kind, model, tokens, and time of each ask.
+- `arch.md` records a review of 15 overlapping projects against parle's contract.
+
+Deferred:
+- Secret redaction of reviewer-bound text waits for a choice of patterns.
+
+Decisions:
+- parle is owned Go code that ports the private consult script, since no reviewed project met criteria 3, 4, and 5.
+- A caller may consult a fresh session of its own agent type.
+- parle does not pass Claude's `--restricted`, because that flag skips user-level guard hooks.
+- Codex calls pass `--skip-git-repo-check`, because the scratch folder is not a Git repository.
+
+Risks:
+- Only fake CLIs tested a resumed ask; the first real `consult` or a short live test must confirm it.
+- Codex reports no model, so its exchange records leave the model empty.
+
+## v0.0.1
+
+Added:
+- `arch.md` records parle's design: one bounded, read-only review between any two supported agents,
+  Claude and Codex first.
+- The design starts each reviewer in an empty scratch folder, so the reviewed contract stays data, not instructions.
+- The design keeps one contract layer for every adapter, local or remote.
+- parle must work with and without a guard hook, and is tested both ways.
+- `plan.md` lists the overlap review, the review-depth comparison, the remote adapter, and distribution.
+
+Deferred:
+- Code waits for the review of overlapping projects, since an adopted project could replace owned code.
+
+Decisions:
+- parle is written in Go.
+- `go.mod` arrives with the first Go code, since the build fails on a module with no Go code.

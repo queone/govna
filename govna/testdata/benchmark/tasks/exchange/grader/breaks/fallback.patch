@@ -1,0 +1,16 @@
+diff --git a/internal/consult/consult.go b/internal/consult/consult.go
+index be084c1..5f4fe7e 100644
+--- a/internal/consult/consult.go
++++ b/internal/consult/consult.go
+@@ -542,6 +542,11 @@ func (cfg Config) pick(caller Caller, spec askSpec) (string, error) {
+ 	}
+ 	cfg.note("parle: %s failed its first ask (%v); asking a fresh %s session instead\n", other, err, own)
+ 	spec.reviewer, spec.fallback = own, true
++	spec.countAsk = func() error {
++		b, _ := loadBudget(spec.dir)
++		b.Asks += 2
++		return writeBudget(spec.dir, b)
++	}
+ 	_, err = askOnce(cfg, caller, spec)
+ 	return own, err
+ }

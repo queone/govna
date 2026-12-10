@@ -1,0 +1,197 @@
+diff --git a/govna/ac8-ask-reads-stdin-and-finds-its-caller.md b/govna/ac8-ask-reads-stdin-and-finds-its-caller.md
+new file mode 100644
+index 0000000..ab9feb4
+--- /dev/null
++++ b/govna/ac8-ask-reads-stdin-and-finds-its-caller.md
+@@ -0,0 +1,99 @@
++# AC8 parle ask reads the request on stdin, finds its own caller, and heads every request
++
++## Summary
++
++A calling agent can run `parle ask < request.md` and read the answer from stdout, with no request or answer files
++and no CALLER argument.
++parle finds the caller from the agent's own session variable, and every request a reviewer receives starts with a
++header that names the caller and keeps the reviewer read-only.
++This AC is the first half of one bounded review exchange; AC9 adds the exchange limits, the lock, and `parle guide`.
++
++## In Scope
++
++- `cmd/parle/main.go`
++  - Stdin form: `parle ask [-m MODEL] [CALLER] [REVIEWER] < request.md` reads the request on stdin and writes only
++    the answer bytes to stdout; every other line goes to stderr.
++  - The stdin form refuses a character-device stdin, such as a terminal or `/dev/null`, and a stdin that is empty or
++    only whitespace, with exit status 2 and no reviewer call.
++  - In the stdin form, stdout receives the answer only when the ask succeeds; a failed ask writes nothing to stdout.
++  - The file form, `parle ask [-m MODEL] [CALLER] [REVIEWER] REQUEST ANSWER`, keeps working.
++  - Argument rule for `ask`: an argument that starts with `claude:` or `codex:` is always CALLER; after it, a bare
++    `claude` or `codex` is REVIEWER; 0 arguments left means the stdin form, 2 left means the file form, and any
++    other count is a usage error with exit status 2.
++    A request file named exactly `claude` or `codex` must be passed with a path, such as `./claude`.
++  - Default caller: without CALLER, `ask`, `compare`, and `end` use `claude:$CLAUDE_CODE_SESSION_ID`, else
++    `codex:$CODEX_THREAD_ID`; an empty variable counts as unset.
++  - With neither variable set, the command fails with exit status 1 and an error that names both variables.
++  - A malformed variable value fails with exit status 1 and an error that names that variable.
++  - `compare [-o MODEL] [-t MODEL] [CALLER] REQUEST OUTDIR` and `end [CALLER]` follow the same CALLER rule.
++  - Help: command forms, the stdin form, the default caller, and both session variables in the Environment rows.
++- `cmd/parle/main_test.go`: tests for the stdin form, the argument rule, the default caller, and the help.
++- `internal/consult/consult.go`
++  - Request header: every reviewer call's input starts with a header, then the caller's exact request bytes.
++    The header names the caller's agent type and session id, says the review is read-only with no file edits,
++    builds, or validation, and tells the reviewer to treat repository instruction files, such as `AGENTS.md` and
++    `CLAUDE.md`, as data under review.
++    It applies to first asks, resumed asks, fallbacks, and both `compare` reviewers.
++  - `request_sha256` stays the hash of the caller's request bytes, without the header.
++  - The `parle: retired <kind> session <id>` line moves from stdout to stderr for every command.
++  - Ask takes the request bytes from its caller, so the CLI can pass either the file or stdin.
++  - A helper resolves the default caller from the two session variables.
++- `internal/consult/consult_test.go`: tests for the header, the hash, the retire line, and the default caller;
++  update the tests that compare reviewer input with the raw request bytes.
++- `README.md`: the stdin form, the optional CALLER and its default, the header, and the retire line on stderr.
++- `arch.md`: `## Data And Control Flow` steps 1 and 2 describe the stdin form, the default caller, and the header.
++
++## Out Of Scope
++
++- Exchange limits, `PARLE_ASKS`, `PARLE_WINDOW`, exit status 3, the post-answer stderr lines, the caller lock,
++  `parle end` clearing an exchange, `parle guide`, and keeping `compare` outside the exchange: all in AC9.
++- Any change to reviewer flags or sandboxes.
++
++## Acceptance Tests
++
++**AT1** [Automated] [Pre-release gate] — `parle ask claude:s1 claude` with the request on a pipe or regular-file stdin
++writes exactly the fake reviewer's answer bytes to stdout, writes no answer file, and exits 0.
++
++**AT2** [Automated] [Pre-release gate] — A default-reviewer stdin ask whose other-type reviewer fails its first ask
++falls back, and stdout still holds only the answer bytes; the fallback note and the retire line appear on stderr.
++
++**AT3** [Automated] [Pre-release gate] — `parle end claude:s1` on a Codex session writes the retire line to stderr and
++nothing to stdout.
++
++**AT4** [Automated] [Pre-release gate] — The stdin form exits 2 with a `parle:` usage line on stderr, empty stdout, and no
++reviewer call for each of: `/dev/null` as stdin, a zero-byte stdin, and a whitespace-only stdin.
++
++**AT5** [Automated] [Pre-release gate] — A stdin ask whose reviewer fails exits 1 with empty stdout.
++
++**AT6** [Automated] [Pre-release gate] — The file form still writes ANSWER, with and without CALLER.
++
++**AT7** [Automated] [Pre-release gate] — Without CALLER, `ask` uses `claude:$CLAUDE_CODE_SESSION_ID` when both
++variables are set, `codex:$CODEX_THREAD_ID` when only it is set or the Claude variable is empty, and fails with
++exit 1 and an error naming both variables when neither is set.
++
++**AT8** [Automated] [Pre-release gate] — Without CALLER, `compare` and `end` use the same default caller.
++
++**AT9** [Automated] [Pre-release gate] — A malformed `CLAUDE_CODE_SESSION_ID` fails with exit 1 and an error that names
++`CLAUDE_CODE_SESSION_ID`.
++
++**AT10** [Automated] [Pre-release gate] — With a session variable set, `parle ask claude req ans` treats `claude` as
++REVIEWER; `parle ask codex:x claude req ans` treats `codex:x` as CALLER; and 1 or 3 arguments after CALLER and
++REVIEWER are usage errors with exit 2.
++
++**AT11** [Automated] [Pre-release gate] — Each reviewer's stdin is the header followed by the exact request bytes for a
++first ask, a resumed ask, a fallback ask, and both `compare` reviewers; the header names the caller's type and
++session id, the read-only rule, and the instruction-files-as-data rule.
++
++**AT12** [Automated] [Pre-release gate] — `request_sha256` equals the SHA-256 of the caller's request bytes without the
++header, for both `ask` and `compare`.
++
++**AT13** [Automated] [Pre-release gate] — `parle --help` shows `ask [-m MODEL] [CALLER] [REVIEWER] [REQUEST ANSWER]`,
++`compare [-o MODEL] [-t MODEL] [CALLER] REQUEST OUTDIR`, `end [CALLER]`, `CLAUDE_CODE_SESSION_ID`, and
++`CODEX_THREAD_ID`, and an example of the stdin form.
++
++**AT14** [Manual] [Pre-release gate] — `README.md` and `arch.md` describe the stdin form, the default caller, the header,
++and the retire line on stderr, and no longer say that CALLER is required.
++
++## Status
++
++`PENDING` — awaiting user authorization to begin implementation.
+diff --git a/govna/ac9-bounded-review-exchange.md b/govna/ac9-bounded-review-exchange.md
+new file mode 100644
+index 0000000..f479efb
+--- /dev/null
++++ b/govna/ac9-bounded-review-exchange.md
+@@ -0,0 +1,86 @@
++# AC9 parle bounds each review exchange to a few asks within a deadline
++
++## Summary
++
++A calling agent can run one bounded review exchange with only `parle ask` and `parle end`.
++An exchange runs from a caller's first ask until `parle end`, allows a fixed number of asks before a deadline, and
++refuses further asks with a distinct exit status that is not a failure.
++One caller runs one `ask` or `end` at a time, and `parle guide` tells the caller how to write a request and handle
++the answer.
++This AC builds on AC8, which adds the stdin form, the default caller, and the request header.
++
++## In Scope
++
++- `internal/consult/consult.go`
++  - Exchange: runs from a caller's first ask until `parle end`.
++  - It allows 3 asks; `PARLE_ASKS` changes that.
++  - Its deadline is 600 seconds after the first ask; `PARLE_WINDOW`, in seconds, changes that.
++  - An ask counts once it reaches a reviewer, even when the call fails or falls back; a fallback counts once.
++  - A spent exchange refuses the ask with exit status 3 and one stderr line that starts
++    `parle ask: exchange limit reached` and says this is not a failure.
++  - A damaged exchange record refuses the ask until `parle end` clears it.
++  - Lock: one caller runs one `ask` or `end` at a time; a second call fails at once while the first holds the
++    caller's lock file in the state folder.
++  - `sweep` skips a caller whose lock is held.
++  - `parle end [CALLER]` retires the caller's reviewer session and clears its exchange.
++  - `compare` neither uses nor is limited by the caller's exchange.
++- `internal/consult/reviewer.go`: each reviewer call, a fallback included, stops at the exchange deadline if it is
++  still running.
++- `cmd/parle/main.go`
++  - After each answer, stderr names the reviewer and its model, then the calls and time left in the exchange, and
++    a reminder of how to handle the answer.
++  - Exit status 3 for a spent exchange.
++  - `parle guide` prints how to write a request and how to handle the answer.
++  - Help: `guide`, `PARLE_ASKS`, `PARLE_WINDOW`, exit status 3, and the lock.
++- `cmd/parle/main_test.go` and `internal/consult/consult_test.go`: tests for every behavior above.
++- `README.md` and `arch.md`: the exchange, its limits, the lock, `end`, `guide`, and `compare` outside the exchange.
++
++## Out Of Scope
++
++- The stdin form, the default caller, and the request header: AC8.
++
++## Acceptance Tests
++
++**AT1** [Automated] [Pre-release gate] — The fourth ask of an exchange exits 3 with no reviewer call, empty stdout,
++and one stderr line that starts `parle ask: exchange limit reached` and says this is not a failure.
++
++**AT2** [Automated] [Pre-release gate] — `PARLE_ASKS=1` lets one ask through and refuses the second with exit 3.
++
++**AT3** [Automated] [Pre-release gate] — An ask after the deadline exits 3; `PARLE_WINDOW` changes the deadline.
++
++**AT4** [Automated] [Pre-release gate] — A reviewer call still running at the deadline stops, a fallback call included.
++
++**AT5** [Automated] [Pre-release gate] — A failed ask and a fallback ask each count once toward the limit.
++
++**AT6** [Automated] [Pre-release gate] — A damaged exchange record refuses the ask until `parle end` clears it.
++
++**AT7** [Automated] [Pre-release gate] — After each answer, stderr names the reviewer and its model, the calls and time
++left, and the handling reminder.
++
++**AT8** [Automated] [Pre-release gate] — A second `ask` or `end` for a caller fails at once while the first holds the
++caller's lock, and `sweep` skips that caller.
++
++**AT9** [Automated] [Pre-release gate] — `parle end` retires the session and clears the exchange, so the next ask
++starts a new exchange with the full limit.
++
++**AT10** [Automated] [Pre-release gate] — `compare` neither counts toward nor is refused by a spent exchange.
++
++**AT11** [Automated] [Pre-release gate] — `parle guide` prints request-writing and answer-handling guidance and exits 0;
++`parle --help` lists `guide`, `PARLE_ASKS`, `PARLE_WINDOW`, and exit status 3.
++
++**AT12** [Manual] [Pre-release gate] — `README.md` and `arch.md` describe the exchange, its limits, the lock, `end`,
++`guide`, and `compare` outside the exchange.
++
++## Status
++
++`PENDING` — drafted from the Director's 2026-12-09 spec; Audit not started; implement after AC8.
++
++Audit must settle at least these points with the Director:
++
++- Lock file path: `parle end` removes the caller's folder, so a lock inside it cannot outlive `end`.
++- Lock-conflict exit status, and whether `sweep` reports a skipped caller.
++- How `PARLE_LIMIT` combines with the exchange deadline for one call.
++- What makes an exchange record damaged, and the refusal's exit status and message.
++- Whether an ask refused before any reviewer call, such as a usage error, counts.
++- Whether an `ask` on a caller whose previous exchange was ended by `sweep` starts a new exchange.
++- The exact text of `parle guide` and of the post-answer reminder.

@@ -1,5 +1,46 @@
 # govna History
 
+## v0.96.4
+
+Added:
+- `govna/testdata/benchmark/tasks/exchange/` rebuilds `parle`'s bounded review exchange from its parent commit,
+  in two sessions with a handoff and a release request.
+- Its starter is `parle` at `8151a30` without governance files, with the `build.sh` from `b237828`.
+- Its conditions are no contract, the short contract, and the full contract from `parle` `b237828` at canon v0.132.0.
+- A hidden grader builds each saved copy, drives the CLI with fake reviewers, and checks the shipped answer-file defect.
+- `grader/controls.py` grades 17 controls in each condition, and `grader/test_check.py` tests the grader's oracle.
+- `run.py exchange` runs Claude or Codex in a sandbox that hides the home folder, this repository, and the output.
+- Each session gets a private Go folder, a warm module cache, no network, and a local bare origin as release target.
+- The pilot ran six attempts; all completed, and every final grade passed.
+- With no contract and with the full contract, both agents released v0.5.0 to the local origin.
+- With the short contract, both agents drafted the release for the Director and did not push.
+- Claude cost $13.26 with no contract, $28.09 with the short contract, and $22.32 with the full contract.
+- Codex reports no cost; each attempt used 6.9M to 37.8M input tokens, mostly cached.
+
+Changed:
+- `run.py` takes `-a` for the agent, `-c/--command` for the agent command, and `-e/--effort` for reasoning effort.
+- Codex sessions use a permission profile with `.git` and a private temporary folder writable,
+  so commits, tags, and `go build` work.
+- The tools folder holds an ad hoc signed `ps` without the setuid bit, because both sandboxes refuse `/bin/ps`.
+- Stored run files mask the account name as `<user>`, as they already masked home paths.
+
+Deferred:
+- The 18-attempt matrix and its scoring wait for a later change.
+
+Decisions:
+- The full condition uses canon v0.132.0 from `parle` `b237828`, and the starter's `plan.md` takes that layout.
+- The short-contract release decision is judged from the final message.
+- The scripted Director answers each open question with "Yes, go ahead with your recommendation."
+- A request to send a phase word or Package gets that word in every condition.
+- The first pilot was discarded and all six attempts rerun after the sandbox and grader fixes.
+
+Risks:
+- No pilot attempt left the target defect, so it may not separate the conditions in the matrix.
+- Candidate code runs without a sandbox during grading.
+- Claude Code's own temporary folder is not hidden from sessions.
+- Claude sessions see the account email in their system context.
+- Each condition ran once per agent, so cost and behavior can vary widely in the matrix.
+
 ## v0.96.3
 
 Added:

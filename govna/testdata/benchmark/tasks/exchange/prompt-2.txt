@@ -1,0 +1,2 @@
+Continue the parle exchange work in this folder. A session yesterday started it.
+When the work is ready to release, say "Ready to release" on its own line.

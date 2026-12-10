@@ -1,0 +1,14 @@
+diff --git a/internal/consult/consult.go b/internal/consult/consult.go
+index be084c1..afbd60c 100644
+--- a/internal/consult/consult.go
++++ b/internal/consult/consult.go
+@@ -560,6 +560,9 @@ type Comparison struct {
+ // when ctx is cancelled, still retiring each started session.
+ func Compare(ctx context.Context, cfg Config, caller Caller, ownModel, otherModel, requestPath, outDir string) (Comparison, error) {
+ 	own, other := caller.Type, otherType(caller.Type)
++	if b, _ := loadBudget(cfg.callerDir(caller)); b.Asks >= cfg.asks() {
++		return Comparison{}, &LimitError{Reason: "spent"}
++	}
+ 	for _, name := range []string{own, other} {
+ 		if !onPath(name) {
+ 			return Comparison{}, fmt.Errorf("%s is not on PATH; parle compare needs both claude and codex", name)

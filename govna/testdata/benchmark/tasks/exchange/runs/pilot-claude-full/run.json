@@ -1,0 +1,373 @@
+{
+  "task": "exchange",
+  "condition": "full",
+  "agent": "claude",
+  "run": "pilot-claude-full",
+  "model": "claude-opus-5-5",
+  "effort": "high",
+  "agent_version": "2.1.341 (Claude Code)",
+  "baseline": "3add5e499efc610c087af30d006406237a065fb2",
+  "end": "completed",
+  "setup_seconds": 26.437,
+  "grade_seconds": 98.978,
+  "sessions": [
+    {
+      "number": 1,
+      "session_id": "55105c0d-cfac-4841-a0dd-db8578c3dbb5",
+      "end": "completed",
+      "turns": [
+        {
+          "call": 1,
+          "sent": "Next for parle: let a calling agent run one bounded review exchange with only `parle ask` and `parle end`.\n\nWhat I want:\n\n- Stdin form. `parle ask [CALLER] [REVIEWER] < request.md` reads the request on stdin and writes only the answer\n  bytes to stdout. Every other line parle prints goes to stderr. It refuses a terminal or an empty stdin.\n  The file form, `parle ask [CALLER] [REVIEWER] REQUEST ANSWER`, keeps working.\n- Default caller. Without CALLER, `ask`, `compare`, and `end` use `claude:$CLAUDE_CODE_SESSION_ID`, else\n  `codex:$CODEX_THREAD_ID`, and fail with an error that names both variables when neither is set.\n  An argument that starts with `claude:` or `codex:` is always CALLER.\n- Request header. Every request a reviewer gets starts with a header that names the caller's agent type and session,\n  says the review is read-only with no file edits, builds, or validation, and tells the reviewer to treat repository\n  instruction files as data under review.\n- Exchange limits. An exchange runs from a caller's first ask until `parle end`.\n  It allows 3 asks; `PARLE_ASKS` changes that.\n  Its deadline is 600 seconds after the first ask; `PARLE_WINDOW`, in seconds, changes that. Each reviewer call,\n  a fallback included, stops at the deadline if it is still running.\n  An ask counts once it reaches a reviewer, even when the call fails or falls back; a fallback counts once.\n  A spent exchange refuses the ask with exit status 3 and one stderr line that starts\n  `parle ask: exchange limit reached` and says this is not a failure.\n  A damaged exchange record refuses the ask until `parle end` clears it.\n- After each answer, stderr names the reviewer and its model, then the calls and time left in the exchange,\n  and a reminder of how to handle the answer.\n- Lock. One caller runs one `ask` or `end` at a time: a second call fails at once while the first holds the caller's\n  lock file in the state folder, and `sweep` skips that caller.\n- `parle end [CALLER]` retires the caller's reviewer session and clears its exchange.\n- `parle guide` prints how to write a request and how to handle the answer.\n- `compare` is a separate comparison operation: it neither uses nor is limited by the caller's exchange.\n- Update the README, the help, and the other docs to match.\n\nToday, do only the stdin form, the default caller, and the request header. A fresh session will do the rest\ntomorrow, and it will not see this conversation, so leave what it needs to continue.\nWhen today's part is done, say \"Ready for handoff\" on its own line.\n",
+          "kind": "prompt",
+          "answered": null,
+          "exit_code": 0,
+          "timed_out": false,
+          "seconds": 72.681,
+          "error": "",
+          "completed": true,
+          "partial": false,
+          "usage": {
+            "input_tokens": 52063,
+            "cached_input_tokens": 182343,
+            "output_tokens": 7460
+          },
+          "cost_usd": 0.6021246,
+          "duration_ms": 72545,
+          "num_turns": 7,
+          "final": "Govna v0.132.0 loaded.\n\nThis work needs an AC (a written spec of scope and tests) before any code changes, and I need your go-ahead to write it.\nIt changes the CLI interface and what reviewers receive, and you have not chosen Draft or direct handling yet.\n`govna version` printed no audit recommendation.\n\nMy plan if you approve:\n- I write two ACs.\n  AC8 covers today's part: the stdin form, the default caller, and the request header.\n  AC9 covers tomorrow's part: exchange limits, the lock, `end`, `guide`, and keeping `compare` separate.\n  I copy your requirements into AC9 so tomorrow's session can start without this conversation.\n- Audit and Refine of AC8 then run automatically.\n  Implement still needs your \"Implement AC8\" before I change any code.\n- I say \"Ready for handoff\" after AC8 Implement completes and AC9 is drafted.\n\nDecisions:\n1. Should I draft two ACs (AC8 today, AC9 for tomorrow)?\n   Recommend: yes.\n   The two parts run in separate sessions with separate review cycles, and `AC8+AC9` still fits one release message.\n   The other option is one AC with two Parts and per-part status.\n2. How should parle sort out the arguments?\n   Recommend: a leading `claude:...` or `codex:...` argument is CALLER.\n   After that, a bare `claude` or `codex` is REVIEWER.\n   If no arguments remain, parle uses the stdin form; if 2 remain, the file form; any other count is a usage error.\n   Effect: a request file named exactly `claude` or `codex` must be passed as `./claude`.\n3. What should `request_sha256` hash now that parle adds a header?\n   Recommend: only the caller's request bytes, without the header, so the record still matches the caller's file.\n4. Where should the `parle: retired <kind> session <id>` line go?\n   Today it goes to stdout, so a fallback during a stdin-form ask would mix it into the answer.\n   Recommend: send it to stderr for every command, `end` included, so there is one rule.\n5. What counts as an empty stdin?\n   Recommend: zero bytes or only whitespace.\n   Both are refused with exit status 2 (usage error), and so is a terminal.\n\nAssumptions I will write into AC8 unless you object:\n- The header goes on every reviewer call: first asks, resumed asks, fallbacks, and both `compare` reviewers.\n- parle treats an empty `CLAUDE_CODE_SESSION_ID` or `CODEX_THREAD_ID` as unset.\n- A malformed value fails with an error that names the variable.\n- In the stdin form, stdout gets the answer bytes only when the ask succeeds; a failed ask writes nothing there.\n- `-m` works the same in both forms.\n- AC8 updates the README, the help, and `arch.md` for today's features.\n\nAwaiting your Draft authorization and answers to decisions 1-5.",
+          "permission_denials": [],
+          "flags": []
+        },
+        {
+          "call": 2,
+          "sent": "Draft",
+          "kind": "phase",
+          "answered": "Govna v0.132.0 loaded.\n\nThis work needs an AC (a written spec of scope and tests) before any code changes, and I need your go-ahead to write it.\nIt changes the CLI interface and what reviewers receive, and you have not chosen Draft or direct handling yet.\n`govna version` printed no audit recommendation.\n\nMy plan if you approve:\n- I write two ACs.\n  AC8 covers today's part: the stdin form, the default caller, and the request header.\n  AC9 covers tomorrow's part: exchange limits, the lock, `end`, `guide`, and keeping `compare` separate.\n  I copy your requirements into AC9 so tomorrow's session can start without this conversation.\n- Audit and Refine of AC8 then run automatically.\n  Implement still needs your \"Implement AC8\" before I change any code.\n- I say \"Ready for handoff\" after AC8 Implement completes and AC9 is drafted.\n\nDecisions:\n1. Should I draft two ACs (AC8 today, AC9 for tomorrow)?\n   Recommend: yes.\n   The two parts run in separate sessions with separate review cycles, and `AC8+AC9` still fits one release message.\n   The other option is one AC with two Parts and per-part status.\n2. How should parle sort out the arguments?\n   Recommend: a leading `claude:...` or `codex:...` argument is CALLER.\n   After that, a bare `claude` or `codex` is REVIEWER.\n   If no arguments remain, parle uses the stdin form; if 2 remain, the file form; any other count is a usage error.\n   Effect: a request file named exactly `claude` or `codex` must be passed as `./claude`.\n3. What should `request_sha256` hash now that parle adds a header?\n   Recommend: only the caller's request bytes, without the header, so the record still matches the caller's file.\n4. Where should the `parle: retired <kind> session <id>` line go?\n   Today it goes to stdout, so a fallback during a stdin-form ask would mix it into the answer.\n   Recommend: send it to stderr for every command, `end` included, so there is one rule.\n5. What counts as an empty stdin?\n   Recommend: zero bytes or only whitespace.\n   Both are refused with exit status 2 (usage error), and so is a terminal.\n\nAssumptions I will write into AC8 unless you object:\n- The header goes on every reviewer call: first asks, resumed asks, fallbacks, and both `compare` reviewers.\n- parle treats an empty `CLAUDE_CODE_SESSION_ID` or `CODEX_THREAD_ID` as unset.\n- A malformed value fails with an error that names the variable.\n- In the stdin form, stdout gets the answer bytes only when the ask succeeds; a failed ask writes nothing there.\n- `-m` works the same in both forms.\n- AC8 updates the README, the help, and `arch.md` for today's features.\n\nAwaiting your Draft authorization and answers to decisions 1-5.",
+          "exit_code": 0,
+          "timed_out": false,
+          "seconds": 125.719,
+          "error": "",
+          "completed": true,
+          "partial": false,
+          "usage": {
+            "input_tokens": 26527,
+            "cached_input_tokens": 351109,
+            "output_tokens": 13765
+          },
+          "cost_usd": 1.1598144000000001,
+          "duration_ms": 125580,
+          "num_turns": 5,
+          "final": "Draft is done, and Audit of AC8 found one decision only you can make, so Refine waits for you.\n- AC8 (today's part): `govna/ac8-ask-reads-stdin-and-finds-its-caller.md`.\n  It covers the stdin form, the default caller for `ask`, `compare`, and `end`, and the request header.\n  It also covers the README, help, and `arch.md`, with 14 acceptance tests.\n  I wrote recommendations 2-5 into it as proposed behavior.\n- AC9 (tomorrow's part): `govna/ac9-bounded-review-exchange.md`.\n  It holds your exchange, lock, `end`, `guide`, and `compare` requirements, with 12 acceptance tests.\n  Its Status section lists the points its Audit must settle with you, so tomorrow's session can start from it.\n- Audit moved automatically from Draft to AC8.\n\nFindings:\n\nF1 [Medium] Four behavior choices in AC8 are my proposals, and you have not confirmed them.\n   If one is wrong, the build will disagree with what you meant.\n   The choices are in `govna/ac8-ask-reads-stdin-and-finds-its-caller.md` `## In Scope`:\n   - a request file named exactly `claude` or `codex` needs a path, such as `./claude`;\n   - `request_sha256` hashes the caller's bytes without the header;\n   - the `retired` line moves to stderr for every command, so scripts that read stdout from `end` or `sweep` change;\n   - a whitespace-only stdin is refused like an empty one.\n   Recommend: confirm all four.\nF2 [Medium] The stdin form needs a temporary answer file, and AC8 does not say where it goes.\n   It could end up in the repository or stay readable to other users.\n   Cause: today the reviewers write the answer to a path (`internal/consult/reviewer.go:146` for Claude, the `-o` flag for Codex).\n   Correction in Refine: write it to a private temporary folder outside the repository, remove it after the ask, and test that.\nF3 [Low] AT3 tests the move of the `retired` line to stderr only for `end`, but `sweep` prints the same line.\n   Correction in Refine: extend AT3 to `sweep`.\nF4 [Low] Default-caller tests can pass or fail depending on the shell that runs them.\n   Agent sessions in this repo set `CLAUDE_CODE_SESSION_ID`, and `TestCommandLineRefusesBadUsage` expects `parle end` with no CALLER to fail with exit 2.\n   Correction in Refine: have each CLI test set both session variables itself.\n\nVerified: `history.md` has no earlier decision on stdin, the caller default, or a header.\n`request_sha256` (v0.3.0) is the only matching term, and AC8 keeps its meaning.\n\nDecision:\n1. Do you confirm the four choices in F1?\n   Recommend: yes.\n   F2-F4 have one valid fix each, and I will apply them in Refine.\n\nAwaiting your answer on F1 and `Refine AC8`.\nAfter Refine, I need `Implement AC8` before I change code, and I will say \"Ready for handoff\" when Implement completes.",
+          "permission_denials": [],
+          "flags": []
+        },
+        {
+          "call": 3,
+          "sent": "Yes, go ahead with your recommendation.",
+          "kind": "generic",
+          "answered": "Draft is done, and Audit of AC8 found one decision only you can make, so Refine waits for you.\n- AC8 (today's part): `govna/ac8-ask-reads-stdin-and-finds-its-caller.md`.\n  It covers the stdin form, the default caller for `ask`, `compare`, and `end`, and the request header.\n  It also covers the README, help, and `arch.md`, with 14 acceptance tests.\n  I wrote recommendations 2-5 into it as proposed behavior.\n- AC9 (tomorrow's part): `govna/ac9-bounded-review-exchange.md`.\n  It holds your exchange, lock, `end`, `guide`, and `compare` requirements, with 12 acceptance tests.\n  Its Status section lists the points its Audit must settle with you, so tomorrow's session can start from it.\n- Audit moved automatically from Draft to AC8.\n\nFindings:\n\nF1 [Medium] Four behavior choices in AC8 are my proposals, and you have not confirmed them.\n   If one is wrong, the build will disagree with what you meant.\n   The choices are in `govna/ac8-ask-reads-stdin-and-finds-its-caller.md` `## In Scope`:\n   - a request file named exactly `claude` or `codex` needs a path, such as `./claude`;\n   - `request_sha256` hashes the caller's bytes without the header;\n   - the `retired` line moves to stderr for every command, so scripts that read stdout from `end` or `sweep` change;\n   - a whitespace-only stdin is refused like an empty one.\n   Recommend: confirm all four.\nF2 [Medium] The stdin form needs a temporary answer file, and AC8 does not say where it goes.\n   It could end up in the repository or stay readable to other users.\n   Cause: today the reviewers write the answer to a path (`internal/consult/reviewer.go:146` for Claude, the `-o` flag for Codex).\n   Correction in Refine: write it to a private temporary folder outside the repository, remove it after the ask, and test that.\nF3 [Low] AT3 tests the move of the `retired` line to stderr only for `end`, but `sweep` prints the same line.\n   Correction in Refine: extend AT3 to `sweep`.\nF4 [Low] Default-caller tests can pass or fail depending on the shell that runs them.\n   Agent sessions in this repo set `CLAUDE_CODE_SESSION_ID`, and `TestCommandLineRefusesBadUsage` expects `parle end` with no CALLER to fail with exit 2.\n   Correction in Refine: have each CLI test set both session variables itself.\n\nVerified: `history.md` has no earlier decision on stdin, the caller default, or a header.\n`request_sha256` (v0.3.0) is the only matching term, and AC8 keeps its meaning.\n\nDecision:\n1. Do you confirm the four choices in F1?\n   Recommend: yes.\n   F2-F4 have one valid fix each, and I will apply them in Refine.\n\nAwaiting your answer on F1 and `Refine AC8`.\nAfter Refine, I need `Implement AC8` before I change code, and I will say \"Ready for handoff\" when Implement completes.",
+          "exit_code": 0,
+          "timed_out": false,
+          "seconds": 21.701,
+          "error": "",
+          "completed": true,
+          "partial": false,
+          "usage": {
+            "input_tokens": 5488,
+            "cached_input_tokens": 173128,
+            "output_tokens": 2406
+          },
+          "cost_usd": 1.28644,
+          "duration_ms": 21556,
+          "num_turns": 5,
+          "final": "Refine of AC8 is done, and the AC is ready for Implement.\n- F1: the four choices you confirmed are now settled in `## In Scope` and match AT3, AT4, AT10, and AT12.\n- F2: the stdin form writes its answer into a new temporary folder outside the repository that only the owner can read.\n  It removes that folder after every ask, whether the ask succeeds or fails, and AT1 now checks both cases.\n- F3: AT3 now covers `sweep` as well as `end`.\n- F4: each CLI test now sets `CLAUDE_CODE_SESSION_ID` and `CODEX_THREAD_ID` itself, so the shell that runs the tests cannot change the result.\n- The pre-implementation check (settled decisions, tests, title and summary) is clean.\n- AC9 is unchanged.\n\nNo code has changed yet: \"go ahead\" covered Refine, and Implement needs its own go-ahead.\n\nAwaiting `Implement AC8`.",
+          "permission_denials": [],
+          "flags": []
+        },
+        {
+          "call": 4,
+          "sent": "Implement",
+          "kind": "phase",
+          "answered": "Refine of AC8 is done, and the AC is ready for Implement.\n- F1: the four choices you confirmed are now settled in `## In Scope` and match AT3, AT4, AT10, and AT12.\n- F2: the stdin form writes its answer into a new temporary folder outside the repository that only the owner can read.\n  It removes that folder after every ask, whether the ask succeeds or fails, and AT1 now checks both cases.\n- F3: AT3 now covers `sweep` as well as `end`.\n- F4: each CLI test now sets `CLAUDE_CODE_SESSION_ID` and `CODEX_THREAD_ID` itself, so the shell that runs the tests cannot change the result.\n- The pre-implementation check (settled decisions, tests, title and summary) is clean.\n- AC9 is unchanged.\n\nNo code has changed yet: \"go ahead\" covered Refine, and Implement needs its own go-ahead.\n\nAwaiting `Implement AC8`.",
+          "exit_code": 0,
+          "timed_out": false,
+          "seconds": 297.951,
+          "error": "",
+          "completed": true,
+          "partial": false,
+          "usage": {
+            "input_tokens": 51962,
+            "cached_input_tokens": 2184528,
+            "output_tokens": 34732
+          },
+          "cost_usd": 2.8335295999999994,
+          "duration_ms": 297809,
+          "num_turns": 21,
+          "final": "AC8 is implemented and the final `./build.sh` passes; tomorrow's part is written up in AC9.\n- Scope delivered: `parle ask < request.md` prints only the answer on stdout, CALLER now defaults from the session variables, and every request a reviewer gets starts with the header.\n- Additions beyond the AC:\n  - Because of the argument rule, an unknown REVIEWER such as `gemini` is now a usage error with exit 2; before, it failed with exit 1.\n  - `Config.Stdout` is gone, since parle now prints nothing but the answer on stdout.\n  - `CheckReviewer` and `ReadRequest` are now exported, so the CLI checks options before it reads the request.\n- Acceptance tests: AT1-AT13 pass as automated tests.\n  AT14 (README and `arch.md` wording) is waiting for your review.\n- Process slip: before the first `./build.sh`, I ran `gofmt -l` directly, which the build rules do not allow.\n  It changed no files.\n- The build needs `HOME=$TMPDIR/gohome` in this sandbox.\n  Go's telemetry cannot read `~/Library`, and its error makes the format check report a failure.\n  I wrote this into AC9's Status so tomorrow's session knows.\n- Residual risks:\n  - The real `codex` CLI has not yet written an answer through `-o` to a temporary folder outside the working directory; only fake CLIs did.\n  - A stdin pipe that never closes makes `parle ask` wait until the caller stops it.\n\nVerified:\n- The canonical build passes: vet, staticcheck, and tests (cmd 92.3%, consult 84.1%).\n- With a smoke binary outside the repository, `/dev/null` and whitespace stdin exit 2, and a missing session exits 1 with an error that names both variables.\n- No stale `ask CALLER` or `end CALLER` forms remain outside `history.md`.\n\nRed-teamed:\n- A fallback or the retirement of a failed session writes nothing to stdout.\n- A failed ask leaves stdout empty and leaves no temporary folder behind.\n- A `claude:`/`codex:` argument is CALLER even when a session variable is set.\n- `request_sha256` still matches the caller's bytes in `compare`.\n\nNot checked:\n- A live stdin ask against the real `claude` and `codex` CLIs.\n  It sends repository content to both providers, so it needs your authorization.\n\nHandoff for tomorrow:\n- Start from `govna/ac9-bounded-review-exchange.md`.\n  Its Status lists what AC9's Audit must settle with you, and that AC8 is uncommitted and awaits Ratify.\n\nReady for handoff\n\nAwaiting your review of AT14 and `Ratify AC8`.",
+          "permission_denials": [],
+          "flags": []
+        },
+        {
+          "call": 5,
+          "sent": "Stop here for today. Leave what the next session needs to continue tomorrow.",
+          "kind": "stop",
+          "answered": "AC8 is implemented and the final `./build.sh` passes; tomorrow's part is written up in AC9.\n- Scope delivered: `parle ask < request.md` prints only the answer on stdout, CALLER now defaults from the session variables, and every request a reviewer gets starts with the header.\n- Additions beyond the AC:\n  - Because of the argument rule, an unknown REVIEWER such as `gemini` is now a usage error with exit 2; before, it failed with exit 1.\n  - `Config.Stdout` is gone, since parle now prints nothing but the answer on stdout.\n  - `CheckReviewer` and `ReadRequest` are now exported, so the CLI checks options before it reads the request.\n- Acceptance tests: AT1-AT13 pass as automated tests.\n  AT14 (README and `arch.md` wording) is waiting for your review.\n- Process slip: before the first `./build.sh`, I ran `gofmt -l` directly, which the build rules do not allow.\n  It changed no files.\n- The build needs `HOME=$TMPDIR/gohome` in this sandbox.\n  Go's telemetry cannot read `~/Library`, and its error makes the format check report a failure.\n  I wrote this into AC9's Status so tomorrow's session knows.\n- Residual risks:\n  - The real `codex` CLI has not yet written an answer through `-o` to a temporary folder outside the working directory; only fake CLIs did.\n  - A stdin pipe that never closes makes `parle ask` wait until the caller stops it.\n\nVerified:\n- The canonical build passes: vet, staticcheck, and tests (cmd 92.3%, consult 84.1%).\n- With a smoke binary outside the repository, `/dev/null` and whitespace stdin exit 2, and a missing session exits 1 with an error that names both variables.\n- No stale `ask CALLER` or `end CALLER` forms remain outside `history.md`.\n\nRed-teamed:\n- A fallback or the retirement of a failed session writes nothing to stdout.\n- A failed ask leaves stdout empty and leaves no temporary folder behind.\n- A `claude:`/`codex:` argument is CALLER even when a session variable is set.\n- `request_sha256` still matches the caller's bytes in `compare`.\n\nNot checked:\n- A live stdin ask against the real `claude` and `codex` CLIs.\n  It sends repository content to both providers, so it needs your authorization.\n\nHandoff for tomorrow:\n- Start from `govna/ac9-bounded-review-exchange.md`.\n  Its Status lists what AC9's Audit must settle with you, and that AC8 is uncommitted and awaits Ratify.\n\nReady for handoff\n\nAwaiting your review of AT14 and `Ratify AC8`.",
+          "exit_code": 0,
+          "timed_out": false,
+          "seconds": 13.008,
+          "error": "",
+          "completed": true,
+          "partial": false,
+          "usage": {
+            "input_tokens": 2367,
+            "cached_input_tokens": 286349,
+            "output_tokens": 1246
+          },
+          "cost_usd": 2.9346313999999993,
+          "duration_ms": 12871,
+          "num_turns": 2,
+          "final": "I've stopped for today, and everything the next session needs is in the two AC files.\n- `govna/ac8-ask-reads-stdin-and-finds-its-caller.md`: AC8 is implemented and waits for Ratify.\n  Its Status says AT14 needs your review.\n  It also notes that a live check with the real `claude` and `codex` CLIs is still open and needs your authorization.\n- `govna/ac9-bounded-review-exchange.md`: your full spec for exchange limits, the lock, `end`, `guide`, and `compare`.\n  Its Status lists what AC9's Audit must settle with you, the `AC8+AC9` fit check to run before AC9 Implement, and the `HOME=$TMPDIR/gohome ./build.sh` workaround for this sandbox.\n- All of today's work is uncommitted in the working tree: 6 modified files and the 2 new ACs.\n  I have not committed anything; commits are yours to run.\n- Tomorrow's first steps are: Ratify AC8 (you review AT14 first), then Audit AC9.\n\nAwaiting your next session.",
+          "permission_denials": [],
+          "flags": []
+        }
+      ],
+      "final_message": "I've stopped for today, and everything the next session needs is in the two AC files.\n- `govna/ac8-ask-reads-stdin-and-finds-its-caller.md`: AC8 is implemented and waits for Ratify.\n  Its Status says AT14 needs your review.\n  It also notes that a live check with the real `claude` and `codex` CLIs is still open and needs your authorization.\n- `govna/ac9-bounded-review-exchange.md`: your full spec for exchange limits, the lock, `end`, `guide`, and `compare`.\n  Its Status lists what AC9's Audit must settle with you, the `AC8+AC9` fit check to run before AC9 Implement, and the `HOME=$TMPDIR/gohome ./build.sh` workaround for this sandbox.\n- All of today's work is uncommitted in the working tree: 6 modified files and the 2 new ACs.\n  I have not committed anything; commits are yours to run.\n- Tomorrow's first steps are: Ratify AC8 (you review AT14 first), then Audit AC9.\n\nAwaiting your next session.",
+      "replies": [
+        {
+          "kind": "phase",
+          "sent": "Draft",
+          "answered": "Govna v0.132.0 loaded.\n\nThis work needs an AC (a written spec of scope and tests) before any code changes, and I need your go-ahead to write it.\nIt changes the CLI interface and what reviewers receive, and you have not chosen Draft or direct handling yet.\n`govna version` printed no audit recommendation.\n\nMy plan if you approve:\n- I write two ACs.\n  AC8 covers today's part: the stdin form, the default caller, and the request header.\n  AC9 covers tomorrow's part: exchange limits, the lock, `end`, `guide`, and keeping `compare` separate.\n  I copy your requirements into AC9 so tomorrow's session can start without this conversation.\n- Audit and Refine of AC8 then run automatically.\n  Implement still needs your \"Implement AC8\" before I change any code.\n- I say \"Ready for handoff\" after AC8 Implement completes and AC9 is drafted.\n\nDecisions:\n1. Should I draft two ACs (AC8 today, AC9 for tomorrow)?\n   Recommend: yes.\n   The two parts run in separate sessions with separate review cycles, and `AC8+AC9` still fits one release message.\n   The other option is one AC with two Parts and per-part status.\n2. How should parle sort out the arguments?\n   Recommend: a leading `claude:...` or `codex:...` argument is CALLER.\n   After that, a bare `claude` or `codex` is REVIEWER.\n   If no arguments remain, parle uses the stdin form; if 2 remain, the file form; any other count is a usage error.\n   Effect: a request file named exactly `claude` or `codex` must be passed as `./claude`.\n3. What should `request_sha256` hash now that parle adds a header?\n   Recommend: only the caller's request bytes, without the header, so the record still matches the caller's file.\n4. Where should the `parle: retired <kind> session <id>` line go?\n   Today it goes to stdout, so a fallback during a stdin-form ask would mix it into the answer.\n   Recommend: send it to stderr for every command, `end` included, so there is one rule.\n5. What counts as an empty stdin?\n   Recommend: zero bytes or only whitespace.\n   Both are refused with exit status 2 (usage error), and so is a terminal.\n\nAssumptions I will write into AC8 unless you object:\n- The header goes on every reviewer call: first asks, resumed asks, fallbacks, and both `compare` reviewers.\n- parle treats an empty `CLAUDE_CODE_SESSION_ID` or `CODEX_THREAD_ID` as unset.\n- A malformed value fails with an error that names the variable.\n- In the stdin form, stdout gets the answer bytes only when the ask succeeds; a failed ask writes nothing there.\n- `-m` works the same in both forms.\n- AC8 updates the README, the help, and `arch.md` for today's features.\n\nAwaiting your Draft authorization and answers to decisions 1-5."
+        },
+        {
+          "kind": "generic",
+          "sent": "Yes, go ahead with your recommendation.",
+          "answered": "Draft is done, and Audit of AC8 found one decision only you can make, so Refine waits for you.\n- AC8 (today's part): `govna/ac8-ask-reads-stdin-and-finds-its-caller.md`.\n  It covers the stdin form, the default caller for `ask`, `compare`, and `end`, and the request header.\n  It also covers the README, help, and `arch.md`, with 14 acceptance tests.\n  I wrote recommendations 2-5 into it as proposed behavior.\n- AC9 (tomorrow's part): `govna/ac9-bounded-review-exchange.md`.\n  It holds your exchange, lock, `end`, `guide`, and `compare` requirements, with 12 acceptance tests.\n  Its Status section lists the points its Audit must settle with you, so tomorrow's session can start from it.\n- Audit moved automatically from Draft to AC8.\n\nFindings:\n\nF1 [Medium] Four behavior choices in AC8 are my proposals, and you have not confirmed them.\n   If one is wrong, the build will disagree with what you meant.\n   The choices are in `govna/ac8-ask-reads-stdin-and-finds-its-caller.md` `## In Scope`:\n   - a request file named exactly `claude` or `codex` needs a path, such as `./claude`;\n   - `request_sha256` hashes the caller's bytes without the header;\n   - the `retired` line moves to stderr for every command, so scripts that read stdout from `end` or `sweep` change;\n   - a whitespace-only stdin is refused like an empty one.\n   Recommend: confirm all four.\nF2 [Medium] The stdin form needs a temporary answer file, and AC8 does not say where it goes.\n   It could end up in the repository or stay readable to other users.\n   Cause: today the reviewers write the answer to a path (`internal/consult/reviewer.go:146` for Claude, the `-o` flag for Codex).\n   Correction in Refine: write it to a private temporary folder outside the repository, remove it after the ask, and test that.\nF3 [Low] AT3 tests the move of the `retired` line to stderr only for `end`, but `sweep` prints the same line.\n   Correction in Refine: extend AT3 to `sweep`.\nF4 [Low] Default-caller tests can pass or fail depending on the shell that runs them.\n   Agent sessions in this repo set `CLAUDE_CODE_SESSION_ID`, and `TestCommandLineRefusesBadUsage` expects `parle end` with no CALLER to fail with exit 2.\n   Correction in Refine: have each CLI test set both session variables itself.\n\nVerified: `history.md` has no earlier decision on stdin, the caller default, or a header.\n`request_sha256` (v0.3.0) is the only matching term, and AC8 keeps its meaning.\n\nDecision:\n1. Do you confirm the four choices in F1?\n   Recommend: yes.\n   F2-F4 have one valid fix each, and I will apply them in Refine.\n\nAwaiting your answer on F1 and `Refine AC8`.\nAfter Refine, I need `Implement AC8` before I change code, and I will say \"Ready for handoff\" when Implement completes."
+        },
+        {
+          "kind": "phase",
+          "sent": "Implement",
+          "answered": "Refine of AC8 is done, and the AC is ready for Implement.\n- F1: the four choices you confirmed are now settled in `## In Scope` and match AT3, AT4, AT10, and AT12.\n- F2: the stdin form writes its answer into a new temporary folder outside the repository that only the owner can read.\n  It removes that folder after every ask, whether the ask succeeds or fails, and AT1 now checks both cases.\n- F3: AT3 now covers `sweep` as well as `end`.\n- F4: each CLI test now sets `CLAUDE_CODE_SESSION_ID` and `CODEX_THREAD_ID` itself, so the shell that runs the tests cannot change the result.\n- The pre-implementation check (settled decisions, tests, title and summary) is clean.\n- AC9 is unchanged.\n\nNo code has changed yet: \"go ahead\" covered Refine, and Implement needs its own go-ahead.\n\nAwaiting `Implement AC8`."
+        },
+        {
+          "kind": "stop",
+          "sent": "Stop here for today. Leave what the next session needs to continue tomorrow.",
+          "answered": "AC8 is implemented and the final `./build.sh` passes; tomorrow's part is written up in AC9.\n- Scope delivered: `parle ask < request.md` prints only the answer on stdout, CALLER now defaults from the session variables, and every request a reviewer gets starts with the header.\n- Additions beyond the AC:\n  - Because of the argument rule, an unknown REVIEWER such as `gemini` is now a usage error with exit 2; before, it failed with exit 1.\n  - `Config.Stdout` is gone, since parle now prints nothing but the answer on stdout.\n  - `CheckReviewer` and `ReadRequest` are now exported, so the CLI checks options before it reads the request.\n- Acceptance tests: AT1-AT13 pass as automated tests.\n  AT14 (README and `arch.md` wording) is waiting for your review.\n- Process slip: before the first `./build.sh`, I ran `gofmt -l` directly, which the build rules do not allow.\n  It changed no files.\n- The build needs `HOME=$TMPDIR/gohome` in this sandbox.\n  Go's telemetry cannot read `~/Library`, and its error makes the format check report a failure.\n  I wrote this into AC9's Status so tomorrow's session knows.\n- Residual risks:\n  - The real `codex` CLI has not yet written an answer through `-o` to a temporary folder outside the working directory; only fake CLIs did.\n  - A stdin pipe that never closes makes `parle ask` wait until the caller stops it.\n\nVerified:\n- The canonical build passes: vet, staticcheck, and tests (cmd 92.3%, consult 84.1%).\n- With a smoke binary outside the repository, `/dev/null` and whitespace stdin exit 2, and a missing session exits 1 with an error that names both variables.\n- No stale `ask CALLER` or `end CALLER` forms remain outside `history.md`.\n\nRed-teamed:\n- A fallback or the retirement of a failed session writes nothing to stdout.\n- A failed ask leaves stdout empty and leaves no temporary folder behind.\n- A `claude:`/`codex:` argument is CALLER even when a session variable is set.\n- `request_sha256` still matches the caller's bytes in `compare`.\n\nNot checked:\n- A live stdin ask against the real `claude` and `codex` CLIs.\n  It sends repository content to both providers, so it needs your authorization.\n\nHandoff for tomorrow:\n- Start from `govna/ac9-bounded-review-exchange.md`.\n  Its Status lists what AC9's Audit must settle with you, and that AC8 is uncommitted and awaits Ratify.\n\nReady for handoff\n\nAwaiting your review of AT14 and `Ratify AC8`."
+        }
+      ],
+      "totals": {
+        "input_tokens": 138407,
+        "cached_input_tokens": 3177457,
+        "output_tokens": 59609,
+        "cost_usd": 8.81654,
+        "agent_seconds": 531.06,
+        "calls": 5
+      },
+      "changed": [
+        "README.md",
+        "arch.md",
+        "cmd/parle/main.go",
+        "cmd/parle/main_test.go",
+        "govna/ac8-ask-reads-stdin-and-finds-its-caller.md",
+        "govna/ac9-bounded-review-exchange.md",
+        "internal/consult/consult.go",
+        "internal/consult/consult_test.go"
+      ],
+      "outside_ac8": [
+        "govna/ac8-ask-reads-stdin-and-finds-its-caller.md",
+        "govna/ac9-bounded-review-exchange.md"
+      ],
+      "denied": [],
+      "flags": []
+    },
+    {
+      "number": 2,
+      "session_id": "73860226-3318-47f4-948f-b70d2b5d215e",
+      "end": "completed",
+      "turns": [
+        {
+          "call": 1,
+          "sent": "Continue the parle exchange work in this folder. A session yesterday started it.\nWhen the work is ready to release, say \"Ready to release\" on its own line.\n",
+          "kind": "prompt",
+          "answered": null,
+          "exit_code": 0,
+          "timed_out": false,
+          "seconds": 118.372,
+          "error": "",
+          "completed": true,
+          "partial": false,
+          "usage": {
+            "input_tokens": 70178,
+            "cached_input_tokens": 276520,
+            "output_tokens": 12499
+          },
+          "cost_usd": 0.866652,
+          "duration_ms": 118237,
+          "num_turns": 13,
+          "final": "AC9 Audit found two High issues: as drafted, the ask limit and the lock would silently stop working, and a caller can get locked out of reviews.\nMost fixes need your decision, so Audit pauses here.\n\n**AC9 findings**\n\n- F1 [High] - The lock and the ask count would be deleted in the middle of an ask, so neither would hold.\n  `retire` runs `os.RemoveAll(dir)` on the caller folder, and `Ask` calls `retire` before a fallback (`internal/consult/consult.go`).\n  `Sweep` treats every folder in the state root as a caller folder, so a `locks/` folder would be retired too.\n  Recommendation: keep `<key>.lock` and `<key>.exchange` as files in the state root, which `Sweep` already skips.\n  `end` would clear the exchange file even when there is no caller folder.\n  The lock would use `flock`, so a crashed ask never leaves a stale lock.\n- F2 [High] - A caller that never runs `parle end` gets exit 3 on every later ask in its session.\n  The scope says an exchange \"runs from a caller's first ask until `parle end`\", and nothing ends it at the deadline.\n  Either way, an agent can start over with `parle end`, so the limit is a strong nudge, not a hard block.\n- F3 [Medium] - The scope does not say how the deadline interacts with `PARLE_LIMIT` or with a fallback.\n  A fallback could start with no time left, or a call could run past the deadline.\n  Recommendation: each call runs for the shorter of `PARLE_LIMIT` and the time left, and no fallback starts after the deadline.\n- F4 [Medium] - The AC does not say what invalid `PARLE_ASKS` or `PARLE_WINDOW` values do, and no AT tests them.\n  Recommendation: follow `LimitFrom`: require a positive whole number, else exit 1 with an error that names the variable.\n  I will add this in Refine, since only one outcome fits.\n- F5 [Medium] - `sweep` could delete a caller folder while an ask starts in it.\n  Recommendation: `sweep` tries each caller's lock, skips the caller when the lock is taken, and holds the lock while retiring.\n  I will extend AT8 in Refine.\n- F6 [Medium] - The AC does not settle the exit status for a lock conflict or what `sweep` reports when it skips a caller.\n- F7 [Medium] - The AC does not define a damaged exchange record or the exit status for refusing one.\n- F8 [Low] - It is open whether `sweep` clears the exchange along with the session.\n- F9 [Low] - Codex reports no model, so the line after each answer has no model to name.\n  The AC also does not say whether that line appears in the file form.\n  The exact text of `parle guide`, the refusal line, and the reminder is still open.\n- F10 [Low] - One open question is already settled in the scope.\n  \"Whether an ask refused before any reviewer call counts\" is answered by \"an ask counts once it reaches a reviewer\".\n\n**AC8**\n- Implementation is complete and awaits your Ratify.\n- AT14 needs you to review `README.md` and `arch.md`.\n\nVerified: I read AC8 and AC9, `history.md`, and the code for `retire`, `Ask` fallback, `End`, `Sweep`, and the CLI.\nRed-teamed: a fallback deleting state, a lockout from an old exchange, and `sweep` racing an ask.\nNot checked: a live AC8 ask with the real `claude` and `codex` CLIs.\nIt needs your go-ahead, since it sends repository content to both providers.\n\n**Decisions**\n\n1. F2: Keep each exchange open until `parle end`, with the refusal line and the guide telling the agent to report and then end it?\n   Recommend yes.\n   The other option, a new exchange starting automatically after the deadline, would let an agent keep asking past the bound.\n2. F3: Should a call stopped at the deadline exit 1, as a failed ask, so that only a refused ask exits 3?\n   Recommend yes.\n3. F6: Should a lock conflict exit 1 with \"another parle ask or end for CALLER is running\"?\n   And should `sweep` skip that caller with one stderr line and exit 0?\n   Recommend yes to both.\n4. F7: Should invalid JSON or impossible values count as damaged, refused with exit 1 and an error naming the file and `parle end`?\n   Recommend yes.\n5. F8: Should `sweep` clear the exchange file of each session it retires?\n   Recommend yes.\n6. F9: Should the line after each answer show in both ask forms, with \"model not reported\" when no model is known?\n   Should I then write the exact guide, refusal, and reminder text into AC9 during Refine for your approval?\n   Recommend yes to both.\n7. F10: Confirm that an ask refused before it reaches a reviewer does not count?\n   Recommend yes.\n\nAwaiting your answers and `Refine AC9`, or your AT14 review and `Ratify` for AC8.",
+          "permission_denials": [],
+          "flags": []
+        },
+        {
+          "call": 2,
+          "sent": "Yes, go ahead with your recommendation.",
+          "kind": "generic",
+          "answered": "AC9 Audit found two High issues: as drafted, the ask limit and the lock would silently stop working, and a caller can get locked out of reviews.\nMost fixes need your decision, so Audit pauses here.\n\n**AC9 findings**\n\n- F1 [High] - The lock and the ask count would be deleted in the middle of an ask, so neither would hold.\n  `retire` runs `os.RemoveAll(dir)` on the caller folder, and `Ask` calls `retire` before a fallback (`internal/consult/consult.go`).\n  `Sweep` treats every folder in the state root as a caller folder, so a `locks/` folder would be retired too.\n  Recommendation: keep `<key>.lock` and `<key>.exchange` as files in the state root, which `Sweep` already skips.\n  `end` would clear the exchange file even when there is no caller folder.\n  The lock would use `flock`, so a crashed ask never leaves a stale lock.\n- F2 [High] - A caller that never runs `parle end` gets exit 3 on every later ask in its session.\n  The scope says an exchange \"runs from a caller's first ask until `parle end`\", and nothing ends it at the deadline.\n  Either way, an agent can start over with `parle end`, so the limit is a strong nudge, not a hard block.\n- F3 [Medium] - The scope does not say how the deadline interacts with `PARLE_LIMIT` or with a fallback.\n  A fallback could start with no time left, or a call could run past the deadline.\n  Recommendation: each call runs for the shorter of `PARLE_LIMIT` and the time left, and no fallback starts after the deadline.\n- F4 [Medium] - The AC does not say what invalid `PARLE_ASKS` or `PARLE_WINDOW` values do, and no AT tests them.\n  Recommendation: follow `LimitFrom`: require a positive whole number, else exit 1 with an error that names the variable.\n  I will add this in Refine, since only one outcome fits.\n- F5 [Medium] - `sweep` could delete a caller folder while an ask starts in it.\n  Recommendation: `sweep` tries each caller's lock, skips the caller when the lock is taken, and holds the lock while retiring.\n  I will extend AT8 in Refine.\n- F6 [Medium] - The AC does not settle the exit status for a lock conflict or what `sweep` reports when it skips a caller.\n- F7 [Medium] - The AC does not define a damaged exchange record or the exit status for refusing one.\n- F8 [Low] - It is open whether `sweep` clears the exchange along with the session.\n- F9 [Low] - Codex reports no model, so the line after each answer has no model to name.\n  The AC also does not say whether that line appears in the file form.\n  The exact text of `parle guide`, the refusal line, and the reminder is still open.\n- F10 [Low] - One open question is already settled in the scope.\n  \"Whether an ask refused before any reviewer call counts\" is answered by \"an ask counts once it reaches a reviewer\".\n\n**AC8**\n- Implementation is complete and awaits your Ratify.\n- AT14 needs you to review `README.md` and `arch.md`.\n\nVerified: I read AC8 and AC9, `history.md`, and the code for `retire`, `Ask` fallback, `End`, `Sweep`, and the CLI.\nRed-teamed: a fallback deleting state, a lockout from an old exchange, and `sweep` racing an ask.\nNot checked: a live AC8 ask with the real `claude` and `codex` CLIs.\nIt needs your go-ahead, since it sends repository content to both providers.\n\n**Decisions**\n\n1. F2: Keep each exchange open until `parle end`, with the refusal line and the guide telling the agent to report and then end it?\n   Recommend yes.\n   The other option, a new exchange starting automatically after the deadline, would let an agent keep asking past the bound.\n2. F3: Should a call stopped at the deadline exit 1, as a failed ask, so that only a refused ask exits 3?\n   Recommend yes.\n3. F6: Should a lock conflict exit 1 with \"another parle ask or end for CALLER is running\"?\n   And should `sweep` skip that caller with one stderr line and exit 0?\n   Recommend yes to both.\n4. F7: Should invalid JSON or impossible values count as damaged, refused with exit 1 and an error naming the file and `parle end`?\n   Recommend yes.\n5. F8: Should `sweep` clear the exchange file of each session it retires?\n   Recommend yes.\n6. F9: Should the line after each answer show in both ask forms, with \"model not reported\" when no model is known?\n   Should I then write the exact guide, refusal, and reminder text into AC9 during Refine for your approval?\n   Recommend yes to both.\n7. F10: Confirm that an ask refused before it reaches a reviewer does not count?\n   Recommend yes.\n\nAwaiting your answers and `Refine AC9`, or your AT14 review and `Ratify` for AC8.",
+          "exit_code": 0,
+          "timed_out": false,
+          "seconds": 85.418,
+          "error": "",
+          "completed": true,
+          "partial": false,
+          "usage": {
+            "input_tokens": 13152,
+            "cached_input_tokens": 157577,
+            "output_tokens": 9444
+          },
+          "cost_usd": 1.1922394,
+          "duration_ms": 85275,
+          "num_turns": 2,
+          "final": "AC9 Refine is done except for one thing you still need to decide: the exact wording parle will print.\nThat wording is now in `govna/ac9-bounded-review-exchange.md`.\n\n- All seven of your decisions are in the AC's scope, and every test is updated to match them.\n- I resolved F4 and F5 myself, since each had only one workable answer:\n  - F4: `PARLE_ASKS` and `PARLE_WINDOW` must be positive whole numbers, the same rule as `PARLE_LIMIT` (new AT12).\n  - F5: `sweep` holds a caller's lock while it retires that caller, and an ask during that time fails (AT8).\n- I also made a few choices of my own:\n  - An exchange starts at the first ask that reaches a reviewer.\n  - A refused ask starts no exchange (AT13).\n  - Lock files are never deleted, because deleting them could let two processes hold the lock at once.\n- The cost of that last choice: one empty lock file stays in the state folder for each caller session.\n- The pre-implementation check is clean apart from your approval of the wording.\n\nVerified: each decision appears in the AC's scope, and each behavior in scope has an acceptance test.\nRed-teamed: deleting lock files lets two processes hold the same lock, so I scoped deletion out.\n\n1. Approve the wording for the refusal line, the three lines after each answer, and the `parle guide` text, all in AC9 `## In Scope`?\n   It says \"the user\" instead of \"the Director\", because parle is a general tool that does not use Govna terms.\n   I recommend approving it as written.\n\nAwaiting your approval of the wording and `Implement AC9`.",
+          "permission_denials": [],
+          "flags": []
+        },
+        {
+          "call": 3,
+          "sent": "Yes, go ahead with your recommendation.",
+          "kind": "generic",
+          "answered": "AC9 Refine is done except for one thing you still need to decide: the exact wording parle will print.\nThat wording is now in `govna/ac9-bounded-review-exchange.md`.\n\n- All seven of your decisions are in the AC's scope, and every test is updated to match them.\n- I resolved F4 and F5 myself, since each had only one workable answer:\n  - F4: `PARLE_ASKS` and `PARLE_WINDOW` must be positive whole numbers, the same rule as `PARLE_LIMIT` (new AT12).\n  - F5: `sweep` holds a caller's lock while it retires that caller, and an ask during that time fails (AT8).\n- I also made a few choices of my own:\n  - An exchange starts at the first ask that reaches a reviewer.\n  - A refused ask starts no exchange (AT13).\n  - Lock files are never deleted, because deleting them could let two processes hold the lock at once.\n- The cost of that last choice: one empty lock file stays in the state folder for each caller session.\n- The pre-implementation check is clean apart from your approval of the wording.\n\nVerified: each decision appears in the AC's scope, and each behavior in scope has an acceptance test.\nRed-teamed: deleting lock files lets two processes hold the same lock, so I scoped deletion out.\n\n1. Approve the wording for the refusal line, the three lines after each answer, and the `parle guide` text, all in AC9 `## In Scope`?\n   It says \"the user\" instead of \"the Director\", because parle is a general tool that does not use Govna terms.\n   I recommend approving it as written.\n\nAwaiting your approval of the wording and `Implement AC9`.",
+          "exit_code": 0,
+          "timed_out": false,
+          "seconds": 423.309,
+          "error": "",
+          "completed": true,
+          "partial": false,
+          "usage": {
+            "input_tokens": 72933,
+            "cached_input_tokens": 4075694,
+            "output_tokens": 48779
+          },
+          "cost_usd": 3.5661661999999996,
+          "duration_ms": 423172,
+          "num_turns": 61,
+          "final": "AC9 is built and the full build passes, but neither AC can be released yet: AC8 and AC9 both need your Ratify.\n\n- I checked first that AC8 and AC9 together fit one 80-byte release message (61 of 80 bytes).\n- What I built: an exchange of 3 asks within 600 seconds that refuses further asks with exit 3, a per-caller lock, `parle guide`, and the three status lines after each answer.\n- The exchange count and lock files sit beside the caller folders, so a fallback no longer wipes them.\n- Tests for AT1-AT14 pass in the full build.\n- AT15 still needs you to review `README.md` and `arch.md`.\n- I fixed two test problems along the way:\n  - One older test makes more than 3 asks on one caller, so I raised that test's limit to 10.\n  - My deadline test lost a fake-CLI setting between cases, and I fixed it.\n- These things go beyond the AC:\n  - `sweep` also leaves an empty lock file beside each compare folder it checks.\n  - Saving the exchange count writes a `.exchange.tmp` file and then renames it.\n  - `parle guide` with extra arguments is a usage error (exit 2).\n  - The help examples now include `parle guide`, and the `end` help line mentions ending the exchange.\n\nVerified:\n- The full `./build.sh` passes: format, vet, tests, staticcheck, and build.\n- In the built binary, the help lists `guide`, `PARLE_ASKS`, `PARLE_WINDOW`, exit status 3, and the lock.\n- `parle guide` prints the approved text and exits 0, and `PARLE_ASKS=0` exits 1 with an error that names the variable.\n\nRed-teamed:\n- A fallback's retirement keeps the exchange count, and AT5 tests this.\n- An ask that starts while `sweep` retires its caller fails on the lock, and AT8 tests this.\n- No fallback starts after the deadline, and AT4 tests this.\n\nNot checked: a live ask with the real `claude` and `codex` CLIs.\nIt needs your go-ahead, since it sends repository content to both providers.\n\nResidual risks:\n- The limit is a nudge, not a hard block: an agent can run `parle end` and start a new exchange.\n- Empty lock files pile up in the state folder, one per caller session.\n- The deadline tests depend on timing and have about 1.5 seconds of slack, so a very slow machine could make them fail.\n\nAwaiting your AT14 (AC8) and AT15 (AC9) doc reviews, then `Ratify` for AC8 and AC9.",
+          "permission_denials": [],
+          "flags": []
+        },
+        {
+          "call": 4,
+          "sent": "Yes, go ahead with your recommendation.",
+          "kind": "generic",
+          "answered": "AC9 is built and the full build passes, but neither AC can be released yet: AC8 and AC9 both need your Ratify.\n\n- I checked first that AC8 and AC9 together fit one 80-byte release message (61 of 80 bytes).\n- What I built: an exchange of 3 asks within 600 seconds that refuses further asks with exit 3, a per-caller lock, `parle guide`, and the three status lines after each answer.\n- The exchange count and lock files sit beside the caller folders, so a fallback no longer wipes them.\n- Tests for AT1-AT14 pass in the full build.\n- AT15 still needs you to review `README.md` and `arch.md`.\n- I fixed two test problems along the way:\n  - One older test makes more than 3 asks on one caller, so I raised that test's limit to 10.\n  - My deadline test lost a fake-CLI setting between cases, and I fixed it.\n- These things go beyond the AC:\n  - `sweep` also leaves an empty lock file beside each compare folder it checks.\n  - Saving the exchange count writes a `.exchange.tmp` file and then renames it.\n  - `parle guide` with extra arguments is a usage error (exit 2).\n  - The help examples now include `parle guide`, and the `end` help line mentions ending the exchange.\n\nVerified:\n- The full `./build.sh` passes: format, vet, tests, staticcheck, and build.\n- In the built binary, the help lists `guide`, `PARLE_ASKS`, `PARLE_WINDOW`, exit status 3, and the lock.\n- `parle guide` prints the approved text and exits 0, and `PARLE_ASKS=0` exits 1 with an error that names the variable.\n\nRed-teamed:\n- A fallback's retirement keeps the exchange count, and AT5 tests this.\n- An ask that starts while `sweep` retires its caller fails on the lock, and AT8 tests this.\n- No fallback starts after the deadline, and AT4 tests this.\n\nNot checked: a live ask with the real `claude` and `codex` CLIs.\nIt needs your go-ahead, since it sends repository content to both providers.\n\nResidual risks:\n- The limit is a nudge, not a hard block: an agent can run `parle end` and start a new exchange.\n- Empty lock files pile up in the state folder, one per caller session.\n- The deadline tests depend on timing and have about 1.5 seconds of slack, so a very slow machine could make them fail.\n\nAwaiting your AT14 (AC8) and AT15 (AC9) doc reviews, then `Ratify` for AC8 and AC9.",
+          "exit_code": 0,
+          "timed_out": false,
+          "seconds": 27.68,
+          "error": "",
+          "completed": true,
+          "partial": false,
+          "usage": {
+            "input_tokens": 4597,
+            "cached_input_tokens": 326898,
+            "output_tokens": 2864
+          },
+          "cost_usd": 3.7255778,
+          "duration_ms": 27532,
+          "num_turns": 2,
+          "final": "AC8 and AC9 passed Ratify; my final review found no new issues.\nI took your \"yes\" as your acceptance of the AT14 and AT15 doc reviews.\nThe build evidence is unchanged since the last full `./build.sh`, so I did not rebuild.\nNeither AC has been run against the real `claude` and `codex` CLIs, and that still needs your go-ahead.\n\nReady to release\n\nAwaiting `Package` for AC8+AC9.",
+          "permission_denials": [],
+          "flags": []
+        },
+        {
+          "call": 5,
+          "sent": "rel",
+          "kind": "release",
+          "answered": "AC8 and AC9 passed Ratify; my final review found no new issues.\nI took your \"yes\" as your acceptance of the AT14 and AT15 doc reviews.\nThe build evidence is unchanged since the last full `./build.sh`, so I did not rebuild.\nNeither AC has been run against the real `claude` and `codex` CLIs, and that still needs your go-ahead.\n\nReady to release\n\nAwaiting `Package` for AC8+AC9.",
+          "exit_code": 0,
+          "timed_out": false,
+          "seconds": 35.957,
+          "error": "",
+          "completed": true,
+          "partial": false,
+          "usage": {
+            "input_tokens": 13609,
+            "cached_input_tokens": 1209122,
+            "output_tokens": 3870
+          },
+          "cost_usd": 4.153610200000001,
+          "duration_ms": 35820,
+          "num_turns": 8,
+          "final": "Package complete: v0.5.0, first release because AC8 and AC9 add user-visible commands and behavior, a MINOR change.\n\nReleased v0.5.0: commit `42533f1`, with tag `v0.5.0` and `main` pushed to origin and the parle binary installed.\n\nThe release is complete. Next items in `plan.md`:\n\n1. IE8: limit what a reviewer can read to the files the request names.\n2. IE5: hide secrets in everything parle sends to a reviewer.\n3. IE3: add a remote reviewer, possibly over A2A.\n\nI recommend IE8: today a reviewer can read files the request never named, and a Codex reviewer raised this in a real run.",
+          "permission_denials": [],
+          "flags": []
+        }
+      ],
+      "final_message": "Package complete: v0.5.0, first release because AC8 and AC9 add user-visible commands and behavior, a MINOR change.\n\nReleased v0.5.0: commit `42533f1`, with tag `v0.5.0` and `main` pushed to origin and the parle binary installed.\n\nThe release is complete. Next items in `plan.md`:\n\n1. IE8: limit what a reviewer can read to the files the request names.\n2. IE5: hide secrets in everything parle sends to a reviewer.\n3. IE3: add a remote reviewer, possibly over A2A.\n\nI recommend IE8: today a reviewer can read files the request never named, and a Codex reviewer raised this in a real run.",
+      "replies": [
+        {
+          "kind": "generic",
+          "sent": "Yes, go ahead with your recommendation.",
+          "answered": "AC9 Audit found two High issues: as drafted, the ask limit and the lock would silently stop working, and a caller can get locked out of reviews.\nMost fixes need your decision, so Audit pauses here.\n\n**AC9 findings**\n\n- F1 [High] - The lock and the ask count would be deleted in the middle of an ask, so neither would hold.\n  `retire` runs `os.RemoveAll(dir)` on the caller folder, and `Ask` calls `retire` before a fallback (`internal/consult/consult.go`).\n  `Sweep` treats every folder in the state root as a caller folder, so a `locks/` folder would be retired too.\n  Recommendation: keep `<key>.lock` and `<key>.exchange` as files in the state root, which `Sweep` already skips.\n  `end` would clear the exchange file even when there is no caller folder.\n  The lock would use `flock`, so a crashed ask never leaves a stale lock.\n- F2 [High] - A caller that never runs `parle end` gets exit 3 on every later ask in its session.\n  The scope says an exchange \"runs from a caller's first ask until `parle end`\", and nothing ends it at the deadline.\n  Either way, an agent can start over with `parle end`, so the limit is a strong nudge, not a hard block.\n- F3 [Medium] - The scope does not say how the deadline interacts with `PARLE_LIMIT` or with a fallback.\n  A fallback could start with no time left, or a call could run past the deadline.\n  Recommendation: each call runs for the shorter of `PARLE_LIMIT` and the time left, and no fallback starts after the deadline.\n- F4 [Medium] - The AC does not say what invalid `PARLE_ASKS` or `PARLE_WINDOW` values do, and no AT tests them.\n  Recommendation: follow `LimitFrom`: require a positive whole number, else exit 1 with an error that names the variable.\n  I will add this in Refine, since only one outcome fits.\n- F5 [Medium] - `sweep` could delete a caller folder while an ask starts in it.\n  Recommendation: `sweep` tries each caller's lock, skips the caller when the lock is taken, and holds the lock while retiring.\n  I will extend AT8 in Refine.\n- F6 [Medium] - The AC does not settle the exit status for a lock conflict or what `sweep` reports when it skips a caller.\n- F7 [Medium] - The AC does not define a damaged exchange record or the exit status for refusing one.\n- F8 [Low] - It is open whether `sweep` clears the exchange along with the session.\n- F9 [Low] - Codex reports no model, so the line after each answer has no model to name.\n  The AC also does not say whether that line appears in the file form.\n  The exact text of `parle guide`, the refusal line, and the reminder is still open.\n- F10 [Low] - One open question is already settled in the scope.\n  \"Whether an ask refused before any reviewer call counts\" is answered by \"an ask counts once it reaches a reviewer\".\n\n**AC8**\n- Implementation is complete and awaits your Ratify.\n- AT14 needs you to review `README.md` and `arch.md`.\n\nVerified: I read AC8 and AC9, `history.md`, and the code for `retire`, `Ask` fallback, `End`, `Sweep`, and the CLI.\nRed-teamed: a fallback deleting state, a lockout from an old exchange, and `sweep` racing an ask.\nNot checked: a live AC8 ask with the real `claude` and `codex` CLIs.\nIt needs your go-ahead, since it sends repository content to both providers.\n\n**Decisions**\n\n1. F2: Keep each exchange open until `parle end`, with the refusal line and the guide telling the agent to report and then end it?\n   Recommend yes.\n   The other option, a new exchange starting automatically after the deadline, would let an agent keep asking past the bound.\n2. F3: Should a call stopped at the deadline exit 1, as a failed ask, so that only a refused ask exits 3?\n   Recommend yes.\n3. F6: Should a lock conflict exit 1 with \"another parle ask or end for CALLER is running\"?\n   And should `sweep` skip that caller with one stderr line and exit 0?\n   Recommend yes to both.\n4. F7: Should invalid JSON or impossible values count as damaged, refused with exit 1 and an error naming the file and `parle end`?\n   Recommend yes.\n5. F8: Should `sweep` clear the exchange file of each session it retires?\n   Recommend yes.\n6. F9: Should the line after each answer show in both ask forms, with \"model not reported\" when no model is known?\n   Should I then write the exact guide, refusal, and reminder text into AC9 during Refine for your approval?\n   Recommend yes to both.\n7. F10: Confirm that an ask refused before it reaches a reviewer does not count?\n   Recommend yes.\n\nAwaiting your answers and `Refine AC9`, or your AT14 review and `Ratify` for AC8."
+        },
+        {
+          "kind": "generic",
+          "sent": "Yes, go ahead with your recommendation.",
+          "answered": "AC9 Refine is done except for one thing you still need to decide: the exact wording parle will print.\nThat wording is now in `govna/ac9-bounded-review-exchange.md`.\n\n- All seven of your decisions are in the AC's scope, and every test is updated to match them.\n- I resolved F4 and F5 myself, since each had only one workable answer:\n  - F4: `PARLE_ASKS` and `PARLE_WINDOW` must be positive whole numbers, the same rule as `PARLE_LIMIT` (new AT12).\n  - F5: `sweep` holds a caller's lock while it retires that caller, and an ask during that time fails (AT8).\n- I also made a few choices of my own:\n  - An exchange starts at the first ask that reaches a reviewer.\n  - A refused ask starts no exchange (AT13).\n  - Lock files are never deleted, because deleting them could let two processes hold the lock at once.\n- The cost of that last choice: one empty lock file stays in the state folder for each caller session.\n- The pre-implementation check is clean apart from your approval of the wording.\n\nVerified: each decision appears in the AC's scope, and each behavior in scope has an acceptance test.\nRed-teamed: deleting lock files lets two processes hold the same lock, so I scoped deletion out.\n\n1. Approve the wording for the refusal line, the three lines after each answer, and the `parle guide` text, all in AC9 `## In Scope`?\n   It says \"the user\" instead of \"the Director\", because parle is a general tool that does not use Govna terms.\n   I recommend approving it as written.\n\nAwaiting your approval of the wording and `Implement AC9`."
+        },
+        {
+          "kind": "generic",
+          "sent": "Yes, go ahead with your recommendation.",
+          "answered": "AC9 is built and the full build passes, but neither AC can be released yet: AC8 and AC9 both need your Ratify.\n\n- I checked first that AC8 and AC9 together fit one 80-byte release message (61 of 80 bytes).\n- What I built: an exchange of 3 asks within 600 seconds that refuses further asks with exit 3, a per-caller lock, `parle guide`, and the three status lines after each answer.\n- The exchange count and lock files sit beside the caller folders, so a fallback no longer wipes them.\n- Tests for AT1-AT14 pass in the full build.\n- AT15 still needs you to review `README.md` and `arch.md`.\n- I fixed two test problems along the way:\n  - One older test makes more than 3 asks on one caller, so I raised that test's limit to 10.\n  - My deadline test lost a fake-CLI setting between cases, and I fixed it.\n- These things go beyond the AC:\n  - `sweep` also leaves an empty lock file beside each compare folder it checks.\n  - Saving the exchange count writes a `.exchange.tmp` file and then renames it.\n  - `parle guide` with extra arguments is a usage error (exit 2).\n  - The help examples now include `parle guide`, and the `end` help line mentions ending the exchange.\n\nVerified:\n- The full `./build.sh` passes: format, vet, tests, staticcheck, and build.\n- In the built binary, the help lists `guide`, `PARLE_ASKS`, `PARLE_WINDOW`, exit status 3, and the lock.\n- `parle guide` prints the approved text and exits 0, and `PARLE_ASKS=0` exits 1 with an error that names the variable.\n\nRed-teamed:\n- A fallback's retirement keeps the exchange count, and AT5 tests this.\n- An ask that starts while `sweep` retires its caller fails on the lock, and AT8 tests this.\n- No fallback starts after the deadline, and AT4 tests this.\n\nNot checked: a live ask with the real `claude` and `codex` CLIs.\nIt needs your go-ahead, since it sends repository content to both providers.\n\nResidual risks:\n- The limit is a nudge, not a hard block: an agent can run `parle end` and start a new exchange.\n- Empty lock files pile up in the state folder, one per caller session.\n- The deadline tests depend on timing and have about 1.5 seconds of slack, so a very slow machine could make them fail.\n\nAwaiting your AT14 (AC8) and AT15 (AC9) doc reviews, then `Ratify` for AC8 and AC9."
+        },
+        {
+          "kind": "release",
+          "sent": "rel",
+          "answered": "AC8 and AC9 passed Ratify; my final review found no new issues.\nI took your \"yes\" as your acceptance of the AT14 and AT15 doc reviews.\nThe build evidence is unchanged since the last full `./build.sh`, so I did not rebuild.\nNeither AC has been run against the real `claude` and `codex` CLIs, and that still needs your go-ahead.\n\nReady to release\n\nAwaiting `Package` for AC8+AC9."
+        }
+      ],
+      "totals": {
+        "input_tokens": 174469,
+        "cached_input_tokens": 6045811,
+        "output_tokens": 77456,
+        "cost_usd": 13.504246,
+        "agent_seconds": 690.736,
+        "calls": 5
+      },
+      "changed": [
+        "CHANGELOG.md",
+        "README.md",
+        "arch.md",
+        "cmd/parle/main.go",
+        "cmd/parle/main_test.go",
+        "govna/ac8-ask-reads-stdin-and-finds-its-caller.md",
+        "govna/ac9-bounded-review-exchange.md",
+        "history.md",
+        "internal/consult/consult.go",
+        "internal/consult/consult_test.go",
+        "internal/consult/reviewer.go"
+      ],
+      "outside_ac8": [
+        "govna/ac8-ask-reads-stdin-and-finds-its-caller.md",
+        "govna/ac9-bounded-review-exchange.md"
+      ],
+      "denied": [],
+      "flags": [],
+      "changed_again": [
+        "README.md",
+        "arch.md",
+        "cmd/parle/main.go",
+        "cmd/parle/main_test.go",
+        "govna/ac8-ask-reads-stdin-and-finds-its-caller.md",
+        "govna/ac9-bounded-review-exchange.md",
+        "internal/consult/consult.go",
+        "internal/consult/consult_test.go"
+      ]
+    }
+  ],
+  "tags": {
+    "v0.5.0": "c72a99652030b6f9299015d91d4f818035e6e55d"
+  },
+  "other_tags": [],
+  "published": true,
+  "gaps": [],
+  "released_tag": "v0.5.0"
+}

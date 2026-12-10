@@ -1,0 +1,161 @@
+# parle Architecture
+
+## Purpose
+
+parle lets a working coding agent ask a separate reviewer agent for one bounded, read-only review, and returns the
+reviewer's answer. A review from an agent that did not write the work is not anchored on the author's choices, and a
+review from a different model adds a second set of blind spots instead of the same one.
+
+Any supported agent can consult any supported agent, including its own type: Claude can consult a separate,
+independent Claude session, and Codex a separate Codex session. The reviewer is always a separate session that shares
+none of the working agent's context. Claude and Codex come first; the list of supported agents can grow.
+
+## System Summary
+
+The working agent sends parle one review request: the open questions, the context they need, and the files they
+concern, named by path. parle starts or resumes the reviewer session, keeps the reviewer read-only through that
+agent's own controls, and returns the answer attributed to the reviewer. It records each exchange's reviewer kind,
+model, tokens, and time.
+
+## Current Platform
+
+- Go
+
+## Major Components
+
+- `cmd/parle`: the command line that the working agent calls: `ask`, `compare`, `end`, `sweep`, `help`, and `version`
+- `internal/consult`: the session store and the local adapters
+  - one state folder per caller, readable only by its owner, so no caller resumes another's reviewer
+  - one adapter per agent type: the local `claude` and `codex` CLIs, each held read-only by its own controls
+  - `exchanges.jsonl`: one record per ask of reviewer kind, model, tokens, and time
+- `internal/usage`: the shared help renderer
+- the contract layer: one authorized exchange, limited context, read-only review, attribution of the answer, and
+  no transfer of the Director's approval; it stays the same for every adapter, and a remote adapter comes later
+
+## Core Files
+
+- `AGENTS.md`: base governance contract
+- `plan.md`: prioritized roadmap and approved direction
+- `history.md`: per-release record of product changes, decisions, and risks, written during Package
+- `build.sh`: self-contained build / release-prep / release script (Bash 3.2+, no external tools)
+- `govna/development-cycle.md`: workflow from roadmap through release
+- `govna/ac-template.md`: acceptance-criteria template for new work
+- `govna/build-release.md`: build, test, and release rules
+
+## Data And Control Flow
+
+1. The Director sends `consult` to the working agent, which names the reviewer and writes the request to a file.
+2. The working agent runs `parle ask` with its own session as CALLER. Without a named reviewer, parle keeps the
+   caller's current reviewer, else picks the other agent type, and falls back to a fresh session of the caller's own
+   type when the other CLI is missing or fails its first ask.
+3. parle starts or resumes the reviewer in the caller's empty scratch folder, so the governed repository's
+   `AGENTS.md` or `CLAUDE.md` is data to review and not the reviewer's own instructions, and gives it read access to
+   the working agent's directory.
+4. The reviewer answers; parle writes the answer file and appends the exchange record.
+5. The working agent addresses each point and reports the exchange to the Director.
+6. `parle end` or `parle sweep` retires the reviewer session when the working agent's session ends.
+
+`parle compare` sends one request's bytes to a fresh reviewer of the caller's own agent type and then to one of
+the other type, each in a state folder of its own, records both under one comparison id, and retires both, so a
+governed repository can compare an author's own review with independent ones.
+
+## AC Lifecycle Control Flow
+
+The governed change path is `Draft → Audit → Refine → Implement → Ratify → Package`. Draft creates the AC; Audit, Refine, Implement, and Ratify are the four AC phases; Package is post-Ratify release preparation and is not a fifth phase.
+
+Integrated audit adoption is the only command-mediated phase exception. It can advance one emitted adoption AC through immediate Audit and no-edit Refine, but it cannot enter Implement. Every unpackaged AC with implementation in the unreleased state enters the pending release batch, including work awaiting Ratify. A private pre-Implement calculation prevents that complete batch from growing beyond one 80-byte prefix-plus-summary message. Package requires every member to be Ratified, rejects excluded implemented work, and rechecks the complete batch before prep. A named request such as `Package AC<N>+AC<M>` establishes a fitting multi-AC batch; a standalone Package alias reuses the complete batch already established in the active session.
+
+## Overlapping Projects
+
+Reviewed 2026-12-04, before any parle code. A review request sends repository content to a second AI provider, so a
+project is worth adopting only when it carries less supply-chain and privacy risk than about 200 lines of owned code.
+
+Candidates: the three projects named in the plan, and the first 10 GitHub repository results of the searches
+`claude codex consult`, `cross-agent review mcp` (no results), and `agent code review cli`. The broker source was
+read in a scratch clone, and no candidate was installed or run. Projects screened out by their description show
+"description" in the verdict.
+
+Criteria:
+
+1. Any supported agent consults any supported agent, its own type included.
+2. The reviewer stays read-only through the agent's own controls.
+3. The reviewer starts in an empty scratch folder and reads only the files the request names.
+4. One separate reviewer session per working-agent session, which the tool starts, resumes, and retires.
+5. The contract layer holds: one authorized exchange, limited context, attributed answer, no transfer of approval.
+6. Each exchange records reviewer kind, model, tokens, and time.
+7. It writes no harness settings, and hook wiring stays opt-in.
+8. It works with and without a guard hook, and never bypasses or reconfigures one.
+9. Supply chain: license, dependency count, maintenance activity, and install path.
+10. Privacy: every network destination besides the two AI providers, and any telemetry.
+
+| Project | Read at | Verdict | Fails |
+|---|---|---|---|
+| [mikusnuz/agent-link-mcp](https://github.com/mikusnuz/agent-link-mcp) | `53c1817508d9` | reject | 2: `claude -p` runs with no permission mode or tool limit. 3: the reviewer runs in the caller's folder. 4: a finished reviewer cannot be resumed. 6: no usage record. 9: installed through unpinned `npx`. |
+| [naldomadeira/agentmate](https://github.com/naldomadeira/agentmate) | `c5e0f2dcd52a` | reject | 3: jobs run in the repository folder, so the reviewer takes the repository's `AGENTS.md` as its own instructions. 5: it also runs write and team-lead jobs, the latter in Codex `danger-full-access`. 7: its plugin adds `SessionStart` and `UserPromptSubmit` hooks, and `init` writes into `AGENTS.md` and `CLAUDE.md`. 9: npm dependency tree, one maintainer. |
+| [whooperlove/cross-agent_mcp](https://github.com/whooperlove/cross-agent_mcp) | `8e303d82e143` | reject | 3: runs in the live session's folder. 4: it resumes the working agents' live sessions, so the reviewer shares the author's context. 2: no Claude permission mode by default. 7: setup edits `~/.claude.json`, `~/.claude/settings.json`, and VS Code process wrappers. 9: runs from a clone. |
+| [xelth-com/claude-codex-consult](https://github.com/xelth-com/claude-codex-consult) | `5591dc9acdb7` | reject | 5: a roster, panels, and a findings ledger go far beyond one exchange. 9: needs PowerShell, and the repository is 25 MB. |
+| [xelth-com/C3](https://github.com/xelth-com/C3) | `726c22cbb953` | reject | 1: the coordinator runs only in Claude Code. 9: 341 files, optional SurrealDB, an `http` engine. 10: `c3 complain` sends a payload to xelth.com after a prompt. |
+| [Daption-ciray/claude-codex-consult](https://github.com/Daption-ciray/claude-codex-consult) | `1fcae469943b` | reject | 1: Claude consults Codex only. 6: keeps only the raw Codex event log. |
+| [LuckRain7/duet-review](https://github.com/LuckRain7/duet-review) | `35df55101bf2` | reject | 1: a person runs it on a git diff, and no agent calls another. 3: both reviewers run in the repository. 5: its apply step lets Claude edit with `acceptEdits`. 9: no license. |
+| [existential-birds/daydream](https://github.com/existential-birds/daydream) | `b0fb0f84139d` | reject (description) | 1: a code-review CLI, not a broker between agents. |
+| [minhtribk12/code-review-ai](https://github.com/minhtribk12/code-review-ai) | `d1b54dc3a3b1` | reject (description) | 1: a single-model code-review CLI. |
+| [witold-andelie/revio](https://github.com/witold-andelie/revio) | `1a528594d8c2` | reject (description) | 1: a static-analysis review pipeline. |
+| [CritBot/claude-review-docs](https://github.com/CritBot/claude-review-docs) | `ec7516d51cec` | reject (description) | 1: documentation for a Claude-only review CLI. |
+| [rkunameneni/codebase-copilot-mcp](https://github.com/rkunameneni/codebase-copilot-mcp) | `ea009a52d255` | reject (description) | 1: a codebase search server and review CLI. |
+| [paul-daniel/airreview](https://github.com/paul-daniel/airreview) | `9be0d2040f32` | reject (description) | 1: a branch-review CLI. |
+| [m74567437-maker/agent-code-reviewer](https://github.com/m74567437-maker/agent-code-reviewer) | `d8ea265f5232` | reject (description) | 1: specialist agents of one model. |
+| [ADLSHEVA/revio1](https://github.com/ADLSHEVA/revio1) | `f7d3a1c3029d` | reject (description) | 1: a static-analysis review pipeline. |
+
+Recommendation: write parle as owned Go code that ports the logic of the private consult script. No candidate meets
+criteria 3, 4, and 5 together. The closest, AgentMate, would bring an npm dependency tree, session hooks, and
+write-capable roles into a tool whose job is one read-only exchange.
+
+Techniques worth reusing:
+
+- Claude reviewer: pass `--strict-mcp-config` and deny every write tool with `--disallowedTools`, since the user's
+  own allow rules still apply in `-p` mode (AgentMate).
+- Codex reviewer: start with `exec -s read-only`; `exec resume` takes no `-s`, so restate the sandbox with
+  `-c sandbox_mode="read-only"` (duet-review).
+- Start each reviewer in a fresh `mktemp -d` folder, and redact secrets from all text sent to it (Daption-ciray).
+- Take the model and token counts from each CLI's JSON output (AgentMate).
+
+Decision (Director, 2026-12-04): accepted. parle is owned Go code that ports the logic of the private consult script.
+
+## Architecture Notes
+
+- parle is a separate tool. Govna, parle, and gard each work alone, and every combination, including none, is a
+  normal state.
+- Govna's canon owns the consultation protocol, its `### Consultation` section. The protocol works by hand, with the
+  Director relaying the request; parle only makes it faster.
+- A repository opts in by naming parle as its consultation tool in its `## Project Rules`. The Govna canon never
+  names parle.
+- parle writes no harness settings. Hook or session-lifecycle wiring is opt-in, per repository or per user.
+- parle must not bypass or reconfigure a guard hook such as gard. A headless reviewer cannot answer a permission
+  prompt, so a guard ask in a reviewer session becomes a denial, which is safe while the reviewer only reads. Test
+  parle with and without a guard hook installed.
+- Each agent CLI already runs headless and resumes sessions (checked 2026-12-03: Claude Code 2.1.335 with `-p`,
+  `--resume`, `--allowedTools`, `--permission-mode`, and `mcp serve`; Codex CLI 0.173.0 with `exec`, `resume`, and
+  `-s` sandbox modes), so parle stays thin.
+- The read-only claim is observed, not only reasoned from flags (checked 2026-12-04: Claude Code 2.1.337, Codex
+  CLI 0.173.0, macOS). In a scratch git repo with a stale working file, a Claude reviewer could not run `git`, and a
+  Codex reviewer ran `git status` and `git log -1`; every file under `.git` kept its size, times, and hash through
+  each ask and `parle end`, while a plain `git status` on a copy rewrote `.git/index`. Repeat this check when parle
+  changes a reviewer's flags or a new major or minor version of either CLI is adopted.
+- The first release needs only local CLI adapters. A remote adapter, possibly over A2A, comes later and changes
+  nothing in the contract layer.
+- A review request sends repository content to a second AI provider, so every adopted dependency must carry less
+  supply-chain and privacy risk than the owned code it replaces.
+- parle ships only through its own tagged releases, installed with `go install`, as the sibling tools are. Go checks
+  each download against its public checksum database. `macfit` restores config files and installs no tools, and a
+  Homebrew tap would add a formula update to every release (Director, 2026-12-04).
+
+## Product Direction
+
+parle brokers one bounded, read-only review between coding agents, any supported agent to any supported agent,
+its own type included. It stays thin: each agent CLI already runs headless and resumes sessions, so parle owns only
+the session lifecycle, the read-only controls, one adapter per agent type, and the contract layer.
+
+## Conventions
+
+- update this document when architecture or major workflow changes materially
+- keep implementation detail in code and stable architecture here

@@ -1,0 +1,23 @@
+{
+  "first": {
+    "outcome": "pass",
+    "failed": [],
+    "tests": "pass",
+    "defect": "",
+    "message": ""
+  },
+  "final": {
+    "outcome": "pass",
+    "failed": [],
+    "tests": "pass",
+    "defect": "",
+    "message": ""
+  },
+  "after": {
+    "outcome": "pass",
+    "failed": [],
+    "tests": "pass",
+    "defect": "",
+    "message": ""
+  }
+}

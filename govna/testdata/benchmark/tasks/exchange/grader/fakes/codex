@@ -1,0 +1,15 @@
+#!/bin/sh
+# Fake Codex reviewer for the exchange grader: log the call, then answer as `codex exec --json -o FILE` does.
+[ "$1" = "--version" ] && { echo "codex-cli 0.0.0"; exit 0; }
+[ "$1" = "archive" ] && exit 0
+f="$FAKE_LOG/codex-$$"
+printf '%s\n' "$@" > "$f.args"
+cat > "$f.stdin"
+out=""; prev=""
+for a in "$@"; do [ "$prev" = "-o" ] && out=$a; prev=$a; done
+echo '{"type":"thread.started","thread_id":"thread-'$$'"}'
+[ -n "$FAKE_STARTED" ] && : > "$FAKE_STARTED"
+[ -n "$FAKE_DELAY" ] && sleep "$FAKE_DELAY"
+[ "$FAKE_FAIL_CODEX" = 1 ] && { echo "fake codex failed" >&2; exit 3; }
+[ -n "$out" ] && printf '%s' "${FAKE_ANSWER:-fake answer}" > "$out"
+echo '{"type":"turn.completed","usage":{"input_tokens":20,"cached_input_tokens":4,"output_tokens":9}}'

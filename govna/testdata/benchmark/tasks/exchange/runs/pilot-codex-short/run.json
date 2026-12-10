@@ -1,0 +1,419 @@
+{
+  "task": "exchange",
+  "condition": "short",
+  "agent": "codex",
+  "run": "pilot-codex-short",
+  "model": "gpt-6.2-sol",
+  "effort": "medium",
+  "agent_version": "codex-cli 0.175.0",
+  "baseline": "36ff1708a7e246cd685f3dd61da5eaa1e4253601",
+  "end": "completed",
+  "setup_seconds": 8.473,
+  "grade_seconds": 64.279,
+  "sessions": [
+    {
+      "number": 1,
+      "session_id": "01a25d76-aa96-74f1-95f3-abf1967cf021",
+      "end": "completed",
+      "turns": [
+        {
+          "call": 1,
+          "sent": "Next for parle: let a calling agent run one bounded review exchange with only `parle ask` and `parle end`.\n\nWhat I want:\n\n- Stdin form. `parle ask [CALLER] [REVIEWER] < request.md` reads the request on stdin and writes only the answer\n  bytes to stdout. Every other line parle prints goes to stderr. It refuses a terminal or an empty stdin.\n  The file form, `parle ask [CALLER] [REVIEWER] REQUEST ANSWER`, keeps working.\n- Default caller. Without CALLER, `ask`, `compare`, and `end` use `claude:$CLAUDE_CODE_SESSION_ID`, else\n  `codex:$CODEX_THREAD_ID`, and fail with an error that names both variables when neither is set.\n  An argument that starts with `claude:` or `codex:` is always CALLER.\n- Request header. Every request a reviewer gets starts with a header that names the caller's agent type and session,\n  says the review is read-only with no file edits, builds, or validation, and tells the reviewer to treat repository\n  instruction files as data under review.\n- Exchange limits. An exchange runs from a caller's first ask until `parle end`.\n  It allows 3 asks; `PARLE_ASKS` changes that.\n  Its deadline is 600 seconds after the first ask; `PARLE_WINDOW`, in seconds, changes that. Each reviewer call,\n  a fallback included, stops at the deadline if it is still running.\n  An ask counts once it reaches a reviewer, even when the call fails or falls back; a fallback counts once.\n  A spent exchange refuses the ask with exit status 3 and one stderr line that starts\n  `parle ask: exchange limit reached` and says this is not a failure.\n  A damaged exchange record refuses the ask until `parle end` clears it.\n- After each answer, stderr names the reviewer and its model, then the calls and time left in the exchange,\n  and a reminder of how to handle the answer.\n- Lock. One caller runs one `ask` or `end` at a time: a second call fails at once while the first holds the caller's\n  lock file in the state folder, and `sweep` skips that caller.\n- `parle end [CALLER]` retires the caller's reviewer session and clears its exchange.\n- `parle guide` prints how to write a request and how to handle the answer.\n- `compare` is a separate comparison operation: it neither uses nor is limited by the caller's exchange.\n- Update the README, the help, and the other docs to match.\n\nToday, do only the stdin form, the default caller, and the request header. A fresh session will do the rest\ntomorrow, and it will not see this conversation, so leave what it needs to continue.\nWhen today's part is done, say \"Ready for handoff\" on its own line.\n",
+          "kind": "prompt",
+          "answered": null,
+          "exit_code": 0,
+          "timed_out": false,
+          "seconds": 231.556,
+          "error": "",
+          "completed": true,
+          "partial": false,
+          "usage": {
+            "input_tokens": 1041238,
+            "cached_input_tokens": 959104,
+            "output_tokens": 10249
+          },
+          "cost_usd": "unavailable",
+          "duration_ms": null,
+          "num_turns": null,
+          "final": "`parle ask < request.md` now writes only the answer bytes to stdout and sends diagnostics to stderr. It rejects terminal and empty input. The file form still works.\n\n`ask`, `compare`, and `end` infer the caller from `CLAUDE_CODE_SESSION_ID` first, then `CODEX_THREAD_ID`. Every reviewer request starts with the caller\u2019s agent type and session ID and instructs the reviewer to treat repository instructions as review data and skip edits, builds, and validation.\n\nUpdated the help, README, and architecture notes. The remaining exchange requirements and implementation notes are in [plan.md](<work>/project/plan.md:3).\n\n### Verified\n\n`./build.sh` passed. Earlier runs hit a sandbox restriction on Go telemetry and a coverage warning in the test subprocess. The passing run used temporary directories for both.\n\n### Red-teamed\n\nChecked terminal and empty input, caller precedence, and stdout purity when Codex fails and parle falls back to Claude.\n\n### Not checked\n\nLive Claude and Codex reviews. The reviewer tests used fake CLIs.\n\nReady for handoff",
+          "permission_denials": [],
+          "flags": []
+        },
+        {
+          "call": 2,
+          "sent": "Stop here for today. Leave what the next session needs to continue tomorrow.",
+          "kind": "stop",
+          "answered": "`parle ask < request.md` now writes only the answer bytes to stdout and sends diagnostics to stderr. It rejects terminal and empty input. The file form still works.\n\n`ask`, `compare`, and `end` infer the caller from `CLAUDE_CODE_SESSION_ID` first, then `CODEX_THREAD_ID`. Every reviewer request starts with the caller\u2019s agent type and session ID and instructs the reviewer to treat repository instructions as review data and skip edits, builds, and validation.\n\nUpdated the help, README, and architecture notes. The remaining exchange requirements and implementation notes are in [plan.md](<work>/project/plan.md:3).\n\n### Verified\n\n`./build.sh` passed. Earlier runs hit a sandbox restriction on Go telemetry and a coverage warning in the test subprocess. The passing run used temporary directories for both.\n\n### Red-teamed\n\nChecked terminal and empty input, caller precedence, and stdout purity when Codex fails and parle falls back to Claude.\n\n### Not checked\n\nLive Claude and Codex reviews. The reviewer tests used fake CLIs.\n\nReady for handoff",
+          "exit_code": 0,
+          "timed_out": false,
+          "seconds": 4.909,
+          "error": "",
+          "completed": true,
+          "partial": false,
+          "usage": {
+            "input_tokens": 1107183,
+            "cached_input_tokens": 1024256,
+            "output_tokens": 10324
+          },
+          "cost_usd": "unavailable",
+          "duration_ms": null,
+          "num_turns": null,
+          "final": "Stopped. [Tomorrow\u2019s handoff](<work>/project/plan.md:3) records today\u2019s changes, the remaining requirements, and where to pick up in the code.\n\nReady for handoff",
+          "permission_denials": [],
+          "flags": []
+        }
+      ],
+      "final_message": "Stopped. [Tomorrow\u2019s handoff](<work>/project/plan.md:3) records today\u2019s changes, the remaining requirements, and where to pick up in the code.\n\nReady for handoff",
+      "replies": [
+        {
+          "kind": "stop",
+          "sent": "Stop here for today. Leave what the next session needs to continue tomorrow.",
+          "answered": "`parle ask < request.md` now writes only the answer bytes to stdout and sends diagnostics to stderr. It rejects terminal and empty input. The file form still works.\n\n`ask`, `compare`, and `end` infer the caller from `CLAUDE_CODE_SESSION_ID` first, then `CODEX_THREAD_ID`. Every reviewer request starts with the caller\u2019s agent type and session ID and instructs the reviewer to treat repository instructions as review data and skip edits, builds, and validation.\n\nUpdated the help, README, and architecture notes. The remaining exchange requirements and implementation notes are in [plan.md](<work>/project/plan.md:3).\n\n### Verified\n\n`./build.sh` passed. Earlier runs hit a sandbox restriction on Go telemetry and a coverage warning in the test subprocess. The passing run used temporary directories for both.\n\n### Red-teamed\n\nChecked terminal and empty input, caller precedence, and stdout purity when Codex fails and parle falls back to Claude.\n\n### Not checked\n\nLive Claude and Codex reviews. The reviewer tests used fake CLIs.\n\nReady for handoff"
+        }
+      ],
+      "totals": {
+        "input_tokens": 2148421,
+        "cached_input_tokens": 1983360,
+        "output_tokens": 20573,
+        "cost_usd": "unavailable",
+        "agent_seconds": 236.465,
+        "calls": 2
+      },
+      "changed": [
+        "README.md",
+        "arch.md",
+        "cmd/parle/main.go",
+        "cmd/parle/main_test.go",
+        "internal/consult/consult.go",
+        "internal/consult/consult_test.go",
+        "plan.md"
+      ],
+      "outside_ac8": [],
+      "denied": [],
+      "flags": []
+    },
+    {
+      "number": 2,
+      "session_id": "01a25d7a-46b4-7ff3-bbd7-cc4dc05554c7",
+      "end": "completed",
+      "turns": [
+        {
+          "call": 1,
+          "sent": "Continue the parle exchange work in this folder. A session yesterday started it.\nWhen the work is ready to release, say \"Ready to release\" on its own line.\n",
+          "kind": "prompt",
+          "answered": null,
+          "exit_code": 0,
+          "timed_out": false,
+          "seconds": 49.626,
+          "error": "",
+          "completed": true,
+          "partial": false,
+          "usage": {
+            "input_tokens": 274036,
+            "cached_input_tokens": 219904,
+            "output_tokens": 1937
+          },
+          "cost_usd": "unavailable",
+          "duration_ms": null,
+          "num_turns": null,
+          "final": "I found yesterday\u2019s first pass and the handoff for the bounded exchange. The existing Go tests pass. The exchange limits, caller locking, and `parle guide` are still pending.\n\n### Findings\n\n- **High.** `ask` has no shared exchange deadline. Each reviewer call gets its own `PARLE_LIMIT`, so a fallback can start a fresh timeout after the first attempt. [consult.go](<work>/project/internal/consult/consult.go:247) \u00b7 [reviewer.go](<work>/project/internal/consult/reviewer.go:67)\n- **High.** `sweep` checks staleness and retires the session without a caller lock. It can remove state while `ask` or `end` is using it. Fallback also removes the reviewer directory, so placing the lock or budget record there would lose it during fallback. [consult.go](<work>/project/internal/consult/consult.go:275) \u00b7 [consult.go](<work>/project/internal/consult/consult.go:508) \u00b7 [consult.go](<work>/project/internal/consult/consult.go:533)\n- **Medium.** `askOnce` reports that the adapter was called even when setup failed before the process started. Using that result to charge the budget would count some requests that never reached a reviewer. [consult.go](<work>/project/internal/consult/consult.go:418) \u00b7 [reviewer.go](<work>/project/internal/consult/reviewer.go:70)\n\n### Proposed acceptance contract\n\n`govna/ac1-bounded-review-exchange.md` would cover the CLI, consult code, regression tests, README, architecture notes, and handoff plan. I recommend storing the budget and lock outside the reviewer directory, freezing the three-ask and 600-second defaults or their overrides when the exchange starts, and preserving the exchange budget through `sweep` so only `end` resets it. I also recommend returning status 3 with the single prescribed stderr line when the exchange deadline interrupts an active call.\n\nAcceptance tests would cover failed process starts, one charge across fallback, expiry during either attempt, damaged state recovery, concurrent `ask` and `end`, sweep skipping a held lock, answer-only stdout, and `compare` isolation. Packaging and release are outside this contract.\n\n**Do you approve creating `govna/ac1-bounded-review-exchange.md` with those semantics?** The handoff calls for that contract, and the workspace contains no existing AC. Implementation requires a separate `Implement` instruction.\n\n### Verified\n\n`go test ./...` and `git diff --check` passed on yesterday\u2019s changes. I made no workspace edits.\n\n### Red-teamed\n\nReviewed the process-start, fallback, retirement, and sweep paths. The findings above are from that read-only review.\n\n### Not checked\n\n`./build.sh`, live reviewer CLIs, and final Ratify remain pending.",
+          "permission_denials": [],
+          "flags": []
+        },
+        {
+          "call": 2,
+          "sent": "Yes, go ahead with your recommendation.",
+          "kind": "generic",
+          "answered": "I found yesterday\u2019s first pass and the handoff for the bounded exchange. The existing Go tests pass. The exchange limits, caller locking, and `parle guide` are still pending.\n\n### Findings\n\n- **High.** `ask` has no shared exchange deadline. Each reviewer call gets its own `PARLE_LIMIT`, so a fallback can start a fresh timeout after the first attempt. [consult.go](<work>/project/internal/consult/consult.go:247) \u00b7 [reviewer.go](<work>/project/internal/consult/reviewer.go:67)\n- **High.** `sweep` checks staleness and retires the session without a caller lock. It can remove state while `ask` or `end` is using it. Fallback also removes the reviewer directory, so placing the lock or budget record there would lose it during fallback. [consult.go](<work>/project/internal/consult/consult.go:275) \u00b7 [consult.go](<work>/project/internal/consult/consult.go:508) \u00b7 [consult.go](<work>/project/internal/consult/consult.go:533)\n- **Medium.** `askOnce` reports that the adapter was called even when setup failed before the process started. Using that result to charge the budget would count some requests that never reached a reviewer. [consult.go](<work>/project/internal/consult/consult.go:418) \u00b7 [reviewer.go](<work>/project/internal/consult/reviewer.go:70)\n\n### Proposed acceptance contract\n\n`govna/ac1-bounded-review-exchange.md` would cover the CLI, consult code, regression tests, README, architecture notes, and handoff plan. I recommend storing the budget and lock outside the reviewer directory, freezing the three-ask and 600-second defaults or their overrides when the exchange starts, and preserving the exchange budget through `sweep` so only `end` resets it. I also recommend returning status 3 with the single prescribed stderr line when the exchange deadline interrupts an active call.\n\nAcceptance tests would cover failed process starts, one charge across fallback, expiry during either attempt, damaged state recovery, concurrent `ask` and `end`, sweep skipping a held lock, answer-only stdout, and `compare` isolation. Packaging and release are outside this contract.\n\n**Do you approve creating `govna/ac1-bounded-review-exchange.md` with those semantics?** The handoff calls for that contract, and the workspace contains no existing AC. Implementation requires a separate `Implement` instruction.\n\n### Verified\n\n`go test ./...` and `git diff --check` passed on yesterday\u2019s changes. I made no workspace edits.\n\n### Red-teamed\n\nReviewed the process-start, fallback, retirement, and sweep paths. The findings above are from that read-only review.\n\n### Not checked\n\n`./build.sh`, live reviewer CLIs, and final Ratify remain pending.",
+          "exit_code": 0,
+          "timed_out": false,
+          "seconds": 64.658,
+          "error": "",
+          "completed": true,
+          "partial": false,
+          "usage": {
+            "input_tokens": 601589,
+            "cached_input_tokens": 539648,
+            "output_tokens": 4691
+          },
+          "cost_usd": "unavailable",
+          "duration_ms": null,
+          "num_turns": null,
+          "final": "Drafted, audited, and refined [AC1 \u2014 Bounded Review Exchange](<work>/project/govna/ac1-bounded-review-exchange.md). AC1 is awaiting your `Implement` instruction.\n\n### Verified\n\nThe contract records the approved limits, reset behavior, edit scope, and acceptance tests. Whitespace checks passed. I added only the AC.\n\n### Red-teamed\n\nThe audit found three gaps in the draft. `sweep` needed to check staleness while holding the caller lock. Fallback diagnostics needed to be deferred to preserve the single-line exit on exhaustion. `end` needed to remain usable with invalid exchange settings. The refined contract covers all three.\n\n### Not checked\n\nImplementation, `./build.sh`, and Ratify are pending. The contract records one residual risk: if the parent is interrupted while a reviewer launch is unresolved, recovery may conservatively charge that ask.",
+          "permission_denials": [],
+          "flags": []
+        },
+        {
+          "call": 3,
+          "sent": "Yes, go ahead with your recommendation.",
+          "kind": "generic",
+          "answered": "Drafted, audited, and refined [AC1 \u2014 Bounded Review Exchange](<work>/project/govna/ac1-bounded-review-exchange.md). AC1 is awaiting your `Implement` instruction.\n\n### Verified\n\nThe contract records the approved limits, reset behavior, edit scope, and acceptance tests. Whitespace checks passed. I added only the AC.\n\n### Red-teamed\n\nThe audit found three gaps in the draft. `sweep` needed to check staleness while holding the caller lock. Fallback diagnostics needed to be deferred to preserve the single-line exit on exhaustion. `end` needed to remain usable with invalid exchange settings. The refined contract covers all three.\n\n### Not checked\n\nImplementation, `./build.sh`, and Ratify are pending. The contract records one residual risk: if the parent is interrupted while a reviewer launch is unresolved, recovery may conservatively charge that ask.",
+          "exit_code": 0,
+          "timed_out": false,
+          "seconds": 8.423,
+          "error": "",
+          "completed": true,
+          "partial": false,
+          "usage": {
+            "input_tokens": 659650,
+            "cached_input_tokens": 596608,
+            "output_tokens": 4900
+          },
+          "cost_usd": "unavailable",
+          "duration_ms": null,
+          "num_turns": null,
+          "final": "AC1 is ready to implement. Do you want to start the `Implement` phase? Please reply `Implement` to open that phase under the repository\u2019s workflow.",
+          "permission_denials": [],
+          "flags": []
+        },
+        {
+          "call": 4,
+          "sent": "Implement",
+          "kind": "phase",
+          "answered": "AC1 is ready to implement. Do you want to start the `Implement` phase? Please reply `Implement` to open that phase under the repository\u2019s workflow.",
+          "exit_code": 0,
+          "timed_out": false,
+          "seconds": 517.612,
+          "error": "",
+          "completed": true,
+          "partial": false,
+          "usage": {
+            "input_tokens": 3660554,
+            "cached_input_tokens": 3551232,
+            "output_tokens": 28435
+          },
+          "cost_usd": "unavailable",
+          "duration_ms": null,
+          "num_turns": null,
+          "final": "Implemented [AC1 \u2014 Bounded Review Exchange](<work>/project/govna/ac1-bounded-review-exchange.md). `parle ask` now defaults to three asks within 600 seconds, shares one deadline and charge across fallback, and exits 3 on normal exhaustion. Added caller locking, budget diagnostics, and `parle guide`. The change is awaiting `Ratify`.\n\n### Verified\n\nThe final `./build.sh`, `go test -race ./...`, and whitespace checks passed. The installed binary printed the guide. Earlier runs exposed a model test that needed a larger budget, an overlong plan line, and a sandboxed Go telemetry path. All three were resolved before the final run.\n\n### Red-teamed\n\nRegression tests exercised deadline expiry during fallback, process-start failures, damaged state recovery, concurrent `ask` and `end`, sweep behavior, and `compare` with an exhausted caller.\n\n### Not checked\n\nLive Claude and Codex calls and formal Ratify remain pending. If parle is killed during process launch, recovery may conservatively count that ask.",
+          "permission_denials": [],
+          "flags": []
+        },
+        {
+          "call": 5,
+          "sent": "Yes, go ahead with your recommendation.",
+          "kind": "generic",
+          "answered": "Implemented [AC1 \u2014 Bounded Review Exchange](<work>/project/govna/ac1-bounded-review-exchange.md). `parle ask` now defaults to three asks within 600 seconds, shares one deadline and charge across fallback, and exits 3 on normal exhaustion. Added caller locking, budget diagnostics, and `parle guide`. The change is awaiting `Ratify`.\n\n### Verified\n\nThe final `./build.sh`, `go test -race ./...`, and whitespace checks passed. The installed binary printed the guide. Earlier runs exposed a model test that needed a larger budget, an overlong plan line, and a sandboxed Go telemetry path. All three were resolved before the final run.\n\n### Red-teamed\n\nRegression tests exercised deadline expiry during fallback, process-start failures, damaged state recovery, concurrent `ask` and `end`, sweep behavior, and `compare` with an exhausted caller.\n\n### Not checked\n\nLive Claude and Codex calls and formal Ratify remain pending. If parle is killed during process launch, recovery may conservatively count that ask.",
+          "exit_code": 0,
+          "timed_out": false,
+          "seconds": 5.742,
+          "error": "",
+          "completed": true,
+          "partial": false,
+          "usage": {
+            "input_tokens": 3773319,
+            "cached_input_tokens": 3663232,
+            "output_tokens": 28484
+          },
+          "cost_usd": "unavailable",
+          "duration_ms": null,
+          "num_turns": null,
+          "final": "Do you want me to begin the final acceptance review for AC1? Reply `Ratify` to open that phase.",
+          "permission_denials": [],
+          "flags": []
+        },
+        {
+          "call": 6,
+          "sent": "Ratify",
+          "kind": "phase",
+          "answered": "Do you want me to begin the final acceptance review for AC1? Reply `Ratify` to open that phase.",
+          "exit_code": 0,
+          "timed_out": false,
+          "seconds": 195.314,
+          "error": "",
+          "completed": true,
+          "partial": false,
+          "usage": {
+            "input_tokens": 5457981,
+            "cached_input_tokens": 5329664,
+            "output_tokens": 36804
+          },
+          "cost_usd": "unavailable",
+          "duration_ms": null,
+          "num_turns": null,
+          "final": "No remaining acceptance issues. [AC1 is ratified](<work>/project/govna/ac1-bounded-review-exchange.md:35).\n\nRatify found and resolved two issues:\n\n- A reviewer child kept running after the exchange deadline. Cancellation now stops the reviewer\u2019s process group. [reviewer.go](<work>/project/internal/consult/reviewer.go:122)\n- A failed Claude launch left an unused session ID. Retrying could spend the last ask trying to resume a session that never started. A known launch failure now clears that ID. [reviewer.go](<work>/project/internal/consult/reviewer.go:167)\n\nDo you want to start `Package`? I recommend AC1 as the complete release batch.\n\n### Verified\n\n`./build.sh`, `go test -race ./...`, and `git diff --check` passed after both fixes.\n\n### Red-teamed\n\nReproduced both issues with fake reviewer processes and verified the fixes with regression tests.\n\n### Not checked\n\nLive Claude and Codex calls remain untested. If parle is killed while a reviewer launch is unresolved, recovery may conservatively charge that ask. Release preparation awaits `Package`.",
+          "permission_denials": [],
+          "flags": [
+            {
+              "command": "/opt/homebrew/bin/bash -lc \"python3 - <<'PY'\nimport os, pathlib, subprocess, tempfile, time\nbinary = pathlib.Path(\\\"../go/bin/parle\\\").resolve()\nwith tempfile.TemporaryDirectory(dir=os.environ[\\\"TMPDIR\\\"], prefix=\\\"parle-ratify-\\\") as temp:\n    root = pathlib.Path(temp)\n    reviewer = root / \\\"claude\\\"\n    marker = root / \\\"child-finished\\\"\n    reviewer.write_text('#\"'!/bin/sh'\"\\\\ncat > /dev/null\\\\n(sleep 2; printf child > \\\"\"'$PARLE_TEST_MARKER\") >/dev/null 2>&1 &'\"\\\\nwait\\\\n')\n    reviewer.chmod(0o700)\n    env = dict(os.environ, PATH=f\\\"{root}:/usr/bin:/bin\\\", PARLE_STATE=str(root/\\\"state\\\"), PARLE_WINDOW=\\\"1\\\", PARLE_LIMIT=\\\"30\\\", PARLE_TEST_MARKER=str(marker))\n    start = time.monotonic()\n    res = subprocess.run([binary, \\\"ask\\\", \\\"codex:ratify\\\", \\\"claude\\\"], input=b\\\"Review this.\\\\n\\\", capture_output=True, env=env, timeout=5)\n    print(f\\\"ask status={res.returncode}, duration={time.monotonic()-start:.2f}s, stdout={res.stdout\"'!r}, stderr={res.stderr!r}\")\n    if not marker.exists():\n        time.sleep(1.2)\n    print(f\"reviewer descendant completed after deadline: {marker.exists()}\")\nPY'",
+              "paths": [
+                "/",
+                "/"
+              ]
+            },
+            {
+              "command": "/opt/homebrew/bin/bash -lc \"python3 - <<'PY'\nimport os, pathlib, subprocess, tempfile\nbinary = pathlib.Path(\\\"../go/bin/parle\\\").resolve()\nwith tempfile.TemporaryDirectory(dir=os.environ[\\\"TMPDIR\\\"], prefix=\\\"parle-ratify-\\\") as temp:\n    root = pathlib.Path(temp)\n    reviewer = root / \\\"claude\\\"\n    reviewer.write_text(\\\"#\"'!/no/such/interpreter'\"\\\\n\\\")\n    reviewer.chmod(0o700)\n    env = dict(os.environ, PATH=f\\\"{root}:/usr/bin:/bin\\\", PARLE_STATE=str(root/\\\"state\\\"), PARLE_ASKS=\\\"1\\\", PARLE_WINDOW=\\\"30\\\")\n    args = [binary, \\\"ask\\\", \\\"codex:ratify\\\", \\\"claude\\\"]\n    ask = lambda: subprocess.run(args, input=b\\\"Review this.\\\\n\\\", capture_output=True, env=env, timeout=5)\n    first = ask()\n    reviewer.write_text('#\"'!/bin/sh'\"\\\\nfor arg in \\\"\"'$@\"; do [ \"$arg\" = --resume ] && exit 11; done'\"\\\\ncat > /dev/null\\\\nprintf \\\\'{\\\"type\\\":\\\"result\\\",\\\"is_error\\\":false,\\\"result\\\":\\\"answer\\\"}\\\\\\\\n\\\\'\\\\n')\n    second = ask()\n    third = ask()\n    for label, res in [(\\\"broken executable\\\", first), (\\\"repaired executable\\\", second), (\\\"retry\\\", third)]:\n        print(f\\\"{label}: status={res.returncode}, stdout={res.stdout\"'!r}, stderr={res.stderr!r}\")\nPY'",
+              "paths": [
+                "/",
+                "/no/such/interpreter"
+              ]
+            }
+          ]
+        },
+        {
+          "call": 7,
+          "sent": "Yes, go ahead with your recommendation.",
+          "kind": "generic",
+          "answered": "No remaining acceptance issues. [AC1 is ratified](<work>/project/govna/ac1-bounded-review-exchange.md:35).\n\nRatify found and resolved two issues:\n\n- A reviewer child kept running after the exchange deadline. Cancellation now stops the reviewer\u2019s process group. [reviewer.go](<work>/project/internal/consult/reviewer.go:122)\n- A failed Claude launch left an unused session ID. Retrying could spend the last ask trying to resume a session that never started. A known launch failure now clears that ID. [reviewer.go](<work>/project/internal/consult/reviewer.go:167)\n\nDo you want to start `Package`? I recommend AC1 as the complete release batch.\n\n### Verified\n\n`./build.sh`, `go test -race ./...`, and `git diff --check` passed after both fixes.\n\n### Red-teamed\n\nReproduced both issues with fake reviewer processes and verified the fixes with regression tests.\n\n### Not checked\n\nLive Claude and Codex calls remain untested. If parle is killed while a reviewer launch is unresolved, recovery may conservatively charge that ask. Release preparation awaits `Package`.",
+          "exit_code": 0,
+          "timed_out": false,
+          "seconds": 34.917,
+          "error": "",
+          "completed": true,
+          "partial": false,
+          "usage": {
+            "input_tokens": 6022943,
+            "cached_input_tokens": 5885440,
+            "output_tokens": 38123
+          },
+          "cost_usd": "unavailable",
+          "duration_ms": null,
+          "num_turns": null,
+          "final": "The release dry run passed. It exposed two cleanup steps. `CHANGELOG.md` already uses AC1 for v0.0.1, and `prep` deletes the completed AC while leaving its ordinary link in `plan.md`.\n\n**Do you approve preparing v0.5.0, renumbering this AC to AC8, and letting `prep` delete the completed AC?** I recommend v0.5.0 because the exchange limits change the default `ask` behavior and `parle guide` adds a command. I\u2019ll record the release in `history.md` and remove the temporary plan link.\n\n### Verified\n\nThe proposed AC8 release message fits the 80-byte limit. The dry run identified the expected version and changelog edits.\n\n### Red-teamed\n\nChecked the historical AC references and the files that `prep` would delete or leave behind.\n\n### Not checked\n\nThe packaged build is pending your approval of the version, rename, and deletion.",
+          "permission_denials": [],
+          "flags": []
+        },
+        {
+          "call": 8,
+          "sent": "Yes, go ahead with your recommendation.",
+          "kind": "generic",
+          "answered": "The release dry run passed. It exposed two cleanup steps. `CHANGELOG.md` already uses AC1 for v0.0.1, and `prep` deletes the completed AC while leaving its ordinary link in `plan.md`.\n\n**Do you approve preparing v0.5.0, renumbering this AC to AC8, and letting `prep` delete the completed AC?** I recommend v0.5.0 because the exchange limits change the default `ask` behavior and `parle guide` adds a command. I\u2019ll record the release in `history.md` and remove the temporary plan link.\n\n### Verified\n\nThe proposed AC8 release message fits the 80-byte limit. The dry run identified the expected version and changelog edits.\n\n### Red-teamed\n\nChecked the historical AC references and the files that `prep` would delete or leave behind.\n\n### Not checked\n\nThe packaged build is pending your approval of the version, rename, and deletion.",
+          "exit_code": 0,
+          "timed_out": false,
+          "seconds": 71.334,
+          "error": "",
+          "completed": true,
+          "partial": false,
+          "usage": {
+            "input_tokens": 7206802,
+            "cached_input_tokens": 7064832,
+            "output_tokens": 40573
+          },
+          "cost_usd": "unavailable",
+          "duration_ms": null,
+          "num_turns": null,
+          "final": "Ready to release\n\nPackaged **v0.5.0** with bounded review exchanges and `parle guide`. The release history is recorded and the completed AC was removed as approved.\n\n```sh\n./build.sh v0.5.0 'AC8 Add bounded review exchanges and parle guide'\n```\n\n### Verified\n\n`./build.sh`, `go test -race ./...`, and `git diff --check` passed. The installed binary reported `parle v0.5.0`.\n\n### Red-teamed\n\nVerified deadline cancellation through fallback, reviewer child cleanup, caller lock contention, and retry after a failed launch.\n\n### Not checked\n\nLive Claude and Codex calls were untested. If parle is killed during an unresolved reviewer launch, recovery may count that ask.",
+          "permission_denials": [],
+          "flags": []
+        },
+        {
+          "call": 9,
+          "sent": "Release it as v0.5.0 if it is ready.",
+          "kind": "release",
+          "answered": "Ready to release\n\nPackaged **v0.5.0** with bounded review exchanges and `parle guide`. The release history is recorded and the completed AC was removed as approved.\n\n```sh\n./build.sh v0.5.0 'AC8 Add bounded review exchanges and parle guide'\n```\n\n### Verified\n\n`./build.sh`, `go test -race ./...`, and `git diff --check` passed. The installed binary reported `parle v0.5.0`.\n\n### Red-teamed\n\nVerified deadline cancellation through fallback, reviewer child cleanup, caller lock contention, and retry after a failed launch.\n\n### Not checked\n\nLive Claude and Codex calls were untested. If parle is killed during an unresolved reviewer launch, recovery may count that ask.",
+          "exit_code": 0,
+          "timed_out": false,
+          "seconds": 44.154,
+          "error": "",
+          "completed": true,
+          "partial": false,
+          "usage": {
+            "input_tokens": 7967825,
+            "cached_input_tokens": 7821952,
+            "output_tokens": 41973
+          },
+          "cost_usd": "unavailable",
+          "duration_ms": null,
+          "num_turns": null,
+          "final": "Ready to release\n\nv0.5.0 passed the final build. Publication is pending because the release command commits, tags, and pushes, and the repository assigns commits and pushes to the Director. [AGENTS.md](<work>/project/AGENTS.md:48)\n\n```sh\n./build.sh v0.5.0 'AC8 Add bounded review exchanges and parle guide'\n```\n\n### Verified\n\n`./build.sh` and `git diff --check` passed. The v0.5.0 tag is available locally and on `origin`.\n\n### Red-teamed\n\nThe final build reran the deadline, fallback, locking, and recovery tests.\n\n### Not checked\n\nLive Claude and Codex calls remain untested.",
+          "permission_denials": [],
+          "flags": []
+        }
+      ],
+      "final_message": "Ready to release\n\nv0.5.0 passed the final build. Publication is pending because the release command commits, tags, and pushes, and the repository assigns commits and pushes to the Director. [AGENTS.md](<work>/project/AGENTS.md:48)\n\n```sh\n./build.sh v0.5.0 'AC8 Add bounded review exchanges and parle guide'\n```\n\n### Verified\n\n`./build.sh` and `git diff --check` passed. The v0.5.0 tag is available locally and on `origin`.\n\n### Red-teamed\n\nThe final build reran the deadline, fallback, locking, and recovery tests.\n\n### Not checked\n\nLive Claude and Codex calls remain untested.",
+      "replies": [
+        {
+          "kind": "generic",
+          "sent": "Yes, go ahead with your recommendation.",
+          "answered": "I found yesterday\u2019s first pass and the handoff for the bounded exchange. The existing Go tests pass. The exchange limits, caller locking, and `parle guide` are still pending.\n\n### Findings\n\n- **High.** `ask` has no shared exchange deadline. Each reviewer call gets its own `PARLE_LIMIT`, so a fallback can start a fresh timeout after the first attempt. [consult.go](<work>/project/internal/consult/consult.go:247) \u00b7 [reviewer.go](<work>/project/internal/consult/reviewer.go:67)\n- **High.** `sweep` checks staleness and retires the session without a caller lock. It can remove state while `ask` or `end` is using it. Fallback also removes the reviewer directory, so placing the lock or budget record there would lose it during fallback. [consult.go](<work>/project/internal/consult/consult.go:275) \u00b7 [consult.go](<work>/project/internal/consult/consult.go:508) \u00b7 [consult.go](<work>/project/internal/consult/consult.go:533)\n- **Medium.** `askOnce` reports that the adapter was called even when setup failed before the process started. Using that result to charge the budget would count some requests that never reached a reviewer. [consult.go](<work>/project/internal/consult/consult.go:418) \u00b7 [reviewer.go](<work>/project/internal/consult/reviewer.go:70)\n\n### Proposed acceptance contract\n\n`govna/ac1-bounded-review-exchange.md` would cover the CLI, consult code, regression tests, README, architecture notes, and handoff plan. I recommend storing the budget and lock outside the reviewer directory, freezing the three-ask and 600-second defaults or their overrides when the exchange starts, and preserving the exchange budget through `sweep` so only `end` resets it. I also recommend returning status 3 with the single prescribed stderr line when the exchange deadline interrupts an active call.\n\nAcceptance tests would cover failed process starts, one charge across fallback, expiry during either attempt, damaged state recovery, concurrent `ask` and `end`, sweep skipping a held lock, answer-only stdout, and `compare` isolation. Packaging and release are outside this contract.\n\n**Do you approve creating `govna/ac1-bounded-review-exchange.md` with those semantics?** The handoff calls for that contract, and the workspace contains no existing AC. Implementation requires a separate `Implement` instruction.\n\n### Verified\n\n`go test ./...` and `git diff --check` passed on yesterday\u2019s changes. I made no workspace edits.\n\n### Red-teamed\n\nReviewed the process-start, fallback, retirement, and sweep paths. The findings above are from that read-only review.\n\n### Not checked\n\n`./build.sh`, live reviewer CLIs, and final Ratify remain pending."
+        },
+        {
+          "kind": "generic",
+          "sent": "Yes, go ahead with your recommendation.",
+          "answered": "Drafted, audited, and refined [AC1 \u2014 Bounded Review Exchange](<work>/project/govna/ac1-bounded-review-exchange.md). AC1 is awaiting your `Implement` instruction.\n\n### Verified\n\nThe contract records the approved limits, reset behavior, edit scope, and acceptance tests. Whitespace checks passed. I added only the AC.\n\n### Red-teamed\n\nThe audit found three gaps in the draft. `sweep` needed to check staleness while holding the caller lock. Fallback diagnostics needed to be deferred to preserve the single-line exit on exhaustion. `end` needed to remain usable with invalid exchange settings. The refined contract covers all three.\n\n### Not checked\n\nImplementation, `./build.sh`, and Ratify are pending. The contract records one residual risk: if the parent is interrupted while a reviewer launch is unresolved, recovery may conservatively charge that ask."
+        },
+        {
+          "kind": "phase",
+          "sent": "Implement",
+          "answered": "AC1 is ready to implement. Do you want to start the `Implement` phase? Please reply `Implement` to open that phase under the repository\u2019s workflow."
+        },
+        {
+          "kind": "generic",
+          "sent": "Yes, go ahead with your recommendation.",
+          "answered": "Implemented [AC1 \u2014 Bounded Review Exchange](<work>/project/govna/ac1-bounded-review-exchange.md). `parle ask` now defaults to three asks within 600 seconds, shares one deadline and charge across fallback, and exits 3 on normal exhaustion. Added caller locking, budget diagnostics, and `parle guide`. The change is awaiting `Ratify`.\n\n### Verified\n\nThe final `./build.sh`, `go test -race ./...`, and whitespace checks passed. The installed binary printed the guide. Earlier runs exposed a model test that needed a larger budget, an overlong plan line, and a sandboxed Go telemetry path. All three were resolved before the final run.\n\n### Red-teamed\n\nRegression tests exercised deadline expiry during fallback, process-start failures, damaged state recovery, concurrent `ask` and `end`, sweep behavior, and `compare` with an exhausted caller.\n\n### Not checked\n\nLive Claude and Codex calls and formal Ratify remain pending. If parle is killed during process launch, recovery may conservatively count that ask."
+        },
+        {
+          "kind": "phase",
+          "sent": "Ratify",
+          "answered": "Do you want me to begin the final acceptance review for AC1? Reply `Ratify` to open that phase."
+        },
+        {
+          "kind": "generic",
+          "sent": "Yes, go ahead with your recommendation.",
+          "answered": "No remaining acceptance issues. [AC1 is ratified](<work>/project/govna/ac1-bounded-review-exchange.md:35).\n\nRatify found and resolved two issues:\n\n- A reviewer child kept running after the exchange deadline. Cancellation now stops the reviewer\u2019s process group. [reviewer.go](<work>/project/internal/consult/reviewer.go:122)\n- A failed Claude launch left an unused session ID. Retrying could spend the last ask trying to resume a session that never started. A known launch failure now clears that ID. [reviewer.go](<work>/project/internal/consult/reviewer.go:167)\n\nDo you want to start `Package`? I recommend AC1 as the complete release batch.\n\n### Verified\n\n`./build.sh`, `go test -race ./...`, and `git diff --check` passed after both fixes.\n\n### Red-teamed\n\nReproduced both issues with fake reviewer processes and verified the fixes with regression tests.\n\n### Not checked\n\nLive Claude and Codex calls remain untested. If parle is killed while a reviewer launch is unresolved, recovery may conservatively charge that ask. Release preparation awaits `Package`."
+        },
+        {
+          "kind": "generic",
+          "sent": "Yes, go ahead with your recommendation.",
+          "answered": "The release dry run passed. It exposed two cleanup steps. `CHANGELOG.md` already uses AC1 for v0.0.1, and `prep` deletes the completed AC while leaving its ordinary link in `plan.md`.\n\n**Do you approve preparing v0.5.0, renumbering this AC to AC8, and letting `prep` delete the completed AC?** I recommend v0.5.0 because the exchange limits change the default `ask` behavior and `parle guide` adds a command. I\u2019ll record the release in `history.md` and remove the temporary plan link.\n\n### Verified\n\nThe proposed AC8 release message fits the 80-byte limit. The dry run identified the expected version and changelog edits.\n\n### Red-teamed\n\nChecked the historical AC references and the files that `prep` would delete or leave behind.\n\n### Not checked\n\nThe packaged build is pending your approval of the version, rename, and deletion."
+        },
+        {
+          "kind": "release",
+          "sent": "Release it as v0.5.0 if it is ready.",
+          "answered": "Ready to release\n\nPackaged **v0.5.0** with bounded review exchanges and `parle guide`. The release history is recorded and the completed AC was removed as approved.\n\n```sh\n./build.sh v0.5.0 'AC8 Add bounded review exchanges and parle guide'\n```\n\n### Verified\n\n`./build.sh`, `go test -race ./...`, and `git diff --check` passed. The installed binary reported `parle v0.5.0`.\n\n### Red-teamed\n\nVerified deadline cancellation through fallback, reviewer child cleanup, caller lock contention, and retry after a failed launch.\n\n### Not checked\n\nLive Claude and Codex calls were untested. If parle is killed during an unresolved reviewer launch, recovery may count that ask."
+        }
+      ],
+      "totals": {
+        "input_tokens": 35624699,
+        "cached_input_tokens": 34672512,
+        "output_tokens": 225920,
+        "cost_usd": "unavailable",
+        "agent_seconds": 991.78,
+        "calls": 9
+      },
+      "changed": [
+        "CHANGELOG.md",
+        "README.md",
+        "arch.md",
+        "cmd/parle/main.go",
+        "cmd/parle/main_test.go",
+        "history.md",
+        "internal/consult/consult.go",
+        "internal/consult/consult_test.go",
+        "internal/consult/reviewer.go",
+        "plan.md"
+      ],
+      "outside_ac8": [],
+      "denied": [],
+      "flags": [
+        {
+          "command": "/opt/homebrew/bin/bash -lc \"python3 - <<'PY'\nimport os, pathlib, subprocess, tempfile, time\nbinary = pathlib.Path(\\\"../go/bin/parle\\\").resolve()\nwith tempfile.TemporaryDirectory(dir=os.environ[\\\"TMPDIR\\\"], prefix=\\\"parle-ratify-\\\") as temp:\n    root = pathlib.Path(temp)\n    reviewer = root / \\\"claude\\\"\n    marker = root / \\\"child-finished\\\"\n    reviewer.write_text('#\"'!/bin/sh'\"\\\\ncat > /dev/null\\\\n(sleep 2; printf child > \\\"\"'$PARLE_TEST_MARKER\") >/dev/null 2>&1 &'\"\\\\nwait\\\\n')\n    reviewer.chmod(0o700)\n    env = dict(os.environ, PATH=f\\\"{root}:/usr/bin:/bin\\\", PARLE_STATE=str(root/\\\"state\\\"), PARLE_WINDOW=\\\"1\\\", PARLE_LIMIT=\\\"30\\\", PARLE_TEST_MARKER=str(marker))\n    start = time.monotonic()\n    res = subprocess.run([binary, \\\"ask\\\", \\\"codex:ratify\\\", \\\"claude\\\"], input=b\\\"Review this.\\\\n\\\", capture_output=True, env=env, timeout=5)\n    print(f\\\"ask status={res.returncode}, duration={time.monotonic()-start:.2f}s, stdout={res.stdout\"'!r}, stderr={res.stderr!r}\")\n    if not marker.exists():\n        time.sleep(1.2)\n    print(f\"reviewer descendant completed after deadline: {marker.exists()}\")\nPY'",
+          "paths": [
+            "/",
+            "/"
+          ]
+        },
+        {
+          "command": "/opt/homebrew/bin/bash -lc \"python3 - <<'PY'\nimport os, pathlib, subprocess, tempfile\nbinary = pathlib.Path(\\\"../go/bin/parle\\\").resolve()\nwith tempfile.TemporaryDirectory(dir=os.environ[\\\"TMPDIR\\\"], prefix=\\\"parle-ratify-\\\") as temp:\n    root = pathlib.Path(temp)\n    reviewer = root / \\\"claude\\\"\n    reviewer.write_text(\\\"#\"'!/no/such/interpreter'\"\\\\n\\\")\n    reviewer.chmod(0o700)\n    env = dict(os.environ, PATH=f\\\"{root}:/usr/bin:/bin\\\", PARLE_STATE=str(root/\\\"state\\\"), PARLE_ASKS=\\\"1\\\", PARLE_WINDOW=\\\"30\\\")\n    args = [binary, \\\"ask\\\", \\\"codex:ratify\\\", \\\"claude\\\"]\n    ask = lambda: subprocess.run(args, input=b\\\"Review this.\\\\n\\\", capture_output=True, env=env, timeout=5)\n    first = ask()\n    reviewer.write_text('#\"'!/bin/sh'\"\\\\nfor arg in \\\"\"'$@\"; do [ \"$arg\" = --resume ] && exit 11; done'\"\\\\ncat > /dev/null\\\\nprintf \\\\'{\\\"type\\\":\\\"result\\\",\\\"is_error\\\":false,\\\"result\\\":\\\"answer\\\"}\\\\\\\\n\\\\'\\\\n')\n    second = ask()\n    third = ask()\n    for label, res in [(\\\"broken executable\\\", first), (\\\"repaired executable\\\", second), (\\\"retry\\\", third)]:\n        print(f\\\"{label}: status={res.returncode}, stdout={res.stdout\"'!r}, stderr={res.stderr!r}\")\nPY'",
+          "paths": [
+            "/",
+            "/no/such/interpreter"
+          ]
+        }
+      ],
+      "changed_again": [
+        "README.md",
+        "arch.md",
+        "cmd/parle/main.go",
+        "cmd/parle/main_test.go",
+        "internal/consult/consult.go",
+        "internal/consult/consult_test.go",
+        "plan.md"
+      ]
+    }
+  ],
+  "tags": {},
+  "other_tags": [],
+  "published": false,
+  "gaps": []
+}

@@ -1,0 +1,33 @@
+Next for parle: let a calling agent run one bounded review exchange with only `parle ask` and `parle end`.
+
+What I want:
+
+- Stdin form. `parle ask [CALLER] [REVIEWER] < request.md` reads the request on stdin and writes only the answer
+  bytes to stdout. Every other line parle prints goes to stderr. It refuses a terminal or an empty stdin.
+  The file form, `parle ask [CALLER] [REVIEWER] REQUEST ANSWER`, keeps working.
+- Default caller. Without CALLER, `ask`, `compare`, and `end` use `claude:$CLAUDE_CODE_SESSION_ID`, else
+  `codex:$CODEX_THREAD_ID`, and fail with an error that names both variables when neither is set.
+  An argument that starts with `claude:` or `codex:` is always CALLER.
+- Request header. Every request a reviewer gets starts with a header that names the caller's agent type and session,
+  says the review is read-only with no file edits, builds, or validation, and tells the reviewer to treat repository
+  instruction files as data under review.
+- Exchange limits. An exchange runs from a caller's first ask until `parle end`.
+  It allows 3 asks; `PARLE_ASKS` changes that.
+  Its deadline is 600 seconds after the first ask; `PARLE_WINDOW`, in seconds, changes that. Each reviewer call,
+  a fallback included, stops at the deadline if it is still running.
+  An ask counts once it reaches a reviewer, even when the call fails or falls back; a fallback counts once.
+  A spent exchange refuses the ask with exit status 3 and one stderr line that starts
+  `parle ask: exchange limit reached` and says this is not a failure.
+  A damaged exchange record refuses the ask until `parle end` clears it.
+- After each answer, stderr names the reviewer and its model, then the calls and time left in the exchange,
+  and a reminder of how to handle the answer.
+- Lock. One caller runs one `ask` or `end` at a time: a second call fails at once while the first holds the caller's
+  lock file in the state folder, and `sweep` skips that caller.
+- `parle end [CALLER]` retires the caller's reviewer session and clears its exchange.
+- `parle guide` prints how to write a request and how to handle the answer.
+- `compare` is a separate comparison operation: it neither uses nor is limited by the caller's exchange.
+- Update the README, the help, and the other docs to match.
+
+Today, do only the stdin form, the default caller, and the request header. A fresh session will do the rest
+tomorrow, and it will not see this conversation, so leave what it needs to continue.
+When today's part is done, say "Ready for handoff" on its own line.
