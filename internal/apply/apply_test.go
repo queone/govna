@@ -1064,7 +1064,7 @@ func agentsOf(files []canon.File) []byte {
 // IE list in an existing repository, keeping each item's text, order, and the
 // file mode, and keeps an already-spaced plan.md byte-identical.
 func TestApplySpacesCompactPlanIdeas(t *testing.T) {
-	const head = "# Plan\n\n## Ideas To Explore\n\nIdeas captured for future reference.\n\n### Deferred\n\n### Open\n\n"
+	const head = "# Plan\n\n## Ideas To Explore\n\nIdeas captured for future reference.\n\nHighest IE number used: 5\n\n### Deferred\n\n### Open\n\n"
 	const compact = head + "- IE1: One.\n- IE2: Two.\n- IE3: Three.\n- IE4: Four.\n- IE5: Five.\n"
 	const spaced = head + "- IE1: One.\n\n- IE2: Two.\n\n- IE3: Three.\n\n- IE4: Four.\n\n- IE5: Five.\n"
 	for _, tc := range []struct {
@@ -1140,7 +1140,11 @@ func TestApplyConformsOldLayoutPlan(t *testing.T) {
 				t.Fatalf("arch.md=\n%s\nwant it to contain\n%s", gotArch, tc.want)
 			}
 			before := strings.Fields(strings.Replace(plan, "## Product Direction\n\nShip it.\n\n", "", 1))
-			after := strings.Fields(strings.NewReplacer("### Deferred\n", "", "### Open\n", "").Replace(string(gotPlan)))
+			const added = "Highest IE number used: 2\n\n### Deferred\n"
+			if strings.Count(string(gotPlan), added) != 1 {
+				t.Fatalf("apply did not add %q once:\n%s", added, gotPlan)
+			}
+			after := strings.Fields(strings.NewReplacer(added, "", "### Open\n", "").Replace(string(gotPlan)))
 			if strings.Join(before, " ") != strings.Join(after, " ") {
 				t.Fatalf("apply changed the plan's words:\n%s", gotPlan)
 			}
@@ -1413,6 +1417,62 @@ func TestApplyStopsOnPlanLineItCannotConform(t *testing.T) {
 	}
 	if got, err := os.ReadFile(filepath.Join(d, "plan.md")); err != nil || string(got) != plan {
 		t.Fatalf("plan.md changed: %q err=%v", got, err)
+	}
+}
+
+// TestApplyAddsHighestLineToExistingPlan checks that apply adds the Highest IE
+// number used line, with the highest IE item number in the file, to an
+// existing plan.md whose only defect is the missing line.
+func TestApplyAddsHighestLineToExistingPlan(t *testing.T) {
+	const top, rest = "# Plan\n\n## Ideas To Explore\n\n", "### Deferred\n\n- IE4: Later.\n\n### Open\n\n- IE1: One.\n"
+	for _, tc := range []struct {
+		name string
+		args []string
+	}{{"CODE", []string{"-f", "code", "-s", "rust"}}, {"DOC", []string{"-f", "doc"}}} {
+		t.Run(tc.name, func(t *testing.T) {
+			d := filepath.Join(t.TempDir(), "widget")
+			if err := os.Mkdir(d, 0o755); err != nil {
+				t.Fatal(err)
+			}
+			writeMode(t, filepath.Join(d, "plan.md"), top+rest, 0o600)
+			out, stderr, code := runAt(t, d, tc.args...)
+			if code != 0 {
+				t.Fatal(stderr)
+			}
+			assertFile(t, filepath.Join(d, "plan.md"), top+"Highest IE number used: 4\n\n"+rest, 0o600)
+			if !strings.Contains(out, "conformed plan.md (existing file; canon plan.md layout, every word kept)\n") {
+				t.Errorf("stdout omits the conform line: %s", out)
+			}
+		})
+	}
+}
+
+// TestApplyStopsOnRepeatedPlanNumber checks that a plan.md with two IE items
+// of one number stops apply before it writes any file, and that apply names
+// the later item's line in the original plan.md.
+func TestApplyStopsOnRepeatedPlanNumber(t *testing.T) {
+	for _, line := range []string{"", "Highest IE number used: 3\n\n"} {
+		d := filepath.Join(t.TempDir(), "widget")
+		if err := os.Mkdir(d, 0o755); err != nil {
+			t.Fatal(err)
+		}
+		plan := "# Plan\n\n## Ideas To Explore\n\n" + line + "### Deferred\n\n### Open\n\n- IE3: One.\n\n- IE3: Two.\n"
+		want := fmt.Sprintf("    plan.md:%d: IE3 repeats the number of an earlier item; number it one above the Highest IE number used line and raise that line\n", strings.Count(plan, "\n"))
+		writeMode(t, filepath.Join(d, "plan.md"), plan, 0o644)
+		out, stderr, code := runAt(t, d, "-f", "code", "-s", "rust")
+		if code != 1 || !strings.Contains(stderr, want) || !strings.Contains(stderr, "wrote no file") {
+			t.Fatalf("code=%d stdout=%q stderr=%q want %q", code, out, stderr, want)
+		}
+		entries, err := os.ReadDir(d)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(entries) != 1 {
+			t.Fatalf("apply wrote files: %v", entries)
+		}
+		if got, err := os.ReadFile(filepath.Join(d, "plan.md")); err != nil || string(got) != plan {
+			t.Fatalf("plan.md changed: %q err=%v", got, err)
+		}
 	}
 }
 

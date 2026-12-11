@@ -89,6 +89,7 @@ Note: a repository that keeps its own `build.sh` runs no Markdown identifier sca
 - Apply these rules to the root `plan.md` when audit classifies it as an expected local difference.
 - Treat an IE item as a `- IE<N>: ` line plus the indented lines that continue it.
 - Treat two IE items as adjacent when only blank lines separate them.
+- Treat no line in fenced code as an IE item.
 - Flag `plan.md` when any adjacent pair lacks exactly one blank line between them.
 - Keep the flagged file's classification unchanged.
 - Treat the flag as work that writes an adoption AC on its own.
@@ -101,8 +102,9 @@ Note: a repository that keeps its own `build.sh` runs no Markdown identifier sca
 ## plan.md layout
 
 - Apply these rules to the root `plan.md` when audit classifies it as an expected local difference.
-- Flag `plan.md` when the build scripts' `plan.md` check would report a finding.
+- Flag `plan.md` when the build scripts' `plan.md` check would report a finding other than IE spacing or a comparison with `HEAD`.
 - Fold IE spacing into that flag, so one conform step owns both.
+- Add a missing `Highest IE number used` line above `### Deferred` when conforming, with the highest IE item number in the file.
 - Keep the flagged file's classification unchanged.
 - Treat the flag as work that writes an adoption AC on its own.
 - Exit `3` from check mode for the flag on its own.
@@ -390,6 +392,16 @@ Pass `--json` to print a machine-readable report (`header`: invocation, canon SH
 - Fail on each line that ends with `→`.
 - Require `## Ideas To Explore` to hold `### Deferred`, then `### Open`, with every IE item under one of them.
 - Fail on a `## Product Direction` heading in a CODE `plan.md`.
+- Require `## Ideas To Explore` to hold exactly one `Highest IE number used: <N>` line, above `### Deferred`.
+- Fail on each IE item whose number is above that line's number.
+- Fail on each IE item whose number an earlier item in the file holds.
+- Fail on each IE item that lacks exactly one blank line between it and the adjacent item above, as `## IE spacing` defines both.
+- Fail when that line's number is below the number of the line in the `plan.md` at `HEAD`.
+- Fail on each IE item that the `plan.md` at `HEAD` lacks, unless its number is above the number of the line at `HEAD`.
+- Read the `plan.md` at `HEAD` with one `git show HEAD:./plan.md`, with lazy fetching disabled through `GIT_NO_LAZY_FETCH=1`.
+- Skip both comparisons with `HEAD`, with no git error in the output, when git cannot read that file or it holds no line.
+- Treat no line in fenced code as an IE item or as the `Highest IE number used` line.
+- Pass a `plan.md` that holds the line and no IE item.
 - Keep the check in one fragment that every build script renders.
 
 ## Git Metadata
@@ -550,7 +562,7 @@ The snapshots prove that the candidate stays the same through staging and commit
 
 1. **Validate inputs.** Require strict stable SemVer and one non-empty, single-line, table-safe message of no more than 80 bytes.
 2. **Validate git state.** Inside a git work tree, target tag does not exist yet, HEAD is not at the latest tag with a clean working tree. Every stack accepts a repository with no commits.
-3. **Scan Markdown identifiers.** Run the scan in `## Markdown Identifier Check` and stop on any finding before any write, including under `--dry-run` or `-n`.
+3. **Scan Markdown identifiers.** Run the scan in `## Markdown Identifier Check` and stop on any finding before any write, including under `--dry-run` or `-n`. Go prep runs the `plan.md` check in `## plan.md Check` right after that scan, before any write.
 4. **Process version targets.**
    - Detect every version target.
    - Validate every version target.

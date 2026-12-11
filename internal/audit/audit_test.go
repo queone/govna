@@ -2850,7 +2850,10 @@ func TestAuditCheckModeReportsWithoutWriting(t *testing.T) {
 var movedPlanRules = []string{
 	"- Separate `plan.md` IE items with one blank line.\n",
 	"- Start each IE item with `- IE<N>: `.\n",
-	"- Number IE items sequentially.\n",
+	"- Write one `Highest IE number used: <N>` line in `## Ideas To Explore`, above `### Deferred`.\n",
+	"- Number each new IE item one above the `Highest IE number used` number.\n",
+	"- Raise the `Highest IE number used` number to each new IE item's number.\n",
+	"- Keep the `Highest IE number used` number when an IE item leaves `plan.md`.\n",
 	"- Write an idea IE as `- IE<N>: <text>`.\n",
 	"- Hold an idea IE for Director discussion and the AC-ceremony evaluation in `AGENTS.md` `### AC-First Workflow`.\n",
 	"- Write an AC-pointer IE as `- IE<N>: <text> → govna/ac<N>-<slug>.md`, ending the item with its pointer.\n",
@@ -3673,7 +3676,7 @@ func mustReadAudit(t *testing.T, root, rel string) []byte {
 // the spacing with a check that passes only after spacing, and that an
 // already-spaced list keeps the result clean.
 func TestAuditFlagsCompactPlanIdeas(t *testing.T) {
-	const head = "# widget Plan\n\n## Ideas To Explore\n\nIdeas captured for future reference.\n\n### Deferred\n\n### Open\n\n"
+	const head = "# widget Plan\n\n## Ideas To Explore\n\nIdeas captured for future reference.\n\nHighest IE number used: 5\n\n### Deferred\n\n### Open\n\n"
 	const compact = head + "- IE1: One.\n- IE2: Two.\n- IE3: Three.\n- IE4: Four.\n- IE5: Five.\n"
 	const spaced = head + "- IE1: One.\n\n- IE2: Two.\n\n- IE3: Three.\n\n- IE4: Four.\n\n- IE5: Five.\n"
 	setup := func(t *testing.T, plan string, stale bool) string {
@@ -3754,6 +3757,19 @@ func TestAuditFlagsCompactPlanIdeas(t *testing.T) {
 			}
 			if err := check(spacing); err != nil {
 				t.Errorf("spacing check fails after spacing: %v: %s", err, spacing)
+			}
+			// No line in fenced code is an IE item, for the check and for spacing.
+			fenced := spaced + "\n```\n- IE8: Sample.\n- IE9: Sample.\n```\n\n~~~~\n```\n- IE8: Sample.\n- IE9: Sample.\n~~~~\n"
+			if kept, changed := canon.SpaceIdeas([]byte(fenced)); changed || string(kept) != fenced {
+				t.Fatalf("SpaceIdeas changed IE-shaped lines in fenced code: %q", kept)
+			}
+			writeAuditFile(t, filepath.Join(root, "plan.md"), []byte(fenced))
+			if err := check(spacing); err != nil {
+				t.Errorf("spacing check fails on IE-shaped lines in fenced code: %v: %s", err, spacing)
+			}
+			writeAuditFile(t, filepath.Join(root, "plan.md"), []byte(fenced+"\n- IE6: Six.\n- IE7: Seven.\n"))
+			if check(spacing) == nil {
+				t.Errorf("spacing check passes on compact items after fenced code: %s", spacing)
 			}
 		})
 	}

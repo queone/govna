@@ -2,7 +2,9 @@ package canon
 
 import (
 	"fmt"
+	"math"
 	"regexp"
+	"strconv"
 	"strings"
 	"unicode/utf8"
 )
@@ -25,17 +27,50 @@ var (
 	planListMarker  = regexp.MustCompile(`^[-*+] `)
 	planListStart   = regexp.MustCompile(`^([-*+] |[0-9]+[.)] |#)`)
 	planArrowEnd    = regexp.MustCompile(`→[ \t]*$`)
+	planHighestLine = regexp.MustCompile(`^Highest IE number used: ([0-9]+)$`)
+	planIdeaNumber  = regexp.MustCompile(`^- IE([0-9]+): `)
 )
+
+// highestLinePrefix starts the plan.md line that records the highest IE number
+// any item has used, so a new item never takes an earlier item's number.
+const highestLinePrefix = "Highest IE number used: "
+
+// The text that starts each finding about the Highest IE number used line and
+// about IE item numbers. ConformPlan can add a missing line; it leaves each
+// other one of these findings for a person to resolve.
+const (
+	problemLineMissing   = "## Ideas To Explore lacks a Highest IE number used line"
+	problemLineMisplaced = "Highest IE number used line sits in the wrong place"
+	problemLineSecond    = "second Highest IE number used line"
+	problemNumberRepeats = " repeats the number of an earlier item"
+	problemNumberAbove   = " is above Highest IE number used: "
+)
+
+// planNumber reads the leading digits of an IE number. A number too large to
+// hold reads as the largest one.
+func planNumber(digits string) int {
+	n, err := strconv.Atoi(digits)
+	if err != nil {
+		return math.MaxInt
+	}
+	return n
+}
 
 // PlanProblems returns the findings of the build scripts' plan.md check, each
 // as "plan.md:<line>: <problem>; <recovery>", in the order the check prints
 // them. A CODE plan.md must not hold ## Product Direction, which arch.md does.
+// It leaves two kinds of finding to the build check: IE spacing, which
+// SpaceIdeas owns here, and the comparison with the plan.md at HEAD.
 func PlanProblems(flavor Flavor, plan []byte) []string {
 	var out []string
 	problem := func(line int, text string) {
 		out = append(out, fmt.Sprintf("plan.md:%d: %s", line, text))
 	}
+	type item struct{ line, number int }
+	var items []item
+	used := map[int]bool{}
 	ideas, seen, deferred, open := false, false, false, false
+	have, misplaced, highest := false, false, 0
 	ideasLine, sub := 0, ""
 	lines := planLines(plan)
 	fenced := fencedLines(lines)
@@ -49,6 +84,17 @@ func PlanProblems(flavor Flavor, plan []byte) []string {
 		}
 		if planArrowEnd.MatchString(line) {
 			problem(n, "line ends with →; keep → and its pointer path on one line")
+		}
+		if m := planHighestLine.FindStringSubmatch(line); m != nil {
+			switch {
+			case !ideas || deferred || open:
+				misplaced = true
+				problem(n, problemLineMisplaced+"; move it into ## Ideas To Explore, above ### Deferred")
+			case have:
+				problem(n, problemLineSecond+"; keep one line above ### Deferred")
+			default:
+				have, highest = true, planNumber(m[1])
+			}
 		}
 		switch {
 		case strings.HasPrefix(line, "## "):
@@ -74,6 +120,12 @@ func PlanProblems(flavor Flavor, plan []byte) []string {
 			if !ideas || sub == "" {
 				problem(n, "IE item sits outside ### Deferred and ### Open; move it under one of them")
 			}
+			number := planNumber(planIdeaNumber.FindStringSubmatch(line)[1])
+			if used[number] {
+				problem(n, fmt.Sprintf("IE%d%s; number it one above the Highest IE number used line and raise that line", number, problemNumberRepeats))
+			}
+			used[number] = true
+			items = append(items, item{n, number})
 		}
 	}
 	if !seen {
@@ -84,6 +136,16 @@ func PlanProblems(flavor Flavor, plan []byte) []string {
 		}
 		if !open {
 			problem(ideasLine, "## Ideas To Explore lacks ### Open; add it after ### Deferred")
+		}
+		if !have && !misplaced {
+			problem(ideasLine, problemLineMissing+`; add "Highest IE number used: <N>" above ### Deferred, with the highest IE number ever used`)
+		}
+	}
+	if have {
+		for _, it := range items {
+			if it.number > highest {
+				problem(it.line, fmt.Sprintf("IE%d%s%d; raise that line to the highest IE number", it.number, problemNumberAbove, highest))
+			}
 		}
 	}
 	return out
@@ -102,9 +164,11 @@ func planLineExempt(line string) bool {
 // ConformPlan brings plan, and for CODE its arch, to the canon plan.md layout
 // and reports whether either changed. It moves a CODE ## Product Direction
 // body to arch.md; puts IE items under ### Deferred or ### Open, keeping those
-// already under one and the rest under ### Open in their order; and wraps each
-// over-limit line at its last allowed space. Every word keeps its order, and a
-// conforming input comes back unchanged. DOC returns arch as given.
+// already under one and the rest under ### Open in their order; adds a missing
+// Highest IE number used line above ### Deferred, with the highest IE item
+// number in the file; and wraps each over-limit line at its last allowed
+// space. Every word keeps its order, and a conforming input comes back
+// unchanged. DOC returns arch as given.
 func ConformPlan(flavor Flavor, plan, arch []byte) ([]byte, []byte, bool) {
 	eol := "\n"
 	if strings.Contains(string(plan), "\r\n") {
@@ -123,6 +187,7 @@ func ConformPlan(flavor Flavor, plan, arch []byte) ([]byte, []byte, bool) {
 	if layoutProblem(flavor, lines) {
 		lines = regroupIdeas(lines)
 	}
+	lines = addHighestLine(lines)
 	lines = wrapPlanLines(lines)
 	if strings.Join(lines, "\n") == strings.Join(original, "\n") && string(newArch) == string(arch) {
 		return plan, arch, false
@@ -249,14 +314,60 @@ func placeDirection(arch []byte, body []string) []byte {
 }
 
 // layoutProblem reports whether lines break a section-layout rule, as opposed
-// to a line-width rule.
+// to a line-width rule or a rule about the Highest IE number used line and IE
+// item numbers.
 func layoutProblem(flavor Flavor, lines []string) bool {
 	for _, p := range PlanProblems(flavor, []byte(strings.Join(lines, "\n")+"\n")) {
-		if !strings.Contains(p, " characters; wrap it") && !strings.Contains(p, "line ends with →") {
+		if !strings.Contains(p, " characters; wrap it") && !strings.Contains(p, "line ends with →") && !numberProblem(p) {
 			return true
 		}
 	}
 	return false
+}
+
+// numberProblem reports whether finding p is about the Highest IE number used
+// line or an IE item number.
+func numberProblem(p string) bool {
+	for _, text := range []string{problemLineMissing, problemLineMisplaced, problemLineSecond, problemNumberRepeats, problemNumberAbove} {
+		if strings.Contains(p, text) {
+			return true
+		}
+	}
+	return false
+}
+
+// addHighestLine adds a missing Highest IE number used line above ### Deferred,
+// with the highest IE item number in lines, or 0 with no item. It returns
+// lines as given when they hold that line anywhere outside fenced code, or
+// when ## Ideas To Explore holds no ### Deferred.
+func addHighestLine(lines []string) []string {
+	fenced := fencedLines(lines)
+	highest, at, ideas := 0, -1, false
+	for i, line := range lines {
+		if fenced[i] {
+			continue
+		}
+		switch {
+		case planHighestLine.MatchString(line):
+			return lines
+		case strings.HasPrefix(line, "## "):
+			ideas = line == ideasHeading
+		case ideas && line == deferredHeading && at < 0:
+			at = i
+		}
+		if m := planIdeaNumber.FindStringSubmatch(line); m != nil {
+			highest = max(highest, planNumber(m[1]))
+		}
+	}
+	if at < 0 {
+		return lines
+	}
+	out := append([]string{}, lines[:at]...)
+	if len(out) > 0 && out[len(out)-1] != "" {
+		out = append(out, "")
+	}
+	out = append(out, highestLinePrefix+strconv.Itoa(highest), "")
+	return append(out, lines[at:]...)
 }
 
 // regroupIdeas rebuilds ## Ideas To Explore with ### Deferred, then ### Open.

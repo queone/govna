@@ -114,6 +114,7 @@ func TestSupportedProfileCommandParity(t *testing.T) {
 				{claim: "Skip only the approval prompt under `--yes`.", implementation: "printf '%s\\n' 'y (--yes)'", regression: "TestGoReleaseYesSkipsOnlyThePrompt"},
 				{claim: "Refuse a release from a detached `HEAD` before the approval prompt in every stack.", implementation: "_rel_refuse_detached_head || return 1", regression: "TestDetachedHeadReleaseIsRefused"},
 				{claim: "Push the branch with `git push -u origin HEAD` when it has no upstream.", implementation: "_rel_push_branch_args=(push -u origin HEAD)", regression: "TestFirstReleaseWithoutCommitsSetsUpstream"},
+				{claim: "Go prep runs the `plan.md` check in `## plan.md Check` right after that scan, before any write.", implementation: "  # plan.md, before any write.\n  _bare_id_check || return 1\n  _plan_check || return 1\n", regression: "TestGoPrepStopsOnPlanCheckFinding"},
 				{claim: "Skip `go install` for the pinned staticcheck when `$(go env GOPATH)/bin/staticcheck` is that pin, built by the active Go version, and starts.", implementation: `if _staticcheck_is_pinned "$_staticcheck_path"; then`, regression: "TestGoBuildSkipsInstalledPinnedStaticcheck"},
 				{claim: "Read the installed staticcheck's package path, module version, replacement, and Go version from `go version -m`.", implementation: `info=$(go version -m "$path" 2>/dev/null) || return 1`, regression: "TestGoBuildSkipsInstalledPinnedStaticcheck"},
 				{claim: "Compare that Go version with the one `go env GOVERSION` prints.", implementation: `go_version=$(go env GOVERSION 2>/dev/null) || return 1`, regression: "TestGoBuildSkipsInstalledPinnedStaticcheck"},
@@ -239,6 +240,16 @@ func TestSupportedProfileCommandParity(t *testing.T) {
 			binding{claim: "Keep the check in one fragment that every build script renders.", implementation: strings.TrimSuffix(planCheckBlockStart, "\n"), regression: "TestPlanCheckIsSharedByEveryScript"},
 			binding{claim: "Fail on each line over 110 characters outside a fenced code block.", implementation: "wrap it at a space within 110 characters", regression: "TestRenderedPlanCheckPerStack"},
 			binding{claim: "Fail on a `## Product Direction` heading in a CODE `plan.md`.", implementation: "## Product Direction belongs in arch.md", regression: "TestRenderedPlanCheckPerStack"},
+			binding{claim: "Require `## Ideas To Explore` to hold exactly one `Highest IE number used: <N>` line, above `### Deferred`.", implementation: "## Ideas To Explore lacks a Highest IE number used line", regression: "TestRenderedPlanCheckNumberFindingsPerStack"},
+			binding{claim: "Fail on each IE item whose number is above that line's number.", implementation: `" is above Highest IE number used: "`, regression: "TestRenderedPlanCheckNumberFindingsPerStack"},
+			binding{claim: "Fail on each IE item whose number an earlier item in the file holds.", implementation: `" repeats the number of an earlier item; `, regression: "TestRenderedPlanCheckNumberFindingsPerStack"},
+			binding{claim: "Fail on each IE item that lacks exactly one blank line between it and the adjacent item above, as `## IE spacing` defines both.", implementation: "keep exactly one blank line between adjacent IE items", regression: "TestRenderedPlanCheckNumberFindingsPerStack"},
+			binding{claim: "Fail when that line's number is below the number of the line in the `plan.md` at `HEAD`.", implementation: `"Highest IE number used dropped from "`, regression: "TestRenderedPlanCheckAgainstHeadPerStack"},
+			binding{claim: "Fail on each IE item that the `plan.md` at `HEAD` lacks, unless its number is above the number of the line at `HEAD`.", implementation: `" is a new item, but the committed Highest IE number used is "`, regression: "TestRenderedPlanCheckAgainstHeadPerStack"},
+			binding{claim: "Read the `plan.md` at `HEAD` with one `git show HEAD:./plan.md`, with lazy fetching disabled through `GIT_NO_LAZY_FETCH=1`.", implementation: "head_plan=$(GIT_NO_LAZY_FETCH=1 git show HEAD:./plan.md 2>/dev/null) || head_plan=''", regression: "TestRenderedPlanCheckAgainstHeadPerStack"},
+			binding{claim: "Skip both comparisons with `HEAD`, with no git error in the output, when git cannot read that file or it holds no line.", implementation: "      if (hhave) {\n", regression: "TestRenderedPlanCheckAgainstHeadPerStack"},
+			binding{claim: "Treat no line in fenced code as an IE item or as the `Highest IE number used` line.", implementation: "    fchar != \"\" { next }\n", regression: "TestRenderedPlanCheckPerStack"},
+			binding{claim: "Pass a `plan.md` that holds the line and no IE item.", implementation: "        for (i = 1; i <= items; i++)\n          if (itemnum[i] > highest)\n", regression: "TestRenderedPlanCheckPerStack"},
 			binding{claim: "Require Bash 5.0 or later in self-contained build scripts, through a version check that runs under any Bash.", implementation: bashGateLine, regression: "TestBuildScriptsStopOnOldBash"},
 			binding{claim: "Fail prep when the root `CHANGELOG.md` target is missing.", implementation: "no canonical CHANGELOG.md target was found", regression: "TestPrepChangelogChecksPerStack"},
 			binding{claim: "Reject an existing row whose first cell equals the target version before any write.", implementation: "if (value == version) count++", regression: "TestPrepChangelogChecksPerStack"},
@@ -1331,7 +1342,7 @@ func TestGoPrepIsBookkeepingOnlyAndEmitsShellSafeCommand(t *testing.T) {
 	if _, err := os.Stat(filepath.Join(dir, "govna/ac29-fixture.md")); !os.IsNotExist(err) {
 		t.Fatalf("released AC remains: %v", err)
 	}
-	if plan := string(mustRead(t, filepath.Join(dir, "plan.md"))); plan != "- keep\n" {
+	if plan := string(mustRead(t, filepath.Join(dir, "plan.md"))); plan != goPrepPlanHead+"- keep\n" {
 		t.Fatalf("prepared plan=%q", plan)
 	}
 
@@ -1420,7 +1431,7 @@ func TestGoPrepReleasesDirectHandledChangesWithoutACReferences(t *testing.T) {
 	if _, err := os.Stat(filepath.Join(dir, "govna/ac29-fixture.md")); err != nil {
 		t.Fatalf("prep touched an unreferenced AC file: %v", err)
 	}
-	if plan := string(mustRead(t, filepath.Join(dir, "plan.md"))); plan != goPrepPlanPointer+"\n- keep\n" {
+	if plan := string(mustRead(t, filepath.Join(dir, "plan.md"))); plan != goPrepPlanHead+goPrepPlanPointer+"\n- keep\n" {
 		t.Fatalf("prep swept plan.md without an AC reference: %q", plan)
 	}
 }
@@ -1541,12 +1552,16 @@ func TestGoPrepRejectsPlanPointerThatSurvivesSweep(t *testing.T) {
 // treats it as options.
 const goPrepPlanPointer = "- IE-1: release → govna/ac29-fixture.md"
 
+// goPrepPlanHead opens each Go prep fixture's plan.md, so the plan.md check
+// that Go prep runs before any write passes.
+const goPrepPlanHead = "# Plan\n\n## Ideas To Explore\n\nHighest IE number used: 3\n\n### Deferred\n\n### Open\n\n"
+
 // writeGoPrepBookkeepingFixture stages a committed Go module built from the
 // rendered Go build.sh template whose plan.md carries one AC-pointer line for
 // the fixture AC file, and returns the module directory.
 func writeGoPrepBookkeepingFixture(t *testing.T) string {
 	t.Helper()
-	return writeGoPrepFixtureWithPlan(t, goPrepPlanPointer+"\n- keep\n", "ac29-fixture.md")
+	return writeGoPrepFixtureWithPlan(t, goPrepPlanHead+goPrepPlanPointer+"\n- keep\n", "ac29-fixture.md")
 }
 
 // writeGoPrepFixtureWithPlan stages the same committed Go module with the
@@ -1577,7 +1592,7 @@ func writeGoPrepFixtureWithPlan(t *testing.T, plan string, acFiles ...string) st
 func TestGoPrepSweepsAdjacentPointersFromSpacedPlan(t *testing.T) {
 	t.Parallel()
 	const second = "- IE2: second → govna/ac30-second.md"
-	plan := "# Plan\n\n- IE0: keep\n\n" + goPrepPlanPointer + "\n\n" + second + "\n\n- IE3: keep\n"
+	plan := goPrepPlanHead + "- IE0: keep\n\n" + goPrepPlanPointer + "\n\n" + second + "\n\n- IE3: keep\n"
 	dir := writeGoPrepFixtureWithPlan(t, plan, "ac29-fixture.md", "ac30-second.md")
 	out, err := run(t, dir, "", "./build.sh", "prep", "v1.2.3", "AC29+AC30 spaced sweep")
 	if err != nil {
@@ -1588,7 +1603,7 @@ func TestGoPrepSweepsAdjacentPointersFromSpacedPlan(t *testing.T) {
 			t.Fatalf("prep did not report %q:\n%s", pointer, out)
 		}
 	}
-	if got := string(mustRead(t, filepath.Join(dir, "plan.md"))); got != "# Plan\n\n- IE0: keep\n\n- IE3: keep\n" {
+	if got := string(mustRead(t, filepath.Join(dir, "plan.md"))); got != goPrepPlanHead+"- IE0: keep\n\n- IE3: keep\n" {
 		t.Fatalf("prepared plan=%q", got)
 	}
 	for _, name := range []string{"ac29-fixture.md", "ac30-second.md"} {

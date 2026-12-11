@@ -72,6 +72,22 @@ func TestSpaceIdeas(t *testing.T) {
 			changed: true,
 		},
 		{
+			name: "IE-shaped lines in fenced code stay",
+			in:   head + "```\n- IE1: One.\n- IE2: Two.\n```\n",
+			want: head + "```\n- IE1: One.\n- IE2: Two.\n```\n",
+		},
+		{
+			name: "IE-shaped lines in a nested fenced block stay",
+			in:   head + "~~~~\n```\n- IE1: One.\n- IE2: Two.\n~~~\n- IE3: Three.\n- IE4: Four.\n~~~~\n",
+			want: head + "~~~~\n```\n- IE1: One.\n- IE2: Two.\n~~~\n- IE3: Three.\n- IE4: Four.\n~~~~\n",
+		},
+		{
+			name:    "fenced code ends a run of adjacent items",
+			in:      head + "- IE1: One.\n\n\n```\n- IE8: Sample.\n- IE9: Sample.\n```\n- IE2: Two.\n- IE3: Three.\n",
+			want:    head + "- IE1: One.\n\n\n```\n- IE8: Sample.\n- IE9: Sample.\n```\n- IE2: Two.\n\n- IE3: Three.\n",
+			changed: true,
+		},
+		{
 			name: "no IE items",
 			in:   "# Plan\n\n- A.\n- B.\n",
 			want: "# Plan\n\n- A.\n- B.\n",

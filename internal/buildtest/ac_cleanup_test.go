@@ -13,10 +13,11 @@ const (
 	acCleanupBlockStart = "# --- AC cleanup (one fragment in every build script) ---\n"
 	acCleanupBlockEnd   = "# --- end AC cleanup ---\n"
 	// cleanupPlan holds one wrapped AC-pointer item for AC7 between two
-	// items that stay.
-	cleanupPlan = "# Plan\n\n## Ideas To Explore\n\n### Deferred\n\n### Open\n\n- IE1: keep\n\n- IE2: ship the change\n" +
+	// items that stay. The sweep keeps the Highest IE number used line.
+	cleanupPlanHead = "# Plan\n\n## Ideas To Explore\n\nHighest IE number used: 3\n\n### Deferred\n\n### Open\n\n"
+	cleanupPlan     = cleanupPlanHead + "- IE1: keep\n\n- IE2: ship the change\n" +
 		"  in full → govna/ac7-ship.md\n\n- IE3: keep\n"
-	cleanupPlanAfter = "# Plan\n\n## Ideas To Explore\n\n### Deferred\n\n### Open\n\n- IE1: keep\n\n- IE3: keep\n"
+	cleanupPlanAfter = cleanupPlanHead + "- IE1: keep\n\n- IE3: keep\n"
 )
 
 // skipAsRoot skips a test whose read-only fixture root would ignore.

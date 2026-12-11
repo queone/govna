@@ -1419,8 +1419,10 @@ _prep_run_inner() {
   _prep_validate_git_state "$root" "$version" || return 1
   _prep_validate_module_major "$root" "$version" || return 1
 
-  # Phase 2b: scan Markdown for bare AC, AT, and IE identifiers.
+  # Phase 2b: scan Markdown for bare AC, AT, and IE identifiers, then check
+  # plan.md, before any write.
   _bare_id_check || return 1
+  _plan_check || return 1
 
   if [ -n "${GOVNA_PREP_VALIDATION_TOKEN:-}" ]; then
     printf 'prep: validation-token environment evidence is unsupported for Go\n' >&2

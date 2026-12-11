@@ -1455,8 +1455,10 @@ _prep_run_inner() {
   _prep_validate_git_state "$root" "$version" || return 1
   _prep_validate_module_major "$root" "$version" || return 1
 
-  # Phase 2b: scan Markdown for bare AC, AT, and IE identifiers.
+  # Phase 2b: scan Markdown for bare AC, AT, and IE identifiers, then check
+  # plan.md, before any write.
   _bare_id_check || return 1
+  _plan_check || return 1
 
   if [ -n "${GOVNA_PREP_VALIDATION_TOKEN:-}" ]; then
     printf 'prep: validation-token environment evidence is unsupported for Go\n' >&2
@@ -2348,13 +2350,28 @@ _bare_id_check() {
 # then `### Open`, and every IE item sits under one of them.
 # plan.md also has no `## Product Direction`, which arch.md holds.
 # Characters are the bytes outside 0x80 to 0xBF, so stock awk counts UTF-8.
+# `## Ideas To Explore` also holds one `Highest IE number used: <N>` line above
+# `### Deferred`: no IE item has a number above it, no two items share a
+# number, and adjacent items have exactly one blank line between them. Against
+# the plan.md at HEAD, the line's number never drops, and a new item's number
+# is above the line at HEAD. No line in fenced code is an IE item or the line.
 
 # _plan_scan prints one "plan.md:<line>: <problem>; <recovery>" line per finding
-# and fails only when plan.md cannot be read.
+# and fails only when plan.md cannot be read. It skips the comparison with HEAD
+# when git cannot read plan.md there or that file holds no line.
 _plan_scan() {
   [ -f plan.md ] || return 0
-  LC_ALL=C awk -v direction=1 '
+  local head_plan
+  head_plan=$(GIT_NO_LAZY_FETCH=1 git show HEAD:./plan.md 2>/dev/null) || head_plan=''
+  printf '%s\n' "$head_plan" | LC_ALL=C awk -v direction=1 '
     function problem(line, text) { printf "plan.md:%d: %s\n", line, text }
+    # ienumber reads the number of an IE item line.
+    function ienumber(line,   s) {
+      s = line
+      sub(/^- IE/, "", s)
+      sub(/:.*$/, "", s)
+      return s + 0
+    }
     # fenceline reads a fence line: a run of 3 or more backticks or tildes.
     # Only a bare run of the same mark, as long or longer, closes the block.
     function fenceline(line,   s, n, rest) {
@@ -2373,9 +2390,26 @@ _plan_scan() {
       return 1
     }
     { sub(/\r$/, "") }
+    # The first input is the plan.md at HEAD. Note its line and its item numbers.
+    pass == "head" {
+      if (fenceline($0)) {
+        if (fchar == "") { fchar = fc; fcount = fn }
+        else if (fc == fchar && fn >= fcount && !finfo) fchar = ""
+        next
+      }
+      if (fchar != "") next
+      if ($0 ~ /^## /) hideas = ($0 == "## Ideas To Explore")
+      else if (hideas && ($0 == "### Deferred" || $0 == "### Open")) hbelow = 1
+      else if ($0 ~ /^Highest IE number used: [0-9]+$/ && hideas && !hbelow && !hhave) { hhave = 1; hnum = substr($0, 25) + 0 }
+      else if ($0 ~ /^- IE[0-9]+: /) hitem[ienumber($0)] = 1
+      next
+    }
+    FNR == 1 { fchar = "" }
     fenceline($0) {
       if (fchar == "") { fchar = fc; fcount = fn }
       else if (fc == fchar && fn >= fcount && !finfo) fchar = ""
+      after = 0
+      initem = 0
       next
     }
     fchar != "" { next }
@@ -2388,22 +2422,51 @@ _plan_scan() {
         sub(/^[-*+] /, "", rest)
         sub(/^IE[0-9]+: /, "", rest)
         if (index(rest, " ") && rest !~ /^→ govna\/ac[0-9]+-[^ ]+\.md$/)
-          problem(NR, "line has " chars " characters; wrap it at a space within 110 characters")
+          problem(FNR, "line has " chars " characters; wrap it at a space within 110 characters")
       }
-      if ($0 ~ /→[ \t]*$/) problem(NR, "line ends with →; keep → and its pointer path on one line")
+      if ($0 ~ /→[ \t]*$/) problem(FNR, "line ends with →; keep → and its pointer path on one line")
+    }
+    # Spacing: an item is its first line plus the indented lines that continue
+    # it, and two items are adjacent when only blank lines separate them.
+    {
+      if ($0 ~ /^- IE[0-9]+: /) {
+        if (after && blanks != 1)
+          problem(FNR, "IE item follows the item above with " blanks " blank lines; keep exactly one blank line between adjacent IE items")
+        after = 1
+        initem = 1
+        blanks = 0
+      } else if ($0 == "") {
+        if (after) blanks++
+        initem = 0
+      } else if (!(initem && $0 ~ /^[ \t]/)) {
+        after = 0
+        initem = 0
+      }
+    }
+    /^Highest IE number used: [0-9]+$/ {
+      if (!ideas || deferred || open) {
+        misplaced = 1
+        problem(FNR, "Highest IE number used line sits in the wrong place; move it into ## Ideas To Explore, above ### Deferred")
+      } else if (have)
+        problem(FNR, "second Highest IE number used line; keep one line above ### Deferred")
+      else {
+        have = 1
+        highest = substr($0, 25) + 0
+        highline = FNR
+      }
     }
     /^## / {
       ideas = ($0 == "## Ideas To Explore")
       sub_ = ""
-      if (ideas) { seen = 1; ideasline = NR }
+      if (ideas) { seen = 1; ideasline = FNR }
       if (direction && $0 == "## Product Direction")
-        problem(NR, "## Product Direction belongs in arch.md; move the section body to that section, right before ## Conventions")
+        problem(FNR, "## Product Direction belongs in arch.md; move the section body to that section, right before ## Conventions")
       next
     }
     /^### / && ideas {
       sub_ = ""
       if ($0 == "### Deferred") {
-        if (open) problem(NR, "### Deferred follows ### Open; put ### Deferred first")
+        if (open) problem(FNR, "### Deferred follows ### Open; put ### Deferred first")
         deferred = 1
         sub_ = "deferred"
       } else if ($0 == "### Open") {
@@ -2413,16 +2476,37 @@ _plan_scan() {
       next
     }
     /^- IE[0-9]+: / {
-      if (!ideas || sub_ == "") problem(NR, "IE item sits outside ### Deferred and ### Open; move it under one of them")
+      if (!ideas || sub_ == "") problem(FNR, "IE item sits outside ### Deferred and ### Open; move it under one of them")
+      k = ienumber($0)
+      if (k in used)
+        problem(FNR, "IE" k " repeats the number of an earlier item; number it one above the Highest IE number used line and raise that line")
+      used[k] = 1
+      items++
+      itemnum[items] = k
+      itemline[items] = FNR
     }
     END {
       if (!seen) problem(1, "no ## Ideas To Explore section; add it with ### Deferred and ### Open")
       else {
         if (!deferred) problem(ideasline, "## Ideas To Explore lacks ### Deferred; add it before ### Open")
         if (!open) problem(ideasline, "## Ideas To Explore lacks ### Open; add it after ### Deferred")
+        if (!have && !misplaced)
+          problem(ideasline, "## Ideas To Explore lacks a Highest IE number used line; add \"Highest IE number used: <N>\" above ### Deferred, with the highest IE number ever used")
+      }
+      if (have) {
+        for (i = 1; i <= items; i++)
+          if (itemnum[i] > highest)
+            problem(itemline[i], "IE" itemnum[i] " is above Highest IE number used: " highest "; raise that line to the highest IE number")
+      }
+      if (hhave) {
+        if (have && highest < hnum)
+          problem(highline, "Highest IE number used dropped from " hnum " to " highest "; restore " hnum " or a higher number")
+        for (i = 1; i <= items; i++)
+          if (!(itemnum[i] in hitem) && itemnum[i] <= hnum)
+            problem(itemline[i], "IE" itemnum[i] " is a new item, but the committed Highest IE number used is " hnum "; number it one above the line and raise the line")
       }
     }
-  ' plan.md
+  ' pass=head - pass=cur plan.md
 }
 
 # _plan_check runs the plan.md check as one build or prep step and fails on a

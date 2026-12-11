@@ -2501,7 +2501,10 @@ func TestGoWorkspaceRecipeSetsTheGoModGoLine(t *testing.T) {
 var movedPlanRules = []string{
 	"- Separate `plan.md` IE items with one blank line.\n",
 	"- Start each IE item with `- IE<N>: `.\n",
-	"- Number IE items sequentially.\n",
+	"- Write one `Highest IE number used: <N>` line in `## Ideas To Explore`, above `### Deferred`.\n",
+	"- Number each new IE item one above the `Highest IE number used` number.\n",
+	"- Raise the `Highest IE number used` number to each new IE item's number.\n",
+	"- Keep the `Highest IE number used` number when an IE item leaves `plan.md`.\n",
 	"- Write an idea IE as `- IE<N>: <text>`.\n",
 	"- Hold an idea IE for Director discussion and the AC-ceremony evaluation in `AGENTS.md` `### AC-First Workflow`.\n",
 	"- Write an AC-pointer IE as `- IE<N>: <text> → govna/ac<N>-<slug>.md`, ending the item with its pointer.\n",

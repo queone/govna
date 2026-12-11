@@ -34,7 +34,11 @@ func TestConformPlanMovesDirectionGroupsIdeasAndWraps(t *testing.T) {
 		t.Fatal("conformed text is empty")
 	}
 	before := planWords(strings.Replace(plan, "## Product Direction\n\nShip the widget to every team.\n\n", "", 1))
-	after := planWords(strings.NewReplacer("### Deferred\n", "", "### Open\n", "").Replace(string(gotPlan)))
+	const added = "Highest IE number used: 3\n\n### Deferred\n"
+	if strings.Count(string(gotPlan), added) != 1 {
+		t.Fatalf("conforming did not add %q once:\n%s", added, gotPlan)
+	}
+	after := planWords(strings.NewReplacer(added, "", "### Open\n", "").Replace(string(gotPlan)))
 	if strings.Join(before, " ") != strings.Join(after, " ") {
 		t.Fatalf("conforming changed the plan's words:\nbefore %q\nafter  %q", before, after)
 	}
@@ -72,7 +76,7 @@ func TestConformPlanKeepsDeferredItemsAndPlacesDirection(t *testing.T) {
 			if !strings.Contains(string(gotArch), tc.want) {
 				t.Fatalf("arch.md=\n%s\nwant it to contain\n%s", gotArch, tc.want)
 			}
-			wantPlan := "# w Plan\n\n## Ideas To Explore\n\n### Deferred\n\n- IE1: Later, because X.\n\n### Open\n\n- IE2: Loose idea.\n"
+			wantPlan := "# w Plan\n\n## Ideas To Explore\n\nHighest IE number used: 2\n\n### Deferred\n\n- IE1: Later, because X.\n\n### Open\n\n- IE2: Loose idea.\n"
 			if string(gotPlan) != wantPlan {
 				t.Fatalf("plan.md=\n%s\nwant\n%s", gotPlan, wantPlan)
 			}
@@ -89,7 +93,10 @@ func TestConformPlanLeavesDocDirectionAndConformingPlans(t *testing.T) {
 	if problems := PlanProblems(Doc, gotPlan); len(problems) != 0 {
 		t.Fatalf("conformed DOC plan fails: %v", problems)
 	}
-	conforming := "# w Plan\n\n## Ideas To Explore\n\n### Deferred\n\n### Open\n\n- IE1: One.\n  Two.\n"
+	if !strings.Contains(string(gotPlan), "## Ideas To Explore\n\nHighest IE number used: 1\n\n### Deferred\n") {
+		t.Fatalf("DOC conform did not add the Highest IE number used line above ### Deferred:\n%s", gotPlan)
+	}
+	conforming := "# w Plan\n\n## Ideas To Explore\n\nHighest IE number used: 1\n\n### Deferred\n\n### Open\n\n- IE1: One.\n  Two.\n"
 	arch := []byte("# w Architecture\n")
 	gotPlan, gotArch, changed = ConformPlan(Code, []byte(conforming), arch)
 	if changed || string(gotPlan) != conforming || string(gotArch) != string(arch) {
@@ -98,17 +105,25 @@ func TestConformPlanLeavesDocDirectionAndConformingPlans(t *testing.T) {
 }
 
 func TestPlanProblemsNameEachDefect(t *testing.T) {
-	head := "# w Plan\n\n## Ideas To Explore\n\n### Deferred\n\n### Open\n\n"
+	const top, tail = "# w Plan\n\n## Ideas To Explore\n\n", "### Deferred\n\n### Open\n\n"
+	const line = "Highest IE number used: 2\n\n"
+	head := top + line + tail
 	cases := []struct {
 		name, plan, want string
 	}{
-		{"long prose", head + strings.Repeat("a ", 55) + "b\n", "plan.md:9: line has 111 characters"},
-		{"long multibyte prose", head + strings.Repeat("é ", 55) + "é\n", "plan.md:9: line has 111 characters"},
+		{"long prose", head + strings.Repeat("a ", 55) + "b\n", "plan.md:11: line has 111 characters"},
+		{"long multibyte prose", head + strings.Repeat("é ", 55) + "é\n", "plan.md:11: line has 111 characters"},
 		{"loose item", "# w Plan\n\n## Ideas To Explore\n\n- IE1: x\n\n### Deferred\n\n### Open\n", "plan.md:5: IE item sits outside"},
 		{"missing open", "# w Plan\n\n## Ideas To Explore\n\n### Deferred\n", "plan.md:3: ## Ideas To Explore lacks ### Open"},
 		{"open first", "# w Plan\n\n## Ideas To Explore\n\n### Open\n\n### Deferred\n", "plan.md:7: ### Deferred follows ### Open"},
-		{"direction", head + "## Product Direction\n\nx\n", "plan.md:9: ## Product Direction belongs in arch.md"},
-		{"split pointer", head + "- IE1: x →\n  govna/ac1-a.md\n", "plan.md:9: line ends with →"},
+		{"direction", head + "## Product Direction\n\nx\n", "plan.md:11: ## Product Direction belongs in arch.md"},
+		{"split pointer", head + "- IE1: x →\n  govna/ac1-a.md\n", "plan.md:11: line ends with →"},
+		{"no line", top + tail, "plan.md:3: ## Ideas To Explore lacks a Highest IE number used line; add \"Highest IE number used: <N>\" above ### Deferred"},
+		{"second line", top + line + line + tail, "plan.md:7: second Highest IE number used line; keep one line above ### Deferred"},
+		{"line under a heading", top + "### Deferred\n\n" + line + "### Open\n", "plan.md:7: Highest IE number used line sits in the wrong place; move it into ## Ideas To Explore, above ### Deferred"},
+		{"line outside the section", "# w Plan\n\n" + line + "## Ideas To Explore\n\n" + tail, "plan.md:3: Highest IE number used line sits in the wrong place"},
+		{"item above the line", head + "- IE3: x\n", "plan.md:11: IE3 is above Highest IE number used: 2; raise that line to the highest IE number"},
+		{"repeated number", head + "- IE2: x\n\n- IE1: y\n\n- IE2: z\n", "plan.md:15: IE2 repeats the number of an earlier item; number it one above the Highest IE number used line and raise that line"},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -124,13 +139,83 @@ func TestPlanProblemsNameEachDefect(t *testing.T) {
 	if got := PlanProblems(Code, []byte(pass)); len(got) != 0 {
 		t.Fatalf("exempt lines failed: %v", got)
 	}
-	if got := PlanProblems(Doc, []byte("# h Plan\n\n## Content Direction\n\n## Ideas To Explore\n\n### Deferred\n\n### Open\n")); len(got) != 0 {
+	if got := PlanProblems(Doc, []byte("# h Plan\n\n## Content Direction\n\n## Ideas To Explore\n\nHighest IE number used: 0\n\n### Deferred\n\n### Open\n")); len(got) != 0 {
 		t.Fatalf("DOC direction failed: %v", got)
+	}
+	// A misplaced line is one finding: the check does not also call it missing.
+	if got := PlanProblems(Code, []byte(top+"### Deferred\n\n"+line+"### Open\n")); len(got) != 1 {
+		t.Fatalf("misplaced line gave %d findings, want 1: %v", len(got), got)
+	}
+	// Fenced code holds no IE item and no line; spacing is left to SpaceIdeas.
+	fenced := head + "```\n- IE9: x\n- IE9: y\nHighest IE number used: 1\n```\n\n- IE1: a\n- IE2: b\n"
+	if got := PlanProblems(Code, []byte(fenced)); len(got) != 0 {
+		t.Fatalf("fenced IE-shaped lines or compact items failed: %v", got)
+	}
+}
+
+// TestConformPlanAddsTheHighestLine checks that conforming adds a missing
+// Highest IE number used line above ### Deferred, with the highest IE item
+// number in the file or 0 with no item, and leaves a plan.md that holds the
+// line, or a finding only a person can resolve, as the check will report it.
+func TestConformPlanAddsTheHighestLine(t *testing.T) {
+	const top, tail = "# w Plan\n\n## Ideas To Explore\n\nIdeas.\n\n", "### Deferred\n\n- IE7: Later.\n\n### Open\n\n- IE3: Soon.\n"
+	arch := []byte("# w Architecture\n")
+	cases := []struct {
+		name, plan, want string
+	}{
+		{"items under both headings", top + tail, top + "Highest IE number used: 7\n\n" + tail},
+		{"no item", top + "### Deferred\n\n### Open\n", top + "Highest IE number used: 0\n\n### Deferred\n\n### Open\n"},
+		{"old layout", "# w Plan\n\n## Ideas To Explore\n\n- IE4: One.\n- IE12: Two.\n",
+			"# w Plan\n\n## Ideas To Explore\n\nHighest IE number used: 12\n\n### Deferred\n\n### Open\n\n- IE4: One.\n\n- IE12: Two.\n"},
+		{"fenced number", top + "```\n- IE99: sample\n```\n\n" + tail, top + "```\n- IE99: sample\n```\n\nHighest IE number used: 7\n\n" + tail},
+		{"no blank line above the heading", "# w Plan\n\n## Ideas To Explore\n### Deferred\n\n### Open\n\n- IE1: One.\n",
+			"# w Plan\n\n## Ideas To Explore\n\nHighest IE number used: 1\n\n### Deferred\n\n### Open\n\n- IE1: One.\n"},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			got, _, changed := ConformPlan(Code, []byte(tc.plan), arch)
+			if !changed || string(got) != tc.want {
+				t.Fatalf("changed=%v plan.md=\n%s\nwant\n%s", changed, got, tc.want)
+			}
+			spaced, _ := SpaceIdeas(got)
+			if problems := PlanProblems(Code, spaced); len(problems) != 0 {
+				t.Fatalf("conformed plan fails: %v\n%s", problems, spaced)
+			}
+			if again, _, changed := ConformPlan(Code, spaced, arch); changed || string(again) != string(spaced) {
+				t.Fatalf("a second run changed the conformed plan:\n%s", again)
+			}
+		})
+	}
+	kept := []struct {
+		name, plan, finding string
+	}{
+		{"line below an item number", top + "Highest IE number used: 5\n\n" + tail, "IE7 is above Highest IE number used: 5"},
+		{"line under a heading", top + "### Deferred\n\nHighest IE number used: 7\n\n- IE7: Later.\n\n### Open\n", "Highest IE number used line sits in the wrong place"},
+	}
+	for _, tc := range kept {
+		t.Run(tc.name, func(t *testing.T) {
+			got, _, changed := ConformPlan(Code, []byte(tc.plan), arch)
+			if changed || string(got) != tc.plan {
+				t.Fatalf("conforming changed a plan.md that holds the line:\n%s", got)
+			}
+			if problems := strings.Join(PlanProblems(Code, got), "\n"); !strings.Contains(problems, tc.finding) {
+				t.Fatalf("problems=%q want %q", problems, tc.finding)
+			}
+		})
+	}
+	// A repeated number stays for a person: conforming adds the line, and the
+	// check still names the later item, so apply stops before it writes.
+	repeated := top + "### Deferred\n\n### Open\n\n- IE3: One.\n\n- IE3: Two.\n"
+	got, _, _ := ConformPlan(Code, []byte(repeated), arch)
+	problems := PlanProblems(Code, got)
+	if len(problems) != 1 || !strings.Contains(problems[0], "plan.md:15: IE3 repeats the number of an earlier item") {
+		t.Fatalf("problems after conforming a repeated number: %v\n%s", problems, got)
 	}
 }
 
 // TestPlanLayoutRenders checks that the CODE plan.md stub has no product
-// direction and both IE headings, that CODE arch.md holds the direction right
+// direction, the Highest IE number used line above ### Deferred, and both IE
+// headings, that CODE arch.md holds the direction right
 // before ## Conventions, and that DOC plan.md keeps its content direction.
 func TestPlanLayoutRenders(t *testing.T) {
 	render := func(config Config, path string) string {
@@ -147,7 +232,7 @@ func TestPlanLayoutRenders(t *testing.T) {
 		t.Fatalf("render omits %s", path)
 		return ""
 	}
-	headings := "\n### Deferred\n\n### Open\n"
+	headings := "\nHighest IE number used: 0\n\n### Deferred\n\n### Open\n"
 	for _, stack := range Stacks() {
 		config := Config{Flavor: Code, RepoName: "widget", Stack: stack, ModulePath: "example.com/widget"}
 		plan := render(config, "plan.md")
@@ -174,7 +259,7 @@ func TestConformPlanIgnoresFencedHeadings(t *testing.T) {
 	if want := "## Notes\n\n" + fenced + "\n## Product Direction\n\nGrow.\n\n" + fenced + "\n## Conventions\n"; !strings.Contains(string(gotArch), want) {
 		t.Fatalf("arch.md=\n%s\nwant it to contain\n%s", gotArch, want)
 	}
-	if want := "## Ideas To Explore\n\n" + fenced + "\n### Deferred\n\n### Open\n\n- IE1: One.\n"; !strings.HasSuffix(string(gotPlan), want) {
+	if want := "## Ideas To Explore\n\n" + fenced + "\nHighest IE number used: 1\n\n### Deferred\n\n### Open\n\n- IE1: One.\n"; !strings.HasSuffix(string(gotPlan), want) {
 		t.Fatalf("plan.md=\n%s\nwant it to end with\n%s", gotPlan, want)
 	}
 	if problems := PlanProblems(Code, gotPlan); len(problems) != 0 {
@@ -189,7 +274,7 @@ func TestConformPlanNeverWrapsIntoACodeFence(t *testing.T) {
 	for _, run := range []string{"~~~", "```", "~~~~ info"} {
 		t.Run(run, func(t *testing.T) {
 			long := "- IE1: " + strings.Repeat("word ", 20) + "ab " + run
-			plan := "# w Plan\n\n## Ideas To Explore\n\n### Deferred\n\n### Open\n\n" + long + "\n\n- IE2: " + strings.Repeat("a ", 55) + "b\n"
+			plan := "# w Plan\n\n## Ideas To Explore\n\nHighest IE number used: 2\n\n### Deferred\n\n### Open\n\n" + long + "\n\n- IE2: " + strings.Repeat("a ", 55) + "b\n"
 			got, _, changed := ConformPlan(Code, []byte(plan), []byte("# w Architecture\n"))
 			if !changed {
 				t.Fatalf("over-long line was not wrapped:\n%s", got)
@@ -213,7 +298,7 @@ func TestConformPlanNeverWrapsIntoACodeFence(t *testing.T) {
 // than the limit gets an exempt line of its own and the prose after it wraps.
 func TestConformPlanWrapsAfterAnOversizedWord(t *testing.T) {
 	url := "https://example.com/" + strings.Repeat("u", 110)
-	plan := "# w Plan\n\n## Ideas To Explore\n\n### Deferred\n\n### Open\n\n- IE1: " + url + " " + strings.Repeat("prose ", 30) + "end.\n"
+	plan := "# w Plan\n\n## Ideas To Explore\n\nHighest IE number used: 1\n\n### Deferred\n\n### Open\n\n- IE1: " + url + " " + strings.Repeat("prose ", 30) + "end.\n"
 	got, _, changed := ConformPlan(Code, []byte(plan), []byte("# w Architecture\n"))
 	if !changed || !strings.Contains(string(got), "- IE1: "+url+"\n  prose ") {
 		t.Fatalf("oversized word did not get its own line:\n%s", got)
@@ -229,7 +314,7 @@ func TestConformPlanWrapsAfterAnOversizedWord(t *testing.T) {
 // TestPlanProblemsMatchFencesByMarkAndLength checks that only a bare run of
 // the opening mark, as long or longer, closes a fenced block.
 func TestPlanProblemsMatchFencesByMarkAndLength(t *testing.T) {
-	head := "# w Plan\n\n## Ideas To Explore\n\n### Deferred\n\n### Open\n\n"
+	head := "# w Plan\n\n## Ideas To Explore\n\nHighest IE number used: 0\n\n### Deferred\n\n### Open\n\n"
 	long := strings.Repeat("a ", 55) + "b\n"
 	for _, inside := range []string{"````\n```\n" + long + "````\n", "~~~\n```\n" + long + "~~~\n", "```\n``` info\n" + long + "```\n"} {
 		if got := PlanProblems(Code, []byte(head+inside)); len(got) != 0 {

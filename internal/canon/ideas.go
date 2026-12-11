@@ -14,17 +14,37 @@ var ideaItemStart = regexp.MustCompile(`^- IE[0-9]+: `)
 // are adjacent when only blank lines separate them. Every other line, each
 // item's text and order, the lines after the last item, and the input's line
 // endings stay unchanged. An input that needs no change comes back as is.
+// No line in fenced code is an IE item, so a fenced block ends a run of
+// adjacent items and keeps its own lines.
 func SpaceIdeas(plan []byte) ([]byte, bool) {
 	var out bytes.Buffer
 	var gap [][]byte
 	inItem, afterItem, changed := false, false, false
 	prevEOL := []byte("\n")
+	var fenceMark byte
+	fenceCount := 0
 	for _, line := range bytes.SplitAfter(plan, []byte("\n")) {
 		if len(line) == 0 {
 			continue
 		}
 		content := bytes.TrimSuffix(bytes.TrimSuffix(line, []byte("\n")), []byte("\r"))
+		// A fence line, like each line inside its block, is an ordinary line.
+		mark, count, info, isFence := fenceLine(string(content))
+		fenced := isFence || fenceMark != 0
 		switch {
+		case isFence && fenceMark == 0:
+			fenceMark, fenceCount = mark, count
+		case isFence && mark == fenceMark && count >= fenceCount && !info:
+			fenceMark = 0
+		}
+		switch {
+		case fenced:
+			for _, blank := range gap {
+				out.Write(blank)
+			}
+			gap = nil
+			out.Write(line)
+			inItem, afterItem = false, false
 		case len(content) == 0 && afterItem:
 			gap = append(gap, line)
 			inItem = false

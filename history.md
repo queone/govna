@@ -1,5 +1,47 @@
 # govna History
 
+## v0.100.0
+
+Added:
+- `plan.md` holds one `Highest IE number used: <N>` line in `## Ideas To Explore`, above `### Deferred`.
+- The build fails when that line is missing, repeated, or in the wrong place.
+- The build fails on an IE item whose number is above the line.
+- The build fails on an IE item that repeats an earlier item's number.
+- The build fails when adjacent IE items lack exactly one blank line between them.
+- The build fails when the line's number drops below the number in the `plan.md` at `HEAD`.
+- The build fails on a new IE item whose number is not above the line at `HEAD`.
+- Go prep runs the `plan.md` check right after the Markdown identifier scan, before any write.
+- `govna apply` adds a missing line with the highest IE item number in the file.
+- The cycle document's `## Notes` holds four rules for the line.
+
+Changed:
+- Each new IE item takes the number one above the line, in place of sequential numbering.
+- `govna audit` lists a `plan.md` without the line as layout work;
+  its adoption record names the line and its source.
+- `govna apply` writes no file for a `plan.md` that holds a repeated IE number.
+- No line in fenced code is an IE item for the build check, `SpaceIdeas`, or the emitted spacing command.
+- Canon rises to v0.136.0.
+
+Decisions:
+- The line replaces git history as the number source,
+  because six of 55 numbers never reached a commit.
+- The check reads the `plan.md` at `HEAD` with one `git show`,
+  and skips the comparison when git cannot read that file.
+- A restored idea takes a new number.
+- The repeated-number finding names no earlier line,
+  because `govna apply` renumbers each finding to the original file.
+- No existing IE item in this repository was renumbered.
+
+Risks:
+- The check passes a new idea written over an existing item in place.
+- Two branches can each take the same number and merge with no finding.
+- A committed `git revert` can lower the line.
+- `govna apply` seeds the line from the file alone,
+  so a shipped number above every live item needs a hand correction.
+- A DOC repository runs the check only at prep.
+- An adopter's build fails after it takes this canon, until its `plan.md` holds the line
+  and has no spacing defect.
+
 ## v0.99.0
 
 Added:

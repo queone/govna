@@ -1,6 +1,7 @@
 package buildtest
 
 import (
+	"fmt"
 	"maps"
 	"os"
 	"os/exec"
@@ -62,9 +63,30 @@ func renderedFile(t *testing.T, files []canon.File, path string) string {
 	return ""
 }
 
-// planCheckRun runs one stack's plan.md check against plan and returns the
-// output and exit code.
-type planCheckRun func(t *testing.T, plan string) (string, int)
+// planFixture says what a plan check fixture holds at HEAD for plan.md. The
+// zero value keeps each runner's default: the rendered stub for a CODE stack,
+// and the plan under test for DOC.
+type planFixture struct {
+	committed string
+}
+
+// planCheckRun runs one stack's plan.md check against an uncommitted plan in
+// the given fixture and returns the output and exit code.
+type planCheckRun func(t *testing.T, plan string, fixture planFixture) (string, int)
+
+// planHead returns a conforming plan.md head, 12 lines long, whose Highest IE
+// number used line sits on line 7 and reads highest.
+func planHead(highest int) string {
+	return fmt.Sprintf("# widget Plan\n\n## Ideas To Explore\n\nIdeas captured for future reference.\n\nHighest IE number used: %d\n\n### Deferred\n\n### Open\n\n", highest)
+}
+
+// planCheckFlavor returns the flavor that a planCheckStacks runner name checks.
+func planCheckFlavor(name string) canon.Flavor {
+	if strings.HasPrefix(name, "DOC") {
+		return canon.Doc
+	}
+	return canon.Code
+}
 
 // planCheckStacks returns a runner per stack: a full build and a --markdown
 // build for each CODE stack, and prep for DOC, whose only check point it is.
@@ -72,9 +94,14 @@ func planCheckStacks() map[string]planCheckRun {
 	out := map[string]planCheckRun{}
 	for _, p := range markdownModeProfiles() {
 		for _, mode := range []string{"full", "markdown"} {
-			out[p.stack+" "+mode] = func(t *testing.T, plan string) (string, int) {
+			out[p.stack+" "+mode] = func(t *testing.T, plan string, fixture planFixture) (string, int) {
 				t.Helper()
 				dir, path := writeNoPackageFixture(t, p), toolchainFreePath(t, p.toolchain)
+				if fixture.committed != "" {
+					writeBuildFixture(t, filepath.Join(dir, "plan.md"), []byte(fixture.committed), 0o644)
+					gitFixture(t, dir, "add", "plan.md")
+					gitFixture(t, dir, "commit", "-qm", "commit plan.md")
+				}
 				writeBuildFixture(t, filepath.Join(dir, "plan.md"), []byte(plan), 0o644)
 				var args []string
 				if mode == "markdown" {
@@ -85,7 +112,7 @@ func planCheckStacks() map[string]planCheckRun {
 			}
 		}
 	}
-	out["DOC prep"] = func(t *testing.T, plan string) (string, int) {
+	out["DOC prep"] = func(t *testing.T, plan string, fixture planFixture) (string, int) {
 		t.Helper()
 		dir := t.TempDir()
 		files, err := canon.Render(canon.Config{Flavor: canon.Doc, RepoName: "handbook"})
@@ -99,12 +126,17 @@ func planCheckStacks() map[string]planCheckRun {
 			}
 			writeBuildFixture(t, filepath.Join(dir, filepath.FromSlash(file.Path)), file.Content, mode)
 		}
-		writeBuildFixture(t, filepath.Join(dir, "plan.md"), []byte(plan), 0o644)
+		committed := plan
+		if fixture.committed != "" {
+			committed = fixture.committed
+		}
+		writeBuildFixture(t, filepath.Join(dir, "plan.md"), []byte(committed), 0o644)
 		gitFixture(t, dir, "init", "-q")
 		gitFixture(t, dir, "config", "user.name", "Fixture")
 		gitFixture(t, dir, "config", "user.email", "fixture@example.com")
 		gitFixture(t, dir, "add", ".")
 		gitFixture(t, dir, "commit", "-qm", "adopt Govna")
+		writeBuildFixture(t, filepath.Join(dir, "plan.md"), []byte(plan), 0o644)
 		out, err := run(t, dir, "", "./build.sh", "prep", "--dry-run", "v1.0.0", "Docs release")
 		return out, buildExitCode(t, err)
 	}
@@ -116,25 +148,28 @@ func planCheckStacks() map[string]planCheckRun {
 // layout before and after the shared conform function.
 func TestRenderedPlanCheckPerStack(t *testing.T) {
 	t.Parallel()
-	head := "# widget Plan\n\n## Ideas To Explore\n\nIdeas captured for future reference.\n\n### Deferred\n\n### Open\n\n"
+	head := planHead(1)
 	pass := map[string]string{
-		"conforming":        head + "- IE1: One.\n  Two.\n",
-		"single token":      head + "- IE1: " + strings.Repeat("t", 130) + "\n",
-		"pointer only":      head + "- IE1: x\n  → govna/ac1-" + strings.Repeat("p", 110) + ".md\n",
-		"fenced line":       head + "```\n" + strings.Repeat("f ", 55) + "f\n```\n",
-		"nested fence":      head + "````\n```\n" + strings.Repeat("n ", 55) + "n\n````\n",
-		"multibyte at 110":  head + strings.Repeat("é", 110) + "\n",
-		"prose at 110":      head + strings.Repeat("a ", 54) + "ab\n",
-		"multibyte prose":   head + strings.Repeat("é ", 54) + "éé\n",
-		"conformed old one": "",
+		"conforming":       head + "- IE1: One.\n  Two.\n",
+		"single token":     head + "- IE1: " + strings.Repeat("t", 130) + "\n",
+		"pointer only":     head + "- IE1: x\n  → govna/ac1-" + strings.Repeat("p", 110) + ".md\n",
+		"fenced line":      head + "```\n" + strings.Repeat("f ", 55) + "f\n```\n",
+		"nested fence":     head + "````\n```\n" + strings.Repeat("n ", 55) + "n\n````\n",
+		"multibyte at 110": head + strings.Repeat("é", 110) + "\n",
+		"prose at 110":     head + strings.Repeat("a ", 54) + "ab\n",
+		"multibyte prose":  head + strings.Repeat("é ", 54) + "éé\n",
+		"one blank line":   planHead(2) + "- IE1: One.\n\n- IE2: Two.\n",
+		"line and no item": planHead(0),
+		"fenced items":     planHead(0) + "```\n- IE1: One.\n- IE1: Two.\nHighest IE number used: 9\n```\n",
 	}
 	old := "# widget Plan\n\n## Ideas To Explore\n\n- IE1: " + strings.Repeat("word ", 30) + "end.\n"
+	line := "## Ideas To Explore\n\nHighest IE number used: 1\n\n"
 	fail := map[string]string{
 		"111 characters": head + strings.Repeat("a ", 55) + "b\n",
 		"multibyte 111":  head + strings.Repeat("é ", 55) + "é\n",
-		"loose item":     "# widget Plan\n\n## Ideas To Explore\n\n- IE1: x\n\n### Deferred\n\n### Open\n",
-		"missing open":   "# widget Plan\n\n## Ideas To Explore\n\n### Deferred\n",
-		"open first":     "# widget Plan\n\n## Ideas To Explore\n\n### Open\n\n### Deferred\n",
+		"loose item":     "# widget Plan\n\n" + line + "- IE1: x\n\n### Deferred\n\n### Open\n",
+		"missing open":   "# widget Plan\n\n" + line + "### Deferred\n",
+		"open first":     "# widget Plan\n\n" + line + "### Open\n\n### Deferred\n",
 		"split pointer":  head + "- IE1: x →\n  govna/ac1-a.md\n",
 		"old layout":     old,
 		"after nested":   head + "````\n```\n````\n" + strings.Repeat("a ", 55) + "b\n",
@@ -142,16 +177,13 @@ func TestRenderedPlanCheckPerStack(t *testing.T) {
 	for name, runPlan := range planCheckStacks() {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
-			flavor := canon.Code
-			if strings.HasPrefix(name, "DOC") {
-				flavor = canon.Doc
-			}
+			flavor := planCheckFlavor(name)
 			conformed, _, _ := canon.ConformPlan(flavor, []byte(old), []byte("# widget Architecture\n"))
-			for label, plan := range pass {
-				if plan == "" {
-					plan = string(conformed)
-				}
-				out, code := runPlan(t, plan)
+			passing := maps.Clone(pass)
+			passing["conformed old one"] = string(conformed)
+			passing["rendered stub"] = renderedPlanStub(t, flavor)
+			for label, plan := range passing {
+				out, code := runPlan(t, plan, planFixture{})
 				if code != 0 || !strings.Contains(out, planCheckPassLine) {
 					t.Errorf("%s: plan check failed (exit %d):\n%s", label, code, out)
 				}
@@ -162,10 +194,189 @@ func TestRenderedPlanCheckPerStack(t *testing.T) {
 				maps.Copy(cases, fail)
 			}
 			for label, plan := range cases {
-				out, code := runPlan(t, plan)
+				out, code := runPlan(t, plan, planFixture{})
 				if code == 0 || !strings.Contains(out, "    plan.md:") || !strings.Contains(out, "plan.md check found") {
 					t.Errorf("%s: plan check passed or gave no plan.md:<line>: finding (exit %d):\n%s", label, code, out)
 				}
+			}
+		})
+	}
+}
+
+// renderedPlanStub returns the plan.md that canon renders for flavor.
+func renderedPlanStub(t *testing.T, flavor canon.Flavor) string {
+	t.Helper()
+	config := canon.Config{Flavor: canon.Doc, RepoName: "handbook"}
+	if flavor == canon.Code {
+		config = canon.Config{Flavor: canon.Code, RepoName: "widget", Stack: "Go", ModulePath: "example.com/widget"}
+	}
+	files, err := canon.Render(config)
+	if err != nil {
+		t.Fatal(err)
+	}
+	stub := renderedFile(t, files, "plan.md")
+	if !strings.Contains(stub, "\nHighest IE number used: 0\n\n### Deferred\n") {
+		t.Fatalf("%s plan.md stub lacks the Highest IE number used line above ### Deferred:\n%s", flavor, stub)
+	}
+	return stub
+}
+
+// planCheckOneFinding is the count line the check prints for one finding.
+const planCheckOneFinding = "plan.md check found 1 issue(s)"
+
+// TestRenderedPlanCheckNumberFindingsPerStack runs every stack's plan.md check
+// on a plan.md that holds one IE number or IE spacing defect, and checks the
+// finding's line number and text. The Go check must report the same finding
+// for each defect it owns, and none for IE spacing, which SpaceIdeas owns.
+func TestRenderedPlanCheckNumberFindingsPerStack(t *testing.T) {
+	t.Parallel()
+	const (
+		head = "# widget Plan\n\n## Ideas To Explore\n\n"
+		tail = "### Deferred\n\n### Open\n\n"
+		one  = "Highest IE number used: 1\n\n"
+		two  = "Highest IE number used: 2\n\n"
+	)
+	cases := []struct {
+		name, plan, want string
+		spacing          bool
+	}{
+		{name: "no line", plan: head + tail + "- IE1: One.\n",
+			want: `plan.md:3: ## Ideas To Explore lacks a Highest IE number used line; add "Highest IE number used: <N>" above ### Deferred, with the highest IE number ever used`},
+		{name: "two lines", plan: head + one + one + tail + "- IE1: One.\n",
+			want: "plan.md:7: second Highest IE number used line; keep one line above ### Deferred"},
+		{name: "item above the line", plan: head + one + tail + "- IE2: Two.\n",
+			want: "plan.md:11: IE2 is above Highest IE number used: 1; raise that line to the highest IE number"},
+		{name: "two items with one number", plan: head + two + tail + "- IE2: Two.\n\n- IE2: Again.\n",
+			want: "plan.md:13: IE2 repeats the number of an earlier item; number it one above the Highest IE number used line and raise that line"},
+		{name: "no blank line", plan: head + two + tail + "- IE1: One.\n  More.\n- IE2: Two.\n", spacing: true,
+			want: "plan.md:13: IE item follows the item above with 0 blank lines; keep exactly one blank line between adjacent IE items"},
+		{name: "two blank lines", plan: head + two + tail + "- IE1: One.\n\n\n- IE2: Two.\n", spacing: true,
+			want: "plan.md:14: IE item follows the item above with 2 blank lines; keep exactly one blank line between adjacent IE items"},
+	}
+	for _, flavor := range []canon.Flavor{canon.Code, canon.Doc} {
+		for _, tc := range cases {
+			got := canon.PlanProblems(flavor, []byte(tc.plan))
+			if tc.spacing && len(got) != 0 {
+				t.Errorf("%s %s: the Go check reported %q, want no finding for IE spacing", flavor, tc.name, got)
+			}
+			if !tc.spacing && (len(got) != 1 || got[0] != tc.want) {
+				t.Errorf("%s %s: the Go check reported %q, want only %q", flavor, tc.name, got, tc.want)
+			}
+		}
+	}
+	for name, runPlan := range planCheckStacks() {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			for _, tc := range cases {
+				out, code := runPlan(t, tc.plan, planFixture{})
+				if code == 0 || !strings.Contains(out, "    "+tc.want+"\n") || !strings.Contains(out, planCheckOneFinding) {
+					t.Errorf("%s: exit %d, want only the finding %q:\n%s", tc.name, code, tc.want, out)
+				}
+			}
+		})
+	}
+}
+
+// TestRenderedPlanCheckAgainstHeadPerStack commits a plan.md whose line reads
+// 3 and that holds items 1 and 2, then runs every stack's check on uncommitted
+// changes: a new item may not take a number at or below the committed line,
+// and the line may not drop. It also checks that the comparison is skipped,
+// with no git error, when HEAD holds no line and outside a git work tree.
+func TestRenderedPlanCheckAgainstHeadPerStack(t *testing.T) {
+	t.Parallel()
+	const items = "- IE1: One.\n\n- IE2: Two.\n"
+	committed := planFixture{committed: planHead(3) + items}
+	cases := []struct {
+		name, plan, want string
+	}{
+		{"new item at the committed line", planHead(3) + items + "\n- IE3: Three.\n",
+			"plan.md:17: IE3 is a new item, but the committed Highest IE number used is 3; number it one above the line and raise the line"},
+		{"new item above a raised line", planHead(4) + items + "\n- IE4: Four.\n", ""},
+		{"lowered line", planHead(2) + items, "plan.md:7: Highest IE number used dropped from 3 to 2; restore 3 or a higher number"},
+		{"reworded item", planHead(3) + "- IE1: One, reworded.\n\n- IE2: Two.\n", ""},
+		{"removed item", planHead(3) + "- IE1: One.\n", ""},
+	}
+	newItem := planHead(3) + items + "\n- IE3: Three.\n"
+	noLine := planFixture{committed: "# widget Plan\n\n## Ideas To Explore\n\n### Deferred\n\n### Open\n\n" + items}
+	for name, runPlan := range planCheckStacks() {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			for _, tc := range cases {
+				out, code := runPlan(t, tc.plan, committed)
+				switch {
+				case strings.Contains(out, "fatal:"):
+					t.Errorf("%s: output holds a git error:\n%s", tc.name, out)
+				case tc.want == "" && (code != 0 || !strings.Contains(out, planCheckPassLine)):
+					t.Errorf("%s: plan check failed (exit %d):\n%s", tc.name, code, out)
+				case tc.want != "" && (code == 0 || !strings.Contains(out, "    "+tc.want+"\n") || !strings.Contains(out, planCheckOneFinding)):
+					t.Errorf("%s: exit %d, want only the finding %q:\n%s", tc.name, code, tc.want, out)
+				}
+			}
+			out, code := runPlan(t, newItem, noLine)
+			if code != 0 || !strings.Contains(out, planCheckPassLine) || strings.Contains(out, "fatal:") {
+				t.Errorf("no line at HEAD: exit %d, want a pass with no git error:\n%s", code, out)
+			}
+		})
+	}
+	root := repoRoot(t)
+	for _, script := range bareIdentifierScripts() {
+		t.Run(script.name+" outside git", func(t *testing.T) {
+			t.Parallel()
+			dir := t.TempDir()
+			writeBuildFixture(t, filepath.Join(dir, "build.sh"), mustRead(t, filepath.Join(root, script.path)), 0o755)
+			writeBuildFixture(t, filepath.Join(dir, "plan.md"), []byte(newItem), 0o644)
+			cmd := exec.Command(bash5, "-c", script.loader+"_color_init\n_plan_check\n")
+			cmd.Dir = dir
+			// The ceiling keeps git from finding a repository above the fixture.
+			cmd.Env = append(os.Environ(), "NO_COLOR=1", "TERM=dumb", "GIT_CEILING_DIRECTORIES="+filepath.Dir(dir))
+			out, err := cmd.CombinedOutput()
+			if err != nil || !strings.Contains(string(out), planCheckPassLine) || strings.Contains(string(out), "fatal:") {
+				t.Errorf("plan check outside a git work tree: %v, want a pass with no git error:\n%s", err, out)
+			}
+		})
+	}
+}
+
+// TestGoPrepStopsOnPlanCheckFinding checks that Go prep, in the rendered Go
+// script and in the root script, runs the plan.md check before any write: an
+// IE item above the line stops a real prep and a dry run, and neither changes
+// the repository or prints a release command.
+func TestGoPrepStopsOnPlanCheckFinding(t *testing.T) {
+	t.Parallel()
+	root := repoRoot(t)
+	changelog := "# Changelog\n\n| Version | Summary |\n|---------|---------|\n| Unreleased | |\n"
+	const want = "    plan.md:13: IE2 is above Highest IE number used: 1; raise that line to the highest IE number\n"
+	for name, path := range map[string]string{"root Go": "build.sh", "Go": "internal/canon/assets/overlays/code/stacks/go/build.sh.tmpl"} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			dir := t.TempDir()
+			writeBuildFixture(t, filepath.Join(dir, "build.sh"), mustRead(t, filepath.Join(root, path)), 0o755)
+			writeBuildFixture(t, filepath.Join(dir, "CHANGELOG.md"), []byte(changelog), 0o644)
+			writeBuildFixture(t, filepath.Join(dir, "plan.md"), []byte(planHead(1)+"- IE2: Two.\n"), 0o644)
+			writeBuildFixture(t, filepath.Join(dir, "go.mod"), []byte("module example.com/widget\n\ngo 1.27.0\n"), 0o644)
+			gitFixture(t, dir, "init", "-q")
+			gitFixture(t, dir, "add", "-A")
+			gitFixture(t, dir, "-c", "user.email=fixture@example.invalid", "-c", "user.name=Fixture", "commit", "-qm", "fixture")
+			before := string(gitFixtureOutput(t, dir, "status", "--porcelain"))
+			for _, args := range [][]string{{"prep", "--dry-run", "v1.0.0", "Fix docs"}, {"prep", "v1.0.0", "Fix docs"}} {
+				out, err := run(t, dir, "", append([]string{"./build.sh"}, args...)...)
+				if err == nil {
+					t.Fatalf("%v passed with an IE item above the line:\n%s", args, out)
+				}
+				if !strings.Contains(out, want) || !strings.Contains(out, planCheckOneFinding) {
+					t.Fatalf("%v output omits the plan.md finding:\n%s", args, out)
+				}
+				if strings.Contains(out, "./build.sh v1.0.0") {
+					t.Fatalf("%v reported a release command after the finding:\n%s", args, out)
+				}
+				if after := string(gitFixtureOutput(t, dir, "status", "--porcelain")); after != before {
+					t.Fatalf("%v changed the repository: before=%q after=%q", args, before, after)
+				}
+			}
+			writeBuildFixture(t, filepath.Join(dir, "plan.md"), []byte(planHead(2)+"- IE2: Two.\n"), 0o644)
+			out, _ := run(t, dir, "", "./build.sh", "prep", "--dry-run", "v1.0.0", "Fix docs")
+			if !strings.Contains(out, planCheckPassLine+"\n") {
+				t.Fatalf("prep did not pass the plan.md check on a conforming plan.md:\n%s", out)
 			}
 		})
 	}

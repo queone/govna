@@ -3,6 +3,7 @@
 | Version | Summary |
 |---------|---------|
 | Unreleased | |
+| 0.100.0 | AC126 plan.md records its highest IE number; build stops reuse; canon 0.136 |
 | 0.99.0 | AC127 Go build passes in the Codex sandbox; review-rules note; canon 0.135 |
 | 0.98.0 | AC125 Line limit drops to 110; apply never wraps into a fence; canon 0.134 |
 | 0.97.0 | AC124 Chat-only reply rules leave canon; plan ideas; canon 0.133 |

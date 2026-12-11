@@ -1538,7 +1538,7 @@ func buildAC(report Report, path string, validation validationOutcome) string {
 	if len(layout) > 0 {
 		b.WriteString("### plan.md layout to conform\n\n")
 		for _, f := range layout {
-			fmt.Fprintf(&b, "- `%s` — bring it to the layout in the cycle document's `## Notes`: lines within 110 characters, IE items under `### Deferred` or `### Open`, one blank line between items%s; keep every word and each item's order. The file otherwise stays the repository's own (`%s`).\n", f.Path, layoutDirection(report), f.Classification)
+			fmt.Fprintf(&b, "- `%s` — bring it to the layout in the cycle document's `## Notes`: lines within 110 characters, one `Highest IE number used` line above `### Deferred`, IE items under `### Deferred` or `### Open`, one blank line between items%s; keep every word and each item's order, apart from an added line and a renumbered label. Set an added line's number to the highest IE number in the file or in `git log --all -m -p -- %s`. Give the later item of each duplicate IE number a new number, one above that line's number, and raise the line to it. The file otherwise stays the repository's own (`%s`).\n", f.Path, layoutDirection(report), f.Path, f.Classification)
 		}
 		b.WriteString("\n")
 	}
@@ -1693,7 +1693,7 @@ func buildAC(report Report, path string, validation validationOutcome) string {
 		writeAT(&b, &at, "Verify `%s` keeps every non-blank line in order (`diff <(git show HEAD:%s | tr -d '\\r' | grep -v '^$') <(tr -d '\\r' <%s | grep -v '^$')` prints nothing) and has exactly one blank line between each pair of adjacent IE items (`%s %s` exits `0`).", f.Path, f.Path, f.Path, ideaSpacingCheck, f.Path)
 	}
 	for _, f := range layout {
-		writeAT(&b, &at, "Verify `%s` keeps every word of `git show HEAD:%s` in order%s, passes the plan.md check (the repository command's `==> Check plan.md line width and layout` step prints `plan.md lines fit and its IE items sit under ### Deferred or ### Open.`), and has exactly one blank line between each pair of adjacent IE items (`%s %s` exits `0`).", f.Path, f.Path, layoutWordsNote(report), ideaSpacingCheck, f.Path)
+		writeAT(&b, &at, "Verify `%s` keeps every word of `git show HEAD:%s` in order%s, apart from an added `Highest IE number used` line and each renumbered duplicate IE label, passes the plan.md check (the repository command's `==> Check plan.md line width and layout` step prints `plan.md lines fit and its IE items sit under ### Deferred or ### Open.`), and has exactly one blank line between each pair of adjacent IE items (`%s %s` exits `0`).", f.Path, f.Path, layoutWordsNote(report), ideaSpacingCheck, f.Path)
 	}
 	for _, f := range retiredFiles {
 		writeAT(&b, &at, "Verify `%s` no longer exists.", f.Path)
@@ -1754,8 +1754,12 @@ func layoutWordsNote(report Report) string {
 }
 
 // ideaSpacingCheck is the awk program that exits 0 only when exactly one
-// blank line separates each pair of adjacent plan.md IE items.
-const ideaSpacingCheck = `awk '{ sub(/\r$/, "") } /^- IE[0-9]+: / { if (item && blanks != 1) bad = 1; item = 1; blanks = 0; next } /^$/ { if (item) blanks++; next } /^[ \t]/ { if (item && !blanks) next } { item = 0; blanks = 0 } END { exit bad }'`
+// blank line separates each pair of adjacent plan.md IE items. No line in
+// fenced code is an IE item: a fence line is a run of three or more backticks
+// or tildes, and only a bare run of the same mark, as long or longer, closes
+// its block. The program writes a backtick as \140, so the command stays
+// inside one Markdown code span.
+const ideaSpacingCheck = `awk 'function fence(s,   c, n, r) { sub(/^[ \t]*/, "", s); c = substr(s, 1, 1); if (c != "\140" && c != "~") return 0; n = 0; while (substr(s, n + 1, 1) == c) n++; if (n < 3) return 0; r = substr(s, n + 1); sub(/[ \t]+$/, "", r); if (c == "\140" && index(r, "\140")) return 0; fc = c; fn = n; fi = (r != ""); return 1 } { sub(/\r$/, "") } fence($0) { if (oc == "") { oc = fc; on = fn } else if (fc == oc && fn >= on && !fi) oc = ""; item = 0; blanks = 0; next } oc != "" { next } /^- IE[0-9]+: / { if (item && blanks != 1) bad = 1; item = 1; blanks = 0; next } /^$/ { if (item) blanks++; next } /^[ \t]/ { if (item && !blanks) next } { item = 0; blanks = 0 } END { exit bad }'`
 
 func writeAuditReview(b *strings.Builder, stack string, withChildren, forcedUtilities bool, groups ...[]FileResult) {
 	b.WriteString("### Audit Review\n\n")
