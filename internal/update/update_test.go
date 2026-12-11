@@ -15,22 +15,45 @@ const testModule = "github.com/queone/govna"
 
 var start = time.Date(2026, 10, 29, 12, 0, 0, 0, time.UTC)
 
-// proxy serves @latest replies and counts requests.
+// proxy serves @latest replies and counts requests. It answers in memory,
+// through its client, so the tests open no listening socket and pass where a
+// sandbox blocks one.
 type proxy struct {
-	server   *httptest.Server
+	url      string
+	client   *http.Client
 	requests atomic.Int32
 	lastPath atomic.Value
 }
 
+// roundTrip answers one request in place of a network round trip.
+type roundTrip func(*http.Request) (*http.Response, error)
+
+// RoundTrip implements http.RoundTripper.
+func (f roundTrip) RoundTrip(r *http.Request) (*http.Response, error) { return f(r) }
+
 func newProxy(t *testing.T, handler func(w http.ResponseWriter)) *proxy {
 	t.Helper()
-	p := &proxy{}
-	p.server = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	p := &proxy{url: "http://proxy.test"}
+	p.client = &http.Client{Transport: roundTrip(func(r *http.Request) (*http.Response, error) {
+		if !strings.HasPrefix(r.URL.String(), p.url+"/") {
+			t.Errorf("request went to %s, want the fake proxy %s", r.URL, p.url)
+		}
 		p.requests.Add(1)
 		p.lastPath.Store(r.URL.Path)
-		handler(w)
-	}))
-	t.Cleanup(p.server.Close)
+		recorder := httptest.NewRecorder()
+		done := make(chan struct{})
+		go func() {
+			defer close(done)
+			handler(recorder)
+		}()
+		// Like a real transport, stop waiting when the request's deadline passes.
+		select {
+		case <-done:
+			return recorder.Result(), nil
+		case <-r.Context().Done():
+			return nil, r.Context().Err()
+		}
+	})}
 	return p
 }
 
@@ -53,7 +76,8 @@ func options(t *testing.T, p *proxy, now *time.Time) Options {
 		Module:    testModule,
 		Current:   "v0.46.0",
 		CacheFile: filepath.Join(t.TempDir(), "cache", "govna", "update-check"),
-		Proxy:     p.server.URL,
+		Proxy:     p.url,
+		Client:    p.client,
 		Now:       func() time.Time { return *now },
 		LookupEnv: noEnv,
 	}
@@ -269,7 +293,7 @@ func TestCheckUsesFirstGOPROXYEntry(t *testing.T) {
 	now := start
 	o := options(t, p, &now)
 	o.Proxy = ""
-	o.LookupEnv = envOf(map[string]string{"GOPROXY": p.server.URL + "/,direct"})
+	o.LookupEnv = envOf(map[string]string{"GOPROXY": p.url + "/,direct"})
 	r, err := Check(o)
 	if err != nil {
 		t.Fatal(err)

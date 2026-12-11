@@ -24,9 +24,15 @@ import (
 // TestMain hides global and system Git config from every test, so a release
 // sees default settings such as an unset push.autoSetupRemote. The tests run
 // in parallel, so each cannot set this for itself.
+// It also drops an outer CODEX_SANDBOX, so a test run inside the Codex sandbox
+// builds each fixture as an ordinary build unless a case sets the marker.
 // bash5 is the first Bash on PATH, which must be version 5 or later because
 // every build script stops on an older Bash.
 var bash5 string
+
+// insideSandbox records that the test run itself started inside the Codex
+// macOS sandbox, which blocks some real toolchain commands.
+var insideSandbox bool
 
 func TestMain(m *testing.M) {
 	if path, err := exec.LookPath("bash"); err == nil {
@@ -46,6 +52,11 @@ func TestMain(m *testing.M) {
 			os.Exit(1)
 		}
 	}
+	insideSandbox = os.Getenv(sandboxMarker) == "seatbelt"
+	if err := os.Unsetenv(sandboxMarker); err != nil {
+		fmt.Fprintf(os.Stderr, "buildtest: unset %s: %v\n", sandboxMarker, err)
+		os.Exit(1)
+	}
 	os.Exit(m.Run())
 }
 
@@ -60,7 +71,7 @@ func run(t *testing.T, dir string, input string, args ...string) (string, error)
 	cmd := exec.Command(bash5, args...)
 	cmd.Dir = dir
 	cmd.Stdin = strings.NewReader(input)
-	cmd.Env = append(os.Environ(), "NO_COLOR=1", "TERM=dumb")
+	cmd.Env = append(environWithout(sandboxMarker), "NO_COLOR=1", "TERM=dumb")
 	out, err := cmd.CombinedOutput()
 	return string(out), err
 }
@@ -103,6 +114,36 @@ func TestSupportedProfileCommandParity(t *testing.T) {
 				{claim: "Skip only the approval prompt under `--yes`.", implementation: "printf '%s\\n' 'y (--yes)'", regression: "TestGoReleaseYesSkipsOnlyThePrompt"},
 				{claim: "Refuse a release from a detached `HEAD` before the approval prompt in every stack.", implementation: "_rel_refuse_detached_head || return 1", regression: "TestDetachedHeadReleaseIsRefused"},
 				{claim: "Push the branch with `git push -u origin HEAD` when it has no upstream.", implementation: "_rel_push_branch_args=(push -u origin HEAD)", regression: "TestFirstReleaseWithoutCommitsSetsUpstream"},
+				{claim: "Skip `go install` for the pinned staticcheck when `$(go env GOPATH)/bin/staticcheck` is that pin, built by the active Go version, and starts.", implementation: `if _staticcheck_is_pinned "$_staticcheck_path"; then`, regression: "TestGoBuildSkipsInstalledPinnedStaticcheck"},
+				{claim: "Read the installed staticcheck's package path, module version, replacement, and Go version from `go version -m`.", implementation: `info=$(go version -m "$path" 2>/dev/null) || return 1`, regression: "TestGoBuildSkipsInstalledPinnedStaticcheck"},
+				{claim: "Compare that Go version with the one `go env GOVERSION` prints.", implementation: `go_version=$(go env GOVERSION 2>/dev/null) || return 1`, regression: "TestGoBuildSkipsInstalledPinnedStaticcheck"},
+				{claim: "Treat a replaced module or a `(devel)` module version as not the pin.", implementation: `$2 == "=>" { if (last == "mod") replaced = 1; next }`, regression: "TestGoBuildSkipsInstalledPinnedStaticcheck"},
+				{claim: "Treat a staticcheck whose `-version` call fails as not installed.", implementation: `"$path" -version >/dev/null 2>&1 || return 1`, regression: "TestGoBuildSkipsInstalledPinnedStaticcheck"},
+				{claim: "Print `already installed: <pin>` in place of `installing: <pin>` when the build skips that install.", implementation: "already installed: %s", regression: "TestGoBuildSkipsInstalledPinnedStaticcheck"},
+				{claim: "Install command binaries into `$(go env GOPATH)/bin`, except in a build under the Codex sandbox marker.", implementation: `install_dir="$bin_dir"`, regression: "TestGoBuildUnderSandboxMarkerInstallsIntoTemporaryFolder"},
+				{claim: "Treat `CODEX_SANDBOX=seatbelt` as the Codex sandbox marker in full and targeted builds.", implementation: `if [ "${CODEX_SANDBOX:-}" = seatbelt ]; then`, regression: "TestGoBuildIgnoresOtherSandboxMarkerValues"},
+				{claim: "Ignore the marker in a `--markdown` build, a build with no Go package, prep, and release.", implementation: `if [ "${CODEX_SANDBOX:-}" = seatbelt ]; then`, regression: "TestGoReleaseCompilesEachUtilityOnceBeforeInstall"},
+				{claim: "Print the step heading `" + sandboxHeading + "` under the marker, before the first Go command.", implementation: sandboxHeading, regression: "TestGoBuildUnderSandboxMarkerInstallsIntoTemporaryFolder"},
+				{claim: "Keep each inherited cache folder that the build can write to under the marker.", implementation: `if ! _sandbox_cache_writable "$go_cache"; then`, regression: "TestGoBuildUnderSandboxMarkerKeepsWritableCaches"},
+				{claim: "Take the inherited Go build cache from `go env GOCACHE`.", implementation: `go_cache=$(go env GOCACHE 2>/dev/null) || go_cache=''`, regression: "TestGoBuildUnderSandboxMarkerKeepsWritableCaches"},
+				{claim: "Take the inherited staticcheck cache from `STATICCHECK_CACHE`, or from `$HOME/Library/Caches/staticcheck` when that variable is unset or empty.", implementation: `static_cache="${HOME:-}/Library/Caches/staticcheck"`, regression: "TestGoBuildUnderSandboxMarkerKeepsWritableCaches"},
+				{claim: "Export `GOCACHE` or `STATICCHECK_CACHE` as a folder inside the build's temporary folder for each cache that the build cannot write to.", implementation: `export STATICCHECK_CACHE="$static_cache"`, regression: "TestGoBuildUnderSandboxMarkerInstallsIntoTemporaryFolder"},
+				{claim: "Treat a cache folder as writable only when every step of the build's probe succeeds.", implementation: `_sandbox_cache_writable() { # $1=dir`, regression: "TestGoBuildUnderSandboxMarkerKeepsWritableCaches"},
+				{claim: "Create an absent cache folder as the first probe step.", implementation: `mkdir -p -- "$dir" 2>/dev/null || return 1`, regression: "TestGoBuildUnderSandboxMarkerKeepsWritableCaches"},
+				{claim: "Create a uniquely named subfolder with one file in the cache folder as the next probe step.", implementation: `mktemp -d "$dir/.govna-probe.XXXXXX"`, regression: "TestGoBuildUnderSandboxMarkerKeepsWritableCaches"},
+				{claim: "Remove that subfolder as the last probe step.", implementation: `rm -rf -- "$_build_probe_dir" 2>/dev/null || rc=1`, regression: "TestGoBuildUnderSandboxMarkerKeepsWritableCaches"},
+				{claim: "Treat a cache value that is not an absolute path as not writable.", implementation: `case "$dir" in /*) ;; *) return 1 ;; esac`, regression: "TestGoBuildUnderSandboxMarkerKeepsWritableCaches"},
+				{claim: "Print nothing from a cache probe.", implementation: `{ : >"$_build_probe_dir/probe"; } 2>/dev/null || rc=1`, regression: "TestGoBuildUnderSandboxMarkerKeepsWritableCaches"},
+				{claim: "Remove a leftover cache probe on every handled exit.", implementation: `! rm -rf -- "$_build_probe_dir"; then`, regression: "TestGoBuildSignalsTerminateAndCleanOwnedArtifacts"},
+				{claim: "Print `Go build cache: <path>` and `staticcheck cache: <path>` under the heading, with the folder each one uses.", implementation: "staticcheck cache: %s", regression: "TestGoBuildUnderSandboxMarkerInstallsIntoTemporaryFolder"},
+				{claim: "Install a missing staticcheck under the marker with `GOBIN` set to a folder inside the temporary folder.", implementation: `export GOBIN="$tools_dir"`, regression: "TestGoBuildUnderSandboxMarkerInstallsMissingStaticcheckInTemporaryFolder"},
+				{claim: "Run that staticcheck from that folder.", implementation: `_staticcheck_path="$tools_dir/staticcheck$ext"`, regression: "TestGoBuildUnderSandboxMarkerInstallsMissingStaticcheckInTemporaryFolder"},
+				{claim: "Print `" + sandboxStaticcheckLine + "` when that install fails.", implementation: sandboxStaticcheckLine, regression: "TestGoBuildUnderSandboxMarkerInstallsMissingStaticcheckInTemporaryFolder"},
+				{claim: "Install each validated utility under the marker into a folder inside the temporary folder, with the same atomic step.", implementation: `install_dir="$_build_owned_dir/installed"`, regression: "TestGoBuildUnderSandboxMarkerInstallsIntoTemporaryFolder"},
+				{claim: "Apply the absent-or-regular-file destination check to that folder under the marker.", implementation: `output_path="$install_dir/$target$ext"`, regression: "TestGoBuildUnderSandboxMarkerLeavesBinSymlink"},
+				{claim: "Print `not updated: <path>` in place of each `installed: <path>` line under the marker, where `<path>` is the utility's place in `$(go env GOPATH)/bin`.", implementation: "not updated: %s", regression: "TestGoBuildUnderSandboxMarkerInstallsIntoTemporaryFolder"},
+				{claim: "Print `" + sandboxClosingLine + "` after those lines.", implementation: sandboxClosingLine, regression: "TestGoBuildUnderSandboxMarkerInstallsIntoTemporaryFolder"},
+				{claim: "Leave `$(go env GOPATH)/bin` untouched under the marker, even when the build can write to it.", implementation: "# A sandboxed build never writes to the real bin folder.", regression: "TestGoBuildUnderSandboxMarkerKeepsWritableCaches"},
 			},
 		},
 		{
@@ -288,7 +329,7 @@ func TestRenderedGoBuildMatchesRoot(t *testing.T) {
 		t.Fatal(err)
 	}
 	b := mustRead(t, filepath.Join(root, "internal/canon/assets/overlays/code/stacks/go/build.sh.tmpl"))
-	for _, marker := range []string{"Validate compiled utility versions", "Install validated utilities", "Compile release utilities", "resulting paths differ from the planned transformations"} {
+	for _, marker := range []string{"Validate compiled utility versions", "Install validated utilities", "Compile release utilities", "resulting paths differ from the planned transformations", sandboxHeading} {
 		if !strings.Contains(string(a), marker) || !strings.Contains(string(b), marker) {
 			t.Fatalf("root/rendered Go build scripts lack shared marker %q", marker)
 		}
@@ -437,9 +478,12 @@ func TestRenderedGoHelperClosure(t *testing.T) {
 		"_release_temp_root",
 		"_release_validate_prepared",
 		"_run_git",
+		"_sandbox_build_setup",
+		"_sandbox_cache_writable",
 		"_scan_nested_fences",
 		"_shell_quote",
 		"_staticcheck_failure_hint",
+		"_staticcheck_is_pinned",
 		"_tmp_root",
 		"_trim",
 		"_utility_count_label",
@@ -916,14 +960,22 @@ func TestGoBuildSignalsTerminateAndCleanOwnedArtifacts(t *testing.T) {
 		phase      string
 		signal     syscall.Signal
 		exitStatus int
+		// marked runs the build under the Codex sandbox marker.
+		marked bool
 	}{
-		{"coverage", syscall.SIGHUP, 129},
-		{"version", syscall.SIGINT, 130},
-		{"install", syscall.SIGTERM, 143},
+		{"coverage", syscall.SIGHUP, 129, false},
+		{"version", syscall.SIGINT, 130, false},
+		{"install", syscall.SIGTERM, 143, false},
+		{"probe", syscall.SIGTERM, 143, true},
+		{"install", syscall.SIGINT, 130, true},
 	}
 	for scriptName, script := range scripts {
 		for _, interruption := range interruptions {
-			t.Run(scriptName+"_"+interruption.phase, func(t *testing.T) {
+			name := scriptName + "_" + interruption.phase
+			if interruption.marked {
+				name += "_marked"
+			}
+			t.Run(name, func(t *testing.T) {
 				dir := t.TempDir()
 				writeBuildFixture(t, filepath.Join(dir, "build.sh"), script, 0o755)
 				writeBuildFixture(t, filepath.Join(dir, "go.mod"), []byte("module example.com/widget\n\ngo 1.27.0\n"), 0o644)
@@ -952,6 +1004,7 @@ env)
   case "$2" in
   GOPATH) printf '%s\n' "$FAKE_GOPATH" ;;
   GOEXE) printf '\n' ;;
+  GOCACHE) printf '%s\n' "${GOCACHE:-}" ;;
   *) exit 2 ;;
   esac
   ;;
@@ -970,8 +1023,9 @@ tool)
   ;;
 install)
   [ "$2" = 'honnef.co/go/tools/cmd/staticcheck@v0.8.2' ]
-  printf '%s\n' '#!/bin/bash' 'exit 0' >"$FAKE_GOPATH/bin/staticcheck"
-  chmod 0755 "$FAKE_GOPATH/bin/staticcheck"
+  tools="${GOBIN:-$FAKE_GOPATH/bin}"
+  printf '%s\n' '#!/bin/bash' 'exit 0' >"$tools/staticcheck"
+  chmod 0755 "$tools/staticcheck"
   ;;
 build)
   output=''
@@ -1015,8 +1069,23 @@ if [ "${PAUSE_PHASE:-}" = install ]; then
 fi
 exec /bin/chmod "$@"
 `
+				// The fake rm pauses once, while the first cache probe still exists.
+				fakeRm := `#!/bin/bash
+if [ "${PAUSE_PHASE:-}" = probe ] && [ ! -e "$READY_FILE" ]; then
+  case "$*" in
+  *'.govna-probe.'*)
+    : >"$READY_FILE"
+    while :; do /bin/sleep 1; done
+    ;;
+  esac
+fi
+exec /bin/rm "$@"
+`
 				writeBuildFixture(t, filepath.Join(fakeBin, "go"), []byte(fakeGo), 0o755)
 				writeBuildFixture(t, filepath.Join(fakeBin, "chmod"), []byte(fakeChmod), 0o755)
+				writeBuildFixture(t, filepath.Join(fakeBin, "rm"), []byte(fakeRm), 0o755)
+				goCache := filepath.Join(dir, "caches", "go")
+				staticCache := filepath.Join(dir, "caches", "staticcheck")
 
 				cmd := exec.Command(bash5, "./build.sh", "widget")
 				cmd.Dir = dir
@@ -1030,6 +1099,9 @@ exec /bin/chmod "$@"
 					"TMPDIR="+tmpRoot,
 					"PATH="+fakeBin+":"+os.Getenv("PATH"),
 				)
+				if interruption.marked {
+					cmd.Env = append(cmd.Env, sandboxMarker+"=seatbelt", "GOCACHE="+goCache, "STATICCHECK_CACHE="+staticCache)
+				}
 				cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
 				var output bytes.Buffer
 				cmd.Stdout = &output
@@ -1076,10 +1148,16 @@ exec /bin/chmod "$@"
 				if exitErr.ExitCode() != interruption.exitStatus {
 					t.Fatalf("signal exit=%d, want %d:\n%s", exitErr.ExitCode(), interruption.exitStatus, output.String())
 				}
-				if strings.Contains(output.String(), "installed:") {
+				if strings.Contains(output.String(), "installed:") || strings.Contains(output.String(), "not updated:") {
 					t.Fatalf("build continued through installation after signal:\n%s", output.String())
 				}
 				assertNoGoBuildArtifacts(t, tmpRoot, gopath)
+				if interruption.marked {
+					assertNoCacheProbe(t, goCache, staticCache)
+					if leftovers, err := os.ReadDir(tmpRoot); err != nil || len(leftovers) != 0 {
+						t.Fatalf("marked build left its temporary folder after signal: %v %v", leftovers, err)
+					}
+				}
 			})
 		}
 	}
@@ -1210,6 +1288,11 @@ func TestRenderedGoPrepDryRunValidatesEveryUtility(t *testing.T) {
 	}
 	if string(before) != string(after) {
 		t.Fatalf("prep dry-run changed fixture: before=%q after=%q", before, after)
+	}
+	// Prep ignores the Codex sandbox marker.
+	marked, markedErr := run(t, dir, "", "-c", `export `+sandboxMarker+`=seatbelt; exec ./build.sh "$@"`, "fixture", "prep", "v3.0.0", "AC14 fixture", "--dry-run")
+	if markedErr != nil || marked != out {
+		t.Fatalf("prep dry-run under the sandbox marker differs: %v\nunmarked:\n%s\nmarked:\n%s", markedErr, out, marked)
 	}
 }
 
@@ -2482,9 +2565,12 @@ exit "$rc"
 `
 	cmd := exec.Command(bash5, "-c", command)
 	cmd.Dir = dir
+	// Release ignores the Codex sandbox marker, so its install lands in the bin
+	// folder with the marker set.
 	cmd.Env = append(os.Environ(),
 		"NO_COLOR=1",
 		"TERM=dumb",
+		sandboxMarker+"=seatbelt",
 		"FAKE_TRACE="+trace,
 		"FAKE_GOPATH="+gopath,
 		"FAKE_REVISION="+revision,
@@ -4050,6 +4136,9 @@ func TestPrepWithoutCommits(t *testing.T) {
 				if _, err := exec.LookPath("swift"); err != nil {
 					t.Skip("Swift prep needs the swift toolchain")
 				}
+				if insideSandbox {
+					t.Skip("the Codex sandbox blocks the real swift package command")
+				}
 			}
 			dir := t.TempDir()
 			prepareUnbornReleaseFixture(t, p.config, dir, "", "")
@@ -4126,12 +4215,64 @@ func bashVersion(t *testing.T, path string) string {
 	return string(out)
 }
 
+// fakeStaticcheckScript is the fake staticcheck that the fake go installs and
+// that a test places in the bin folder as an already installed command. With
+// FAKE_CACHE_CHECK=1 it fails when it cannot write its cache folder.
+const fakeStaticcheckScript = `#!/bin/bash
+if [ "${1:-}" = -version ]; then
+  [ "${FAKE_STATICCHECK_BROKEN:-}" != 1 ] || exit 1
+  printf 'staticcheck 2026.2.2 (0.8.2)\n'
+  exit 0
+fi
+printf 'staticcheck %s\n' "$*" >>"$FAKE_TRACE"
+printf '%s\n' "${GOTOOLCHAIN:-}" >>"$FAKE_TRACE.toolchain"
+printf 'staticcheck\t%s\t%s\t%s\n' "${GOCACHE:-}" "${STATICCHECK_CACHE:-}" "${GOBIN:-}" >>"$FAKE_TRACE.env"
+if [ "${FAKE_CACHE_CHECK:-}" = 1 ]; then
+  cache="${STATICCHECK_CACHE:-$HOME/Library/Caches/staticcheck}"
+  if ! { mkdir -p "$cache" && : >"$cache/.fake-write" && rm -f "$cache/.fake-write"; } 2>/dev/null; then
+    printf 'fake staticcheck: cannot write the cache %s\n' "$cache"
+    exit 7
+  fi
+fi
+case "${FAKE_STATICCHECK_FAIL:-}" in
+export)
+  printf '%s\n' '-: # math/bits' 'error in importing "math/bits" (cannot decode "math/bits", export data version 5 is greater than maximum supported version 4); please report an issue'
+  exit 1
+  ;;
+issue)
+  printf '%s\n' 'cmd/alpha/main.go:3:7: const programVersion is unused (U1000)'
+  exit 1
+  ;;
+esac
+exit 0
+`
+
 // fakeGoScript is the fake go toolchain shared by the rendered Go build tests.
+// It records each call's cache and bin variables in $FAKE_TRACE.env. With
+// FAKE_CACHE_CHECK=1, a call that uses the build cache fails when it cannot
+// write that folder.
 const fakeGoScript = `#!/bin/bash
 set -euo pipefail
 printf '%s\n' "$*" >>"$FAKE_TRACE"
 printf '%s\n' "${GOTOOLCHAIN:-}" >>"$FAKE_TRACE.toolchain"
+printf '%s\t%s\t%s\t%s\n' "$1" "${GOCACHE:-}" "${STATICCHECK_CACHE:-}" "${GOBIN:-}" >>"$FAKE_TRACE.env"
+need_cache() {
+  [ "${FAKE_CACHE_CHECK:-}" = 1 ] || return 0
+  local cache="${GOCACHE:-$FAKE_GOPATH/default-go-cache}"
+  if ! { mkdir -p "$cache" && : >"$cache/.fake-write" && rm -f "$cache/.fake-write"; } 2>/dev/null; then
+    printf 'fake go: cannot write the build cache %s\n' "$cache" >&2
+    exit 7
+  fi
+}
 case "$1" in
+vet|test|build|install) need_cache ;;
+esac
+case "$1" in
+version)
+  # Like go version -m, print the build information a test supplies.
+  [ "${2:-}" = -m ] && [ -n "${FAKE_STATICCHECK_INFO:-}" ] || exit 2
+  printf '%s\n' "$FAKE_STATICCHECK_INFO"
+  ;;
 list)
   # Like go list -m, list every workspace module while go.work is active.
   printf '%s\n' 'example.com/widget'
@@ -4143,6 +4284,8 @@ env)
   case "$2" in
   GOPATH) printf '%s\n' "$FAKE_GOPATH" ;;
   GOEXE) printf '\n' ;;
+  GOCACHE) printf '%s\n' "${GOCACHE:-$FAKE_GOPATH/default-go-cache}" ;;
+  GOVERSION) printf '%s\n' "${FAKE_GOVERSION:-go1.27.0}" ;;
   *) exit 2 ;;
   esac
   ;;
@@ -4179,24 +4322,16 @@ tool)
   ;;
 install)
   [ "$2" = 'honnef.co/go/tools/cmd/staticcheck@v0.8.2' ]
-  mkdir -p "$FAKE_GOPATH/bin"
-  cat >"$FAKE_GOPATH/bin/staticcheck" <<'STATICCHECK'
-#!/bin/bash
-printf 'staticcheck %s\n' "$*" >>"$FAKE_TRACE"
-printf '%s\n' "${GOTOOLCHAIN:-}" >>"$FAKE_TRACE.toolchain"
-case "${FAKE_STATICCHECK_FAIL:-}" in
-export)
-  printf '%s\n' '-: # math/bits' 'error in importing "math/bits" (cannot decode "math/bits", export data version 5 is greater than maximum supported version 4); please report an issue'
-  exit 1
-  ;;
-issue)
-  printf '%s\n' 'cmd/alpha/main.go:3:7: const programVersion is unused (U1000)'
-  exit 1
-  ;;
-esac
-exit 0
-STATICCHECK
-  chmod +x "$FAKE_GOPATH/bin/staticcheck"
+  if [ "${FAKE_INSTALL_FAIL:-}" = 1 ]; then
+    printf 'injected install failure: no network\n' >&2
+    exit 9
+  fi
+  # Like go install, write to GOBIN when it is set.
+  tools="${GOBIN:-$FAKE_GOPATH/bin}"
+  mkdir -p "$tools"
+  cat >"$tools/staticcheck" <<'STATICCHECK'
+` + fakeStaticcheckScript + `STATICCHECK
+  chmod +x "$tools/staticcheck"
   ;;
 build)
   output=''
@@ -5748,5 +5883,689 @@ func TestNoDocumentPromisesBash32(t *testing.T) {
 		if match := promise.FindString(text); match != "" {
 			t.Errorf("%s still promises %q", name, match)
 		}
+	}
+}
+
+// The Codex sandbox marker and the lines that a Go build prints under it. Codex
+// sets the marker to seatbelt inside its macOS sandbox.
+const (
+	sandboxMarker          = "CODEX_SANDBOX"
+	sandboxHeading         = "==> Codex sandbox: command installs use this build's temporary folder"
+	sandboxStaticcheckLine = "Codex sandbox: run ./build.sh outside the sandbox once to install staticcheck."
+	sandboxClosingLine     = "Codex sandbox: installed commands were not updated; run ./build.sh outside the sandbox to install."
+	staticcheckPin         = "honnef.co/go/tools/cmd/staticcheck@v0.8.2"
+	// pinnedStaticcheckInfo is what go version -m prints for the pinned
+	// staticcheck built by the fake toolchain's Go version.
+	pinnedStaticcheckInfo = "staticcheck: go1.27.0\n\tpath\thonnef.co/go/tools/cmd/staticcheck\n\tmod\thonnef.co/go/tools\tv0.8.2\th1:fake=\n\tbuild\t-buildmode=exe"
+)
+
+// sandboxCacheLines matches the two cache lines of a build under the marker.
+var sandboxCacheLines = regexp.MustCompile(`(?m)^    Go build cache: (.+)\n    staticcheck cache: (.+)\n`)
+
+// sandboxBuildFixture is a three-utility Go build fixture with a traced fake
+// toolchain. Its bin folder, home, temporary folder, and trace sit beside the
+// repository folder, so a test can make each one read-only on its own.
+type sandboxBuildFixture struct {
+	base, dir, binDir, tmpRoot, home, trace string
+	env                                     []string
+}
+
+// newSandboxBuildFixture writes the fixture for script. Its environment drops
+// the marker and every inherited cache and bin setting, so each case sets its
+// own.
+func newSandboxBuildFixture(t *testing.T, script []byte) *sandboxBuildFixture {
+	t.Helper()
+	base := t.TempDir()
+	f := &sandboxBuildFixture{
+		base:    base,
+		dir:     filepath.Join(base, "repo"),
+		binDir:  filepath.Join(base, "gopath", "bin"),
+		tmpRoot: filepath.Join(base, "tmp"),
+		home:    filepath.Join(base, "home"),
+		trace:   filepath.Join(base, "go.trace"),
+	}
+	writeBuildFixture(t, filepath.Join(f.dir, "build.sh"), script, 0o755)
+	writeBuildFixture(t, filepath.Join(f.dir, "go.mod"), []byte("module example.com/widget\n\ngo 1.27.0\n"), 0o644)
+	for utility, version := range map[string]string{"alpha": "1.0.0", "widget": "1.2.3", "zeta": "2.0.0"} {
+		writeBuildFixture(t, filepath.Join(f.dir, "cmd", utility, "main.go"), []byte("package main\n\nconst programVersion = \""+version+"\"\n\nfunc main() {}\n"), 0o644)
+	}
+	writeBuildFixture(t, filepath.Join(f.dir, "internal/domain/domain.go"), []byte("package domain\n"), 0o644)
+	fakeBin := filepath.Join(base, "fakebin")
+	writeBuildFixture(t, filepath.Join(fakeBin, "go"), []byte(fakeGoScript), 0o755)
+	writeBuildFixture(t, filepath.Join(fakeBin, "mv"), []byte("#!/bin/bash\nprintf 'mv %s\\n' \"$*\" >>\"$FAKE_TRACE\"\nexec /bin/mv \"$@\"\n"), 0o755)
+	for _, path := range []string{f.binDir, f.tmpRoot, f.home} {
+		if err := os.MkdirAll(path, 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	f.env = append(environWithout(sandboxMarker, "GOCACHE", "STATICCHECK_CACHE", "GOBIN", "GOFLAGS", "HOME", "TMPDIR", "PATH"),
+		"NO_COLOR=1",
+		"TERM=dumb",
+		"GOVNA_FORCE_TTY=0",
+		"FAKE_CACHE_CHECK=1",
+		"FAKE_GOPATH="+filepath.Dir(f.binDir),
+		"FAKE_TRACE="+f.trace,
+		"TMPDIR="+f.tmpRoot,
+		"HOME="+f.home,
+		"PATH="+fakeBin+":"+os.Getenv("PATH"),
+	)
+	return f
+}
+
+// build runs the fixture's build with extra environment entries and
+// arguments, after it removes the traces of an earlier run.
+func (f *sandboxBuildFixture) build(t *testing.T, extraEnv []string, args ...string) (string, error) {
+	t.Helper()
+	for _, path := range []string{f.trace, f.trace + ".env", f.trace + ".toolchain"} {
+		if err := os.Remove(path); err != nil && !os.IsNotExist(err) {
+			t.Fatal(err)
+		}
+	}
+	cmd := exec.Command(bash5, append([]string{"./build.sh"}, args...)...)
+	cmd.Dir = f.dir
+	cmd.Env = append(append([]string{}, f.env...), extraEnv...)
+	out, err := cmd.CombinedOutput()
+	return string(out), err
+}
+
+// installStaticcheck places the fake staticcheck in the bin folder and returns
+// the environment entry that makes go version -m print info for it.
+func (f *sandboxBuildFixture) installStaticcheck(t *testing.T, info string) string {
+	t.Helper()
+	writeBuildFixture(t, filepath.Join(f.binDir, "staticcheck"), []byte(fakeStaticcheckScript), 0o755)
+	return "FAKE_STATICCHECK_INFO=" + info
+}
+
+// writableCaches returns environment entries for a Go build cache and a
+// staticcheck cache that the build can create and write.
+func (f *sandboxBuildFixture) writableCaches() (string, string, []string) {
+	goCache := filepath.Join(f.base, "caches", "go")
+	staticCache := filepath.Join(f.base, "caches", "staticcheck")
+	return goCache, staticCache, []string{"GOCACHE=" + goCache, "STATICCHECK_CACHE=" + staticCache}
+}
+
+// traceText returns the command trace of the last build.
+func (f *sandboxBuildFixture) traceText(t *testing.T) string {
+	t.Helper()
+	data, err := os.ReadFile(f.trace)
+	if err != nil && !os.IsNotExist(err) {
+		t.Fatal(err)
+	}
+	return string(data)
+}
+
+// tracedCommand reports whether the last build ran the traced command line.
+func (f *sandboxBuildFixture) tracedCommand(t *testing.T, command string) bool {
+	t.Helper()
+	return slices.Contains(strings.Split(f.traceText(t), "\n"), command)
+}
+
+// envRows returns one row for each traced go or staticcheck call of the last
+// build: the command, then the GOCACHE, STATICCHECK_CACHE, and GOBIN it saw.
+func (f *sandboxBuildFixture) envRows(t *testing.T) [][]string {
+	t.Helper()
+	rows := [][]string{}
+	for line := range strings.SplitSeq(strings.TrimSuffix(string(mustRead(t, f.trace+".env")), "\n"), "\n") {
+		row := strings.Split(line, "\t")
+		if len(row) != 4 {
+			t.Fatalf("environment trace row has %d fields, want 4: %q", len(row), line)
+		}
+		rows = append(rows, row)
+	}
+	return rows
+}
+
+// binNames returns the sorted names in the bin folder, joined with commas.
+func (f *sandboxBuildFixture) binNames(t *testing.T) string {
+	t.Helper()
+	entries, err := os.ReadDir(f.binDir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	names := []string{}
+	for _, entry := range entries {
+		names = append(names, entry.Name())
+	}
+	return strings.Join(names, ",")
+}
+
+// inOwnedTemp reports whether path is the named folder inside a build's own
+// temporary folder under the fixture's TMPDIR.
+func (f *sandboxBuildFixture) inOwnedTemp(path, name string) bool {
+	return filepath.Base(path) == name && filepath.Dir(filepath.Dir(path)) == f.tmpRoot &&
+		strings.HasPrefix(filepath.Base(filepath.Dir(path)), "govna-go-build.")
+}
+
+// sandboxCaches returns the Go build cache and the staticcheck cache that a
+// build under the marker printed below its step heading.
+func sandboxCaches(t *testing.T, out string) (string, string) {
+	t.Helper()
+	match := sandboxCacheLines.FindStringSubmatch(out)
+	if match == nil || !strings.Contains(out, sandboxHeading+"\n    Go build cache: ") {
+		t.Fatalf("build output omits the sandbox heading with both cache lines:\n%s", out)
+	}
+	return match[1], match[2]
+}
+
+// goBuildScripts returns the root Go build script and the rendered one.
+func goBuildScripts(t *testing.T) map[string][]byte {
+	t.Helper()
+	root := repoRoot(t)
+	return map[string][]byte{
+		"root":     mustRead(t, filepath.Join(root, "build.sh")),
+		"rendered": mustRead(t, filepath.Join(root, "internal/canon/assets/overlays/code/stacks/go/build.sh.tmpl")),
+	}
+}
+
+// lockDir creates path and makes it read-only until the test ends.
+func lockDir(t *testing.T, path string) {
+	t.Helper()
+	if err := os.MkdirAll(path, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chmod(path, 0o555); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.Chmod(path, 0o755) })
+}
+
+// skipWhenRoot skips a test that needs a read-only folder, which root can
+// still write to.
+func skipWhenRoot(t *testing.T) {
+	t.Helper()
+	if os.Geteuid() == 0 {
+		t.Skip("root can write to a read-only folder")
+	}
+}
+
+// assertNoCacheProbe fails when a cache folder still holds a writability probe.
+func assertNoCacheProbe(t *testing.T, dirs ...string) {
+	t.Helper()
+	for _, dir := range dirs {
+		probes, err := filepath.Glob(filepath.Join(dir, ".govna-probe.*"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(probes) != 0 {
+			t.Fatalf("cache probe remains: %v", probes)
+		}
+	}
+}
+
+// assertEmptyDir fails when dir holds any entry.
+func assertEmptyDir(t *testing.T, dir string) {
+	t.Helper()
+	entries, err := os.ReadDir(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(entries) != 0 {
+		t.Fatalf("%s is not empty: %v", dir, entries)
+	}
+}
+
+var sandboxFixtureUtilities = []string{"alpha", "widget", "zeta"}
+
+// TestGoBuildUnderSandboxMarkerInstallsIntoTemporaryFolder checks a build under
+// the marker whose inherited caches are read-only: it moves both caches and
+// every install into its own temporary folder and leaves the bin folder alone.
+func TestGoBuildUnderSandboxMarkerInstallsIntoTemporaryFolder(t *testing.T) {
+	t.Parallel()
+	skipWhenRoot(t)
+	for name, script := range goBuildScripts(t) {
+		t.Run(name, func(t *testing.T) {
+			f := newSandboxBuildFixture(t, script)
+			locked := filepath.Join(f.base, "locked")
+			lockDir(t, locked)
+			env := []string{
+				sandboxMarker + "=seatbelt",
+				"GOCACHE=" + filepath.Join(locked, "go"),
+				"STATICCHECK_CACHE=" + filepath.Join(locked, "staticcheck"),
+				f.installStaticcheck(t, pinnedStaticcheckInfo),
+			}
+			out, err := f.build(t, env)
+			if err != nil {
+				t.Fatalf("build under the marker: %v:\n%s", err, out)
+			}
+			goCache, staticCache := sandboxCaches(t, out)
+			if !f.inOwnedTemp(goCache, "go-cache") || !f.inOwnedTemp(staticCache, "staticcheck-cache") || filepath.Dir(goCache) != filepath.Dir(staticCache) {
+				t.Fatalf("cache lines do not name the build's temporary folder: %q %q", goCache, staticCache)
+			}
+			owned := filepath.Dir(goCache)
+			headingAt := strings.Index(out, sandboxHeading)
+			firstStepAt := strings.Index(out, "==> Check markdown for nested fence issues")
+			if firstStepAt < 0 || headingAt > firstStepAt {
+				t.Fatalf("sandbox heading does not precede the first build step:\n%s", out)
+			}
+			seen := map[string]bool{}
+			for _, row := range f.envRows(t) {
+				seen[row[0]] = true
+				if row[0] == "env" {
+					continue
+				}
+				if row[1] != goCache || row[2] != staticCache {
+					t.Errorf("%s saw GOCACHE=%q STATICCHECK_CACHE=%q, want the build's temporary folder", row[0], row[1], row[2])
+				}
+			}
+			for _, command := range []string{"vet", "test", "build", "staticcheck"} {
+				if !seen[command] {
+					t.Errorf("environment trace omits %s", command)
+				}
+			}
+			if !f.tracedCommand(t, "staticcheck ./...") || seen["install"] {
+				t.Fatalf("build did not run the installed staticcheck without go install:\n%s", f.traceText(t))
+			}
+			for _, utility := range sandboxFixtureUtilities {
+				if want := "    not updated: " + filepath.Join(f.binDir, utility) + "\n"; strings.Count(out, want) != 1 {
+					t.Errorf("build output does not hold %q once:\n%s", want, out)
+				}
+			}
+			if !strings.Contains(out, "    "+sandboxClosingLine+"\n") {
+				t.Errorf("build output omits the closing sandbox line:\n%s", out)
+			}
+			for line := range strings.SplitSeq(out, "\n") {
+				if strings.HasPrefix(strings.TrimLeft(line, " "), "installed:") {
+					t.Errorf("build under the marker printed %q", line)
+				}
+			}
+			moves := utilityInstallMoves(f.traceText(t))
+			if len(moves) != len(sandboxFixtureUtilities) {
+				t.Fatalf("install moves=%v", moves)
+			}
+			for _, utility := range sandboxFixtureUtilities {
+				move := moves[utility]
+				if move[1] != filepath.Join(owned, "installed", utility) || filepath.Dir(move[0]) != filepath.Join(owned, "installed") {
+					t.Errorf("%s was not installed inside the temporary folder: %v", utility, move)
+				}
+			}
+			if names := f.binNames(t); names != "staticcheck" {
+				t.Fatalf("bin folder holds %q, want only staticcheck", names)
+			}
+			assertEmptyDir(t, f.tmpRoot)
+		})
+		t.Run(name+" targeted", func(t *testing.T) {
+			f := newSandboxBuildFixture(t, script)
+			_, _, env := f.writableCaches()
+			env = append(env, sandboxMarker+"=seatbelt", f.installStaticcheck(t, pinnedStaticcheckInfo))
+			out, err := f.build(t, env, "zeta")
+			if err != nil {
+				t.Fatalf("targeted build under the marker: %v:\n%s", err, out)
+			}
+			if strings.Count(out, "not updated:") != 1 || !strings.Contains(out, "    not updated: "+filepath.Join(f.binDir, "zeta")+"\n") || !strings.Contains(out, "    "+sandboxClosingLine+"\n") {
+				t.Fatalf("targeted build did not report only its own utility:\n%s", out)
+			}
+			if !f.tracedCommand(t, "staticcheck ./cmd/zeta") {
+				t.Fatalf("targeted build did not run staticcheck on its target:\n%s", f.traceText(t))
+			}
+			if names := f.binNames(t); names != "staticcheck" {
+				t.Fatalf("bin folder holds %q, want only staticcheck", names)
+			}
+			assertEmptyDir(t, f.tmpRoot)
+		})
+	}
+}
+
+// TestGoBuildBlockedWritesFailOnlyWithoutSandboxMarker checks that a blocked
+// cache or bin folder still fails an ordinary build, and passes under the
+// marker.
+func TestGoBuildBlockedWritesFailOnlyWithoutSandboxMarker(t *testing.T) {
+	t.Parallel()
+	skipWhenRoot(t)
+	for name, script := range goBuildScripts(t) {
+		t.Run(name+" read-only caches", func(t *testing.T) {
+			f := newSandboxBuildFixture(t, script)
+			locked := filepath.Join(f.base, "locked")
+			lockDir(t, locked)
+			env := []string{
+				"GOCACHE=" + filepath.Join(locked, "go"),
+				"STATICCHECK_CACHE=" + filepath.Join(locked, "staticcheck"),
+				f.installStaticcheck(t, pinnedStaticcheckInfo),
+			}
+			out, err := f.build(t, env)
+			if err == nil || !strings.Contains(out, "fake go: cannot write the build cache") || !strings.Contains(out, "go vet found issues") {
+				t.Fatalf("ordinary build with read-only caches did not fail at go vet: %v:\n%s", err, out)
+			}
+			for _, row := range f.envRows(t) {
+				if row[0] == "test" || row[0] == "build" {
+					t.Fatalf("ordinary build ran go %s after the blocked cache write", row[0])
+				}
+			}
+			if out, err := f.build(t, append(env, sandboxMarker+"=seatbelt")); err != nil {
+				t.Fatalf("build under the marker with read-only caches: %v:\n%s", err, out)
+			}
+		})
+		t.Run(name+" read-only bin", func(t *testing.T) {
+			f := newSandboxBuildFixture(t, script)
+			_, _, env := f.writableCaches()
+			env = append(env, f.installStaticcheck(t, pinnedStaticcheckInfo))
+			lockDir(t, f.binDir)
+			out, err := f.build(t, env)
+			if err == nil || !strings.Contains(out, "create adjacent installation staging file failed") {
+				t.Fatalf("ordinary build with a read-only bin folder did not fail at the install: %v:\n%s", err, out)
+			}
+			if !f.tracedCommand(t, "staticcheck ./...") {
+				t.Fatalf("ordinary build did not reach staticcheck before the install:\n%s", f.traceText(t))
+			}
+			if out, err := f.build(t, append(env, sandboxMarker+"=seatbelt")); err != nil {
+				t.Fatalf("build under the marker with a read-only bin folder: %v:\n%s", err, out)
+			}
+			if names := f.binNames(t); names != "staticcheck" {
+				t.Fatalf("bin folder holds %q, want only staticcheck", names)
+			}
+		})
+	}
+}
+
+// TestGoBuildIgnoresOtherSandboxMarkerValues checks that only the value
+// seatbelt changes a build.
+func TestGoBuildIgnoresOtherSandboxMarkerValues(t *testing.T) {
+	t.Parallel()
+	for name, script := range goBuildScripts(t) {
+		for _, tc := range []struct {
+			name string
+			env  []string
+		}{
+			{"unset", nil},
+			{"empty", []string{sandboxMarker + "="}},
+			{"other", []string{sandboxMarker + "=other"}},
+		} {
+			t.Run(name+" "+tc.name, func(t *testing.T) {
+				f := newSandboxBuildFixture(t, script)
+				goCache := filepath.Join(f.base, "caches", "go")
+				out, err := f.build(t, append([]string{"GOCACHE=" + goCache}, tc.env...))
+				if err != nil {
+					t.Fatalf("build: %v:\n%s", err, out)
+				}
+				for _, utility := range sandboxFixtureUtilities {
+					if want := "    installed: " + filepath.Join(f.binDir, utility) + "\n"; !strings.Contains(out, want) {
+						t.Errorf("build output omits %q:\n%s", want, out)
+					}
+				}
+				for _, absent := range []string{"Codex sandbox", "not updated:", "Go build cache:", "staticcheck cache:"} {
+					if strings.Contains(out, absent) {
+						t.Errorf("build output holds the sandbox text %q:\n%s", absent, out)
+					}
+				}
+				for _, row := range f.envRows(t) {
+					if row[1] != goCache || row[2] != "" || row[3] != "" {
+						t.Errorf("%s saw GOCACHE=%q STATICCHECK_CACHE=%q GOBIN=%q, want the inherited values", row[0], row[1], row[2], row[3])
+					}
+				}
+				assertNoCacheProbe(t, goCache)
+				if names := f.binNames(t); names != "alpha,staticcheck,widget,zeta" {
+					t.Fatalf("bin folder holds %q", names)
+				}
+			})
+		}
+	}
+}
+
+// TestGoBuildUnderSandboxMarkerKeepsWritableCaches checks that a build under
+// the marker decides each cache on its own: it keeps one it can write to and
+// moves any other one into its temporary folder. The bin folder stays
+// untouched even though the build can write to it.
+func TestGoBuildUnderSandboxMarkerKeepsWritableCaches(t *testing.T) {
+	t.Parallel()
+	skipWhenRoot(t)
+	kinds := []string{
+		"writable",
+		"read-only",
+		"unset",
+		"empty",
+		"unset with a read-only home cache",
+		"empty with a read-only home cache",
+		"relative",
+	}
+	for name, script := range goBuildScripts(t) {
+		for _, kind := range kinds {
+			t.Run(name+" staticcheck cache "+kind, func(t *testing.T) {
+				t.Parallel()
+				f := newSandboxBuildFixture(t, script)
+				goCache, setCache, _ := f.writableCaches()
+				homeCache := filepath.Join(f.home, "Library", "Caches", "staticcheck")
+				env := []string{sandboxMarker + "=seatbelt", "GOCACHE=" + goCache, f.installStaticcheck(t, pinnedStaticcheckInfo)}
+				// wantFolder is the staticcheck cache the build must use, and
+				// wantVariable is the STATICCHECK_CACHE each call must see.
+				// moved means that both are the build's temporary folder.
+				wantFolder, wantVariable, moved := "", "", false
+				switch kind {
+				case "writable":
+					env = append(env, "STATICCHECK_CACHE="+setCache)
+					wantFolder, wantVariable = setCache, setCache
+				case "read-only":
+					locked := filepath.Join(f.base, "locked")
+					lockDir(t, locked)
+					env = append(env, "STATICCHECK_CACHE="+filepath.Join(locked, "staticcheck"))
+					moved = true
+				case "unset":
+					wantFolder = homeCache
+				case "empty":
+					env = append(env, "STATICCHECK_CACHE=")
+					wantFolder = homeCache
+				case "unset with a read-only home cache":
+					lockDir(t, filepath.Dir(homeCache))
+					moved = true
+				case "empty with a read-only home cache":
+					lockDir(t, filepath.Dir(homeCache))
+					env = append(env, "STATICCHECK_CACHE=")
+					moved = true
+				case "relative":
+					env = append(env, "STATICCHECK_CACHE=relative-cache")
+					moved = true
+				}
+				out, err := f.build(t, env)
+				if err != nil {
+					t.Fatalf("build under the marker: %v:\n%s", err, out)
+				}
+				gotGo, gotStatic := sandboxCaches(t, out)
+				if gotGo != goCache {
+					t.Errorf("Go build cache line names %q, want the inherited %q", gotGo, goCache)
+				}
+				if moved {
+					if !f.inOwnedTemp(gotStatic, "staticcheck-cache") {
+						t.Fatalf("staticcheck cache line names %q, want the build's temporary folder", gotStatic)
+					}
+					wantVariable = gotStatic
+				} else if gotStatic != wantFolder {
+					t.Errorf("staticcheck cache line names %q, want %q", gotStatic, wantFolder)
+				}
+				for i, row := range f.envRows(t) {
+					if row[1] != goCache {
+						t.Errorf("%s saw GOCACHE=%q, want the inherited %q", row[0], row[1], goCache)
+					}
+					if i == 0 && row[0] == "env" && moved {
+						continue // the go env GOCACHE call runs before the build decides
+					}
+					if row[2] != wantVariable {
+						t.Errorf("%s saw STATICCHECK_CACHE=%q, want %q", row[0], row[2], wantVariable)
+					}
+				}
+				assertNoCacheProbe(t, goCache, setCache, homeCache)
+				if strings.Contains(out, ".govna-probe") {
+					t.Errorf("a cache probe printed output:\n%s", out)
+				}
+				if strings.Count(out, "    not updated: ") != len(sandboxFixtureUtilities) {
+					t.Errorf("build output does not hold one not-updated line for each utility:\n%s", out)
+				}
+				if names := f.binNames(t); names != "staticcheck" {
+					t.Fatalf("writable bin folder holds %q, want only staticcheck", names)
+				}
+				if _, err := os.Lstat(filepath.Join(f.dir, "relative-cache")); !os.IsNotExist(err) {
+					t.Fatalf("build created a folder for a relative cache value: %v", err)
+				}
+				assertEmptyDir(t, f.tmpRoot)
+			})
+		}
+	}
+}
+
+// TestGoBuildUnderSandboxMarkerInstallsMissingStaticcheckInTemporaryFolder
+// checks that a build under the marker installs a missing staticcheck with
+// GOBIN inside its temporary folder, and names the fix when that install fails.
+func TestGoBuildUnderSandboxMarkerInstallsMissingStaticcheckInTemporaryFolder(t *testing.T) {
+	t.Parallel()
+	for name, script := range goBuildScripts(t) {
+		t.Run(name, func(t *testing.T) {
+			f := newSandboxBuildFixture(t, script)
+			_, _, env := f.writableCaches()
+			env = append(env, sandboxMarker+"=seatbelt")
+			out, err := f.build(t, env)
+			if err != nil {
+				t.Fatalf("build under the marker: %v:\n%s", err, out)
+			}
+			installs := 0
+			for _, row := range f.envRows(t) {
+				if row[0] != "install" {
+					if row[3] != "" {
+						t.Errorf("%s saw GOBIN=%q, want it unset", row[0], row[3])
+					}
+					continue
+				}
+				installs++
+				if !f.inOwnedTemp(row[3], "tools") {
+					t.Errorf("go install saw GOBIN=%q, want a folder inside the build's temporary folder", row[3])
+				}
+			}
+			if installs != 1 || !f.tracedCommand(t, "install "+staticcheckPin) || !f.tracedCommand(t, "staticcheck ./...") {
+				t.Fatalf("build did not install staticcheck once and run it:\n%s", f.traceText(t))
+			}
+			if !strings.Contains(out, "    installing: "+staticcheckPin+"\n") {
+				t.Errorf("build output omits the installing line:\n%s", out)
+			}
+			if names := f.binNames(t); names != "" {
+				t.Fatalf("bin folder holds %q, want nothing", names)
+			}
+			assertEmptyDir(t, f.tmpRoot)
+		})
+		t.Run(name+" failing install", func(t *testing.T) {
+			f := newSandboxBuildFixture(t, script)
+			_, _, env := f.writableCaches()
+			env = append(env, sandboxMarker+"=seatbelt", "FAKE_INSTALL_FAIL=1")
+			out, err := f.build(t, env)
+			if err == nil || !strings.Contains(out, "injected install failure: no network") || !strings.Contains(out, sandboxStaticcheckLine+"\n") {
+				t.Fatalf("failed staticcheck install under the marker: %v:\n%s", err, out)
+			}
+			if f.tracedCommand(t, "staticcheck ./...") {
+				t.Fatalf("build ran staticcheck after its install failed:\n%s", f.traceText(t))
+			}
+			if names := f.binNames(t); names != "" {
+				t.Fatalf("bin folder holds %q, want nothing", names)
+			}
+			assertEmptyDir(t, f.tmpRoot)
+		})
+	}
+}
+
+// TestGoBuildSkipsInstalledPinnedStaticcheck checks that an ordinary build
+// runs go install for staticcheck only when the bin folder does not hold the
+// pin, built by the active Go version and able to start.
+func TestGoBuildSkipsInstalledPinnedStaticcheck(t *testing.T) {
+	t.Parallel()
+	cases := []struct {
+		name      string
+		installed bool
+		info      string
+		env       []string
+		skip      bool
+	}{
+		{"pinned", true, pinnedStaticcheckInfo, nil, true},
+		{"absent", false, pinnedStaticcheckInfo, nil, false},
+		{"another module version", true, strings.Replace(pinnedStaticcheckInfo, "\tv0.8.2\t", "\tv0.8.1\t", 1), nil, false},
+		{"replaced module", true, strings.Replace(pinnedStaticcheckInfo, "\th1:fake=\n", "\th1:fake=\n\t=>\t../tools\t(devel)\t\n", 1), nil, false},
+		{"devel version", true, strings.Replace(pinnedStaticcheckInfo, "\tv0.8.2\th1:fake=", "\t(devel)\t", 1), nil, false},
+		{"another Go version", true, pinnedStaticcheckInfo, []string{"FAKE_GOVERSION=go1.27.1"}, false},
+		{"failing version call", true, pinnedStaticcheckInfo, []string{"FAKE_STATICCHECK_BROKEN=1"}, false},
+	}
+	for name, script := range goBuildScripts(t) {
+		for _, tc := range cases {
+			t.Run(name+" "+tc.name, func(t *testing.T) {
+				t.Parallel()
+				f := newSandboxBuildFixture(t, script)
+				_, _, env := f.writableCaches()
+				env = append(env, tc.env...)
+				if tc.installed {
+					env = append(env, f.installStaticcheck(t, tc.info))
+				} else {
+					env = append(env, "FAKE_STATICCHECK_INFO="+tc.info)
+				}
+				out, err := f.build(t, env)
+				if err != nil {
+					t.Fatalf("build: %v:\n%s", err, out)
+				}
+				installed := f.tracedCommand(t, "install "+staticcheckPin)
+				skipLine := strings.Contains(out, "    already installed: "+staticcheckPin+"\n")
+				installLine := strings.Contains(out, "    installing: "+staticcheckPin+"\n")
+				if installed == tc.skip || skipLine != tc.skip || installLine == tc.skip {
+					t.Fatalf("skip=%v, but go install ran=%v, already-installed line=%v, installing line=%v:\n%s", tc.skip, installed, skipLine, installLine, out)
+				}
+				if !f.tracedCommand(t, "staticcheck ./...") {
+					t.Fatalf("build did not run staticcheck:\n%s", f.traceText(t))
+				}
+			})
+		}
+	}
+}
+
+// TestGoBuildUnderSandboxMarkerLeavesBinSymlink checks that the destination
+// check applies to the temporary install folder under the marker: a symlink in
+// the bin folder fails an ordinary build and stays as it was under the marker.
+func TestGoBuildUnderSandboxMarkerLeavesBinSymlink(t *testing.T) {
+	t.Parallel()
+	for name, script := range goBuildScripts(t) {
+		t.Run(name, func(t *testing.T) {
+			f := newSandboxBuildFixture(t, script)
+			elsewhere := filepath.Join(f.base, "elsewhere")
+			writeBuildFixture(t, elsewhere, []byte("kept\n"), 0o755)
+			link := filepath.Join(f.binDir, "widget")
+			if err := os.Symlink(elsewhere, link); err != nil {
+				t.Fatal(err)
+			}
+			_, _, env := f.writableCaches()
+			env = append(env, f.installStaticcheck(t, pinnedStaticcheckInfo))
+			out, err := f.build(t, env)
+			if err == nil || !strings.Contains(out, "utility widget: installed destination must be absent or a regular file: "+link) {
+				t.Fatalf("ordinary build with a symlink in the bin folder: %v:\n%s", err, out)
+			}
+			if out, err := f.build(t, append(env, sandboxMarker+"=seatbelt")); err != nil {
+				t.Fatalf("build under the marker with a symlink in the bin folder: %v:\n%s", err, out)
+			}
+			info, err := os.Lstat(link)
+			if err != nil || info.Mode()&os.ModeSymlink == 0 {
+				t.Fatalf("build under the marker replaced the symlink: %v", err)
+			}
+			if target, err := os.Readlink(link); err != nil || target != elsewhere {
+				t.Fatalf("symlink target=%q err=%v", target, err)
+			}
+			if got := string(mustRead(t, elsewhere)); got != "kept\n" {
+				t.Fatalf("build under the marker wrote through the symlink: %q", got)
+			}
+			if names := f.binNames(t); names != "staticcheck,widget" {
+				t.Fatalf("bin folder holds %q", names)
+			}
+		})
+	}
+}
+
+// TestFixtureBuildsIgnoreOuterSandboxMarker checks that a fixture build does
+// not inherit the marker from the test process, as it would when the whole
+// test run is inside the Codex sandbox.
+func TestFixtureBuildsIgnoreOuterSandboxMarker(t *testing.T) {
+	t.Setenv(sandboxMarker, "seatbelt")
+	root := repoRoot(t)
+	f := newSandboxBuildFixture(t, mustRead(t, filepath.Join(root, "internal/canon/assets/overlays/code/stacks/go/build.sh.tmpl")))
+	out, err := f.build(t, []string{"GOCACHE=" + filepath.Join(f.base, "caches", "go")})
+	if err != nil {
+		t.Fatalf("fixture build: %v:\n%s", err, out)
+	}
+	for _, utility := range sandboxFixtureUtilities {
+		if want := "    installed: " + filepath.Join(f.binDir, utility) + "\n"; !strings.Contains(out, want) {
+			t.Errorf("fixture build output omits %q:\n%s", want, out)
+		}
+	}
+	if strings.Contains(out, "Codex sandbox") {
+		t.Fatalf("fixture build saw the outer marker:\n%s", out)
+	}
+	if seen, err := run(t, f.dir, "", "-c", `printf '%s' "${`+sandboxMarker+`-unset}"`); err != nil || seen != "unset" {
+		t.Fatalf("the shared runner passed the outer marker through: %q %v", seen, err)
 	}
 }

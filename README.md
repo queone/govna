@@ -417,6 +417,11 @@ Run the full canonical validation and installation path with:
 
 The build installs `govna` into `$(go env GOPATH)/bin` after validation succeeds.
 
+Inside the Codex sandbox on a Mac, which sets `CODEX_SANDBOX=seatbelt`, the build validates everything but installs into its own temporary folder.
+It prints `not updated:` for `govna` and leaves the installed command at its earlier version.
+It keeps each Go cache folder that it can write to and uses the temporary folder for each other one.
+Run `./build.sh` outside the sandbox to install the new command, and once after each dependency or toolchain change, because the sandbox blocks downloads.
+
 Release preparation performs bookkeeping only, then prints the release command without executing it:
 
 ```bash

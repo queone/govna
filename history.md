@@ -1,5 +1,47 @@
 # govna History
 
+## v0.99.0
+
+Added:
+- Under `CODEX_SANDBOX=seatbelt`, a full or targeted Go build installs each utility into a folder
+  inside its own temporary folder.
+- That build prints `not updated:` for each utility and leaves `$(go env GOPATH)/bin` untouched.
+- That build keeps each inherited Go build cache or staticcheck cache that it can write to.
+- It exports `GOCACHE` or `STATICCHECK_CACHE` inside its temporary folder for each cache it cannot write to.
+- That build installs a missing staticcheck with `GOBIN` inside its temporary folder.
+
+Changed:
+- Every Go build skips `go install` for the pinned staticcheck when the bin folder holds that pin,
+  built by the active Go version.
+- A skipped install prints `already installed:` in place of `installing:`.
+- The `internal/update` tests answer through an in-memory HTTP client and open no listening socket.
+- The Swift case of `TestPrepWithoutCommits` skips when the test run is inside the Codex sandbox.
+- `arch.md` says why Govna keeps its review rules while `parle` runs the exchange.
+- Canon rises to v0.135.0.
+
+Deferred:
+- The Rust and Swift build scripts get no sandbox handling; a `plan.md` idea holds that check.
+- A failed `go fix` can still print `Fixed files:`; a `plan.md` idea holds it.
+
+Decisions:
+- Prep and release ignore the marker, so a release always installs into the real bin folder.
+- The bin folder stays untouched even when writable,
+  because a sandboxed agent could replace commands on the `PATH`.
+- A sandboxed build counts as a full build, because the release build still runs outside the sandbox.
+- The build keeps a writable inherited cache, and uses the temporary folder only for a blocked one.
+- The idea to trim the contract's review rules closed with no trim,
+  because relayed reviews and other tools need those rules.
+
+Risks:
+- A sandboxed build leaves the installed command at its earlier version,
+  so a later check of that command runs the old one.
+- A sandboxed build fails when the pinned toolchain, a module, or the pinned staticcheck is absent.
+- Repositories with different Go pins rebuild the shared staticcheck,
+  so a sandboxed build after such a swap fails at the install.
+- Without a granted cache folder, each sandboxed build starts that cache empty and compiles everything again.
+- The sandboxed `go build` prints a non-fatal `go: writing stat cache` line.
+- A sandboxed build of this repository skips the Swift prep case.
+
 ## v0.98.0
 
 Changed:

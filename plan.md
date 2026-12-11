@@ -29,3 +29,20 @@ holds the rules for these items.
   or issue can carry an AC's scope, decisions, and acceptance evidence in place of the AC document. Check
   whether that retires release-batch rules or adds branch, merge, and cleanup rules plus Director git
   commands. Measure it in the IE29 implementation task.
+
+- IE52: Stop reused IE numbers and missing blank lines in `plan.md`. In the Notes of
+  `govna/development-cycle.md`, replace "Number IE items sequentially" with a rule that names the source:
+  one above the highest IE number in the file's git history, `git log --all -p -- plan.md`. A shipped item
+  leaves the file, so the file alone hides the highest number; here it shows IE38 while history reached
+  IE51. Then make the `plan.md` build check fail on an IE number that history already used for another
+  item, and on an IE item with no blank line before it. Seen in `parle` on 2026-12-11: three items with no
+  blank line, and a new idea that took the number of one shipped the same day.
+  → govna/ac126-plan-number-spacing-check.md
+
+- IE54: Make the Go build report a failed `go fix`. Today the script discards that failure and lists the
+  files from the `go fix -diff` preview, so a failed `go fix` can still print `Fixed files:`. Found on
+  2026-12-11 in a review of the Codex sandbox build change.
+
+- IE55: Check the Rust and Swift build scripts inside the Codex sandbox on a Mac (`CODEX_SANDBOX=seatbelt`).
+  The Go build script now passes there. Find each write that the sandbox blocks in the other two scripts, and
+  decide whether each needs the same temporary-folder design.

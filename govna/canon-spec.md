@@ -428,10 +428,39 @@ The snapshots prove that the candidate stays the same through staging and commit
 - Infer Go from `go.mod`.
 - Select Go explicitly with `--stack Go`.
 - Require the Go toolchain and the pinned staticcheck version installed by `build.sh`.
+- Skip `go install` for the pinned staticcheck when `$(go env GOPATH)/bin/staticcheck` is that pin, built by the active Go version, and starts.
+- Read the installed staticcheck's package path, module version, replacement, and Go version from `go version -m`.
+- Compare that Go version with the one `go env GOVERSION` prints.
+- Treat a replaced module or a `(devel)` module version as not the pin.
+- Treat a staticcheck whose `-version` call fails as not installed.
+- Print `already installed: <pin>` in place of `installing: <pin>` when the build skips that install.
 - Pin `GOTOOLCHAIN` in `build.sh` to the `go.mod` `toolchain` directive, or else to its `go` directive, before the first Go command.
 - Name the pinned staticcheck, the active `GOTOOLCHAIN`, and both remedies when staticcheck cannot decode the toolchain's export data.
 - Run dependency tidying, formatting, fixes, vetting, tests with coverage, staticcheck, and compilation.
-- Install command binaries into `$(go env GOPATH)/bin`.
+- Install command binaries into `$(go env GOPATH)/bin`, except in a build under the Codex sandbox marker.
+- Treat `CODEX_SANDBOX=seatbelt` as the Codex sandbox marker in full and targeted builds.
+- Ignore the marker in a `--markdown` build, a build with no Go package, prep, and release.
+- Print the step heading `==> Codex sandbox: command installs use this build's temporary folder` under the marker, before the first Go command.
+- Keep each inherited cache folder that the build can write to under the marker.
+- Take the inherited Go build cache from `go env GOCACHE`.
+- Take the inherited staticcheck cache from `STATICCHECK_CACHE`, or from `$HOME/Library/Caches/staticcheck` when that variable is unset or empty.
+- Export `GOCACHE` or `STATICCHECK_CACHE` as a folder inside the build's temporary folder for each cache that the build cannot write to.
+- Treat a cache folder as writable only when every step of the build's probe succeeds.
+- Create an absent cache folder as the first probe step.
+- Create a uniquely named subfolder with one file in the cache folder as the next probe step.
+- Remove that subfolder as the last probe step.
+- Treat a cache value that is not an absolute path as not writable.
+- Print nothing from a cache probe.
+- Remove a leftover cache probe on every handled exit.
+- Print `Go build cache: <path>` and `staticcheck cache: <path>` under the heading, with the folder each one uses.
+- Install a missing staticcheck under the marker with `GOBIN` set to a folder inside the temporary folder.
+- Run that staticcheck from that folder.
+- Print `Codex sandbox: run ./build.sh outside the sandbox once to install staticcheck.` when that install fails.
+- Install each validated utility under the marker into a folder inside the temporary folder, with the same atomic step.
+- Apply the absent-or-regular-file destination check to that folder under the marker.
+- Print `not updated: <path>` in place of each `installed: <path>` line under the marker, where `<path>` is the utility's place in `$(go env GOPATH)/bin`.
+- Print `Codex sandbox: installed commands were not updated; run ./build.sh outside the sandbox to install.` after those lines.
+- Leave `$(go env GOPATH)/bin` untouched under the marker, even when the build can write to it.
 - Bump the single detected `programVersion` during release prep.
 - Derive the primary utility name from the `go.mod` module path without its major-version suffix.
 - Reject a release tag at v2 or later when the `go.mod` module path lacks the matching `/v<major>` suffix.

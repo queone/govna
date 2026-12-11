@@ -25,6 +25,7 @@ _prep_vtargets=''
 _prep_ctargets=''
 _build_owned_dir=''
 _build_install_temps=()
+_build_probe_dir=''
 
 # ── color ────────────────────────────────────────────────────────────────────
 # A sequence is emitted only when color is both enabled (NO_COLOR unset, TERM != dumb, stdout a TTY) and 256-color capable (COLORTERM
@@ -199,6 +200,11 @@ _cleanup_build_owned() {
     fi
   done
   _build_install_temps=()
+  if [ -n "${_build_probe_dir:-}" ] && [ -d "$_build_probe_dir" ] && ! rm -rf -- "$_build_probe_dir"; then
+    printf 'build: cleanup failed for owned path %s\n' "$_build_probe_dir" >&2
+    cleanup_failed=1
+  fi
+  _build_probe_dir=''
   if [ -n "${_build_owned_dir:-}" ] && [ -d "$_build_owned_dir" ] && ! rm -rf -- "$_build_owned_dir"; then
     printf 'build: cleanup failed for owned path %s\n' "$_build_owned_dir" >&2
     cleanup_failed=1
@@ -370,10 +376,26 @@ EOF
   trap '_build_signal_exit 130' INT
   trap '_build_signal_exit 143' TERM
 
-  local module_path bin_dir ext
+  # Codex marks its macOS sandbox with CODEX_SANDBOX=seatbelt. A build there
+  # installs into its own temporary folder and leaves the real bin folder alone.
+  local sandboxed=0
+  if [ "${CODEX_SANDBOX:-}" = seatbelt ]; then
+    sandboxed=1
+    _sandbox_build_setup || return 1
+  fi
+
+  local module_path bin_dir ext install_dir
   module_path=$(GOWORK=off go list -m -f '{{.Path}}')
   bin_dir="$(go env GOPATH)/bin"
   ext="$(go env GOEXE)"
+  install_dir="$bin_dir"
+  if [ "$sandboxed" -eq 1 ]; then
+    install_dir="$_build_owned_dir/installed"
+    mkdir -p -- "$install_dir" || {
+      printf 'build: create temporary install folder failed: %s\n' "$install_dir" >&2
+      return 1
+    }
+  fi
 
   local scopes=()
   if [ "${#targets[@]}" -eq 0 ]; then
@@ -459,7 +481,7 @@ EOF
   _print_coverage_summary "$cover_path" "$module_path"
 
   printf '\n%s\n' "$(yel7 '==> Ensure staticcheck is available')"
-  _ensure_staticcheck "$bin_dir" "$ext"
+  _ensure_staticcheck "$bin_dir" "$ext" "$sandboxed" || return 1
 
   printf '\n%s\n' "$(yel7 '==> Analyze Go code for potential issues')"
   local sc_out sc_rc=0
@@ -482,7 +504,7 @@ EOF
 
   local output_path compiled_path index=0
   for target in "${install_targets[@]+"${install_targets[@]}"}"; do
-    output_path="$bin_dir/$target$ext"
+    output_path="$install_dir/$target$ext"
     if [ -L "$output_path" ] || { [ -e "$output_path" ] && [ ! -f "$output_path" ]; }; then
       printf 'utility %s: installed destination must be absent or a regular file: %s\n' "$target" "$output_path" >&2
       return 1
@@ -511,10 +533,17 @@ EOF
   fi
   for target in "${install_targets[@]+"${install_targets[@]}"}"; do
     compiled_path="$_build_owned_dir/$target$ext"
-    output_path="$bin_dir/$target$ext"
+    output_path="$install_dir/$target$ext"
     _install_validated_utility "$compiled_path" "$output_path" "$target" || return 1
-    printf '    installed: %s\n' "$(cya4 "$output_path")"
+    if [ "$sandboxed" -eq 1 ]; then
+      printf '    not updated: %s\n' "$(cya4 "$bin_dir/$target$ext")"
+    else
+      printf '    installed: %s\n' "$(cya4 "$output_path")"
+    fi
   done
+  if [ "$sandboxed" -eq 1 ] && [ "${#install_targets[@]}" -gt 0 ]; then
+    printf '    %s\n' 'Codex sandbox: installed commands were not updated; run ./build.sh outside the sandbox to install.'
+  fi
 
   local next_tag
   if next_tag=$(_next_patch_tag) && [ -n "$next_tag" ]; then
@@ -811,16 +840,91 @@ _install_validated_utility() { # $1=compiled $2=destination $3=utility ID
   _build_install_temps[$temp_index]=''
 }
 
-_ensure_staticcheck() { # $1=bin_dir $2=ext -> sets _staticcheck_path; stdout msgs
-  # Parity exception (determinism): always install + invoke the pinned version,
-  # never PATH's staticcheck, never @latest. go run is rejected (it appends an
-  # exit-status line to failure output). Messages go to stdout (not stderr) to
-  # match buildtool's step output; the result path is returned via a global so
-  # this function is not run inside a command substitution.
-  local bin_dir="$1" ext="$2"
-  printf '    installing: %s\n' "$(grn3 "$_staticcheck_pin")"
-  run_streaming grn3 go install "$_staticcheck_pin"
+# _sandbox_cache_writable succeeds when DIR is an absolute path that the build
+# can create and can write a subfolder and a file in. It prints nothing and
+# removes its probe.
+_sandbox_cache_writable() { # $1=dir
+  local dir="$1" rc=0
+  case "$dir" in /*) ;; *) return 1 ;; esac
+  mkdir -p -- "$dir" 2>/dev/null || return 1
+  _build_probe_dir=$(mktemp -d "$dir/.govna-probe.XXXXXX" 2>/dev/null) || { _build_probe_dir=''; return 1; }
+  { : >"$_build_probe_dir/probe"; } 2>/dev/null || rc=1
+  rm -rf -- "$_build_probe_dir" 2>/dev/null || rc=1
+  [ "$rc" -ne 0 ] || _build_probe_dir=''
+  return "$rc"
+}
+
+# _sandbox_build_setup prepares a build inside the Codex macOS sandbox. It
+# keeps each inherited cache that the build can write to and moves each other
+# one into the build's own temporary folder, which a handled exit removes.
+_sandbox_build_setup() {
+  local owned="$_build_owned_dir" go_cache static_cache
+  case "$owned" in /*) ;; *) owned="$PWD/$owned" ;; esac
+  printf '%s\n' "$(yel7 "==> Codex sandbox: command installs use this build's temporary folder")"
+  go_cache=$(go env GOCACHE 2>/dev/null) || go_cache=''
+  if ! _sandbox_cache_writable "$go_cache"; then
+    go_cache="$owned/go-cache"
+    mkdir -p -- "$go_cache" || { printf 'build: create temporary Go build cache failed: %s\n' "$go_cache" >&2; return 1; }
+    export GOCACHE="$go_cache"
+  fi
+  static_cache="${STATICCHECK_CACHE:-}"
+  [ -n "$static_cache" ] || static_cache="${HOME:-}/Library/Caches/staticcheck"
+  if ! _sandbox_cache_writable "$static_cache"; then
+    static_cache="$owned/staticcheck-cache"
+    mkdir -p -- "$static_cache" || { printf 'build: create temporary staticcheck cache failed: %s\n' "$static_cache" >&2; return 1; }
+    export STATICCHECK_CACHE="$static_cache"
+  fi
+  printf '    Go build cache: %s\n' "$go_cache"
+  printf '    staticcheck cache: %s\n\n' "$static_cache"
+}
+
+# _staticcheck_is_pinned succeeds when PATH is the pinned staticcheck: its
+# build information names the pin's package and module version with no
+# replacement, the active Go version built it, and it starts.
+_staticcheck_is_pinned() { # $1=path
+  local path="$1" package="${_staticcheck_pin%@*}" version="${_staticcheck_pin##*@}" info go_version
+  [ -f "$path" ] && [ -x "$path" ] || return 1
+  info=$(go version -m "$path" 2>/dev/null) || return 1
+  go_version=$(go env GOVERSION 2>/dev/null) || return 1
+  [ -n "$go_version" ] || return 1
+  printf '%s\n' "$info" | LC_ALL=C awk -F '\t' -v package="$package" -v module="${package%/cmd/staticcheck}" \
+    -v version="$version" -v go_version="$go_version" '
+    NR == 1 { n = split($0, head, ": "); built = (head[n] == go_version); next }
+    $2 == "=>" { if (last == "mod") replaced = 1; next }
+    { last = $2 }
+    $2 == "path" { named = ($3 == package) }
+    $2 == "mod" { pinned = ($3 == module && $4 == version) }
+    END { exit !(built && named && pinned && !replaced) }
+  ' || return 1
+  "$path" -version >/dev/null 2>&1 || return 1
+}
+
+_ensure_staticcheck() { # $1=bin_dir $2=ext $3=sandboxed -> sets _staticcheck_path; stdout msgs
+  # Parity exception (determinism): invoke only the pinned version, never
+  # PATH's staticcheck, never @latest. The install needs the network, so it is
+  # skipped when the bin folder already holds the pin. go run is rejected (it
+  # appends an exit-status line to failure output). Messages go to stdout (not
+  # stderr) to match buildtool's step output; the result path is returned via a
+  # global so this function is not run inside a command substitution.
+  local bin_dir="$1" ext="$2" sandboxed="${3:-0}" tools_dir
   _staticcheck_path="$bin_dir/staticcheck$ext"
+  if _staticcheck_is_pinned "$_staticcheck_path"; then
+    printf '    already installed: %s\n' "$(grn3 "$_staticcheck_pin")"
+    return 0
+  fi
+  printf '    installing: %s\n' "$(grn3 "$_staticcheck_pin")"
+  if [ "$sandboxed" -ne 1 ]; then
+    run_streaming grn3 go install "$_staticcheck_pin" || return 1
+    return 0
+  fi
+  # A sandboxed build never writes to the real bin folder.
+  tools_dir="$_build_owned_dir/tools"
+  case "$tools_dir" in /*) ;; *) tools_dir="$PWD/$tools_dir" ;; esac
+  if ! mkdir -p -- "$tools_dir" || ! (export GOBIN="$tools_dir" && run_streaming grn3 go install "$_staticcheck_pin"); then
+    printf 'Codex sandbox: run ./build.sh outside the sandbox once to install staticcheck.\n' >&2
+    return 1
+  fi
+  _staticcheck_path="$tools_dir/staticcheck$ext"
 }
 
 _staticcheck_failure_hint() { # $1=staticcheck output -> stderr: export-data hint, or the plain failure line
