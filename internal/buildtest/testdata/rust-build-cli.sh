@@ -657,6 +657,309 @@ test_owned_target_cleanup_paths() {
   pass
 }
 
+sandbox_heading_line="==> Codex sandbox: command installs use this build's temporary folder"
+sandbox_closing_line='Codex sandbox: installed commands were not updated; run ./build.sh outside the sandbox to install.'
+
+# sandbox_fixture prints a new resolved fixture folder that holds a repository
+# folder, a Cargo target folder, and an empty Cargo call trace.
+sandbox_fixture() {
+  local fixture
+  fixture=$(new_fixture) || return 1
+  fixture=$(cd "$fixture" && pwd -P) || return 1
+  mkdir -p "$fixture/repo" "$fixture/target"
+  : >"$fixture/cargo.trace"
+  printf '%s' "$fixture"
+}
+
+# sandbox_stubs replaces the build steps around the install with stubs for
+# utilities alpha and beta. Its fake cargo records each call in cargo.trace and
+# writes an install into the --root it receives. $1=fixture
+sandbox_stubs() {
+  sandbox_trace="$1/cargo.trace"
+  _repo_root="$1/repo"
+  _cargo_target="$1/target"
+  _build_children() { return 0; }
+  _no_package() { [ "${FAKE_NO_PACKAGE:-}" = 1 ]; }
+  _load_bin_targets() {
+    _bin_targets=(alpha beta)
+    _bin_paths=(src/alpha.rs src/beta.rs)
+    _has_lib=0
+  }
+  _require_cargo() { return 0; }
+  _validate_utility_declarations() { return 0; }
+  _bare_id_check() { return 0; }
+  _plan_check() { return 0; }
+  _read_utility_version() { _utility_version_value=1.2.3; }
+  _validate_compiled_utility() { return 0; }
+  _validation_token() { printf 'v2:head:full:reduced\n'; }
+  _next_patch_tag() { return 0; }
+  _run_isolated() { "$@"; }
+  cargo() {
+    local arg prev='' root='' bin=''
+    printf '%s\n' "$*" >>"$sandbox_trace"
+    [ "$1" = install ] || return 0
+    if [ "${FAKE_INSTALL_FAIL:-}" = 1 ]; then
+      printf 'fake cargo: install failed\n' >&2
+      return 9
+    fi
+    for arg in "$@"; do
+      case "$prev" in
+      --root) root="$arg" ;;
+      --bin) bin="$arg" ;;
+      esac
+      prev="$arg"
+    done
+    mkdir -p "$root/bin"
+    printf 'new\n' >"$root/bin/$bin"
+    printf 'new\n' >"$root/.crates.toml"
+    printf 'new\n' >"$root/.crates2.json"
+  }
+}
+
+# sandbox_build runs build_run under the stubs and prints the build output. The
+# caller sets CODEX_SANDBOX, GOVNA_PREP_CARGO_TARGET_DIR, and CARGO_HOME.
+# $1=fixture; the rest are the build_run arguments.
+sandbox_build() {
+  local fixture="$1"
+  shift
+  (
+    sandbox_stubs "$fixture"
+    build_run "$@"
+  )
+}
+
+# count_lines prints how many lines of $1 contain $2.
+count_lines() {
+  printf '%s\n' "$1" | grep -c -F -- "$2" || true
+}
+
+test_sandbox_full_build() {
+  local fixture output trace value target before after
+  fixture=$(sandbox_fixture) || fail 'create sandbox fixture'
+  mkdir -p "$fixture/root/bin"
+  printf 'old\n' >"$fixture/root/bin/alpha"
+  printf 'old\n' >"$fixture/root/.crates.toml"
+  for value in unset empty; do
+    : >"$fixture/cargo.trace"
+    output=$(
+      unset GOVNA_PREP_CARGO_TARGET_DIR
+      [ "$value" = unset ] || export GOVNA_PREP_CARGO_TARGET_DIR=''
+      CODEX_SANDBOX=seatbelt CARGO_HOME="$fixture/root" sandbox_build "$fixture" 0 2>&1
+    ) || fail "sandboxed full build failed: $output"
+    trace=$(cat "$fixture/cargo.trace")
+    for target in alpha beta; do
+      assert_contains "$trace" "install --path . --bin $target --all-features --locked --offline --root $fixture/target/govna-sandbox-install --target-dir $fixture/target"
+      assert_contains "$output" "    not updated: $fixture/root/bin/$target"
+    done
+    assert_contains "$output" 'cargo fmt --check'
+    before=${output%%cargo fmt --check*}
+    assert_contains "$before" "$sandbox_heading_line"
+    assert_equal "$(count_lines "$output" 'not updated:')" 2
+    assert_equal "$(count_lines "$output" "$sandbox_closing_line")" 1
+    after=${output##*not updated:}
+    assert_contains "$after" "    $sandbox_closing_line"
+    assert_not_contains "$output" 'Installing'
+    assert_not_contains "$output" 'Replacing'
+    assert_contains "$output" '==> Validation token:'
+    assert_equal "$(cat "$fixture/root/bin/alpha")" old
+    assert_equal "$(cat "$fixture/root/.crates.toml")" old
+    [ ! -e "$fixture/root/.crates2.json" ] || fail 'sandboxed build created .crates2.json in the install root'
+    [ ! -e "$fixture/root/bin/beta" ] || fail 'sandboxed build installed beta into the install root'
+    rm -rf -- "$fixture/target/govna-sandbox-install"
+  done
+  rm -rf -- "$fixture"
+  pass
+}
+
+test_sandbox_scoped_build() {
+  local fixture output trace
+  fixture=$(sandbox_fixture) || fail 'create sandbox fixture'
+  mkdir -p "$fixture/root"
+  output=$(
+    CODEX_SANDBOX=seatbelt GOVNA_PREP_CARGO_TARGET_DIR='' CARGO_HOME="$fixture/root" \
+      sandbox_build "$fixture" 0 alpha 2>&1
+  ) || fail "sandboxed scoped build failed: $output"
+  trace=$(cat "$fixture/cargo.trace")
+  assert_contains "$trace" "install --path . --no-track --force --bin alpha --all-features --locked --offline --root $fixture/target/govna-sandbox-install --target-dir $fixture/target"
+  assert_equal "$(count_lines "$trace" '--bin beta')" 0
+  assert_contains "$output" "$sandbox_heading_line"
+  assert_contains "$output" "    not updated: $fixture/root/bin/alpha"
+  assert_equal "$(count_lines "$output" 'not updated:')" 1
+  assert_equal "$(count_lines "$output" "$sandbox_closing_line")" 1
+  assert_not_contains "$output" 'Installing'
+  [ ! -e "$fixture/root/bin" ] || fail 'sandboxed scoped build wrote into the install root'
+  rm -rf -- "$fixture"
+  pass
+}
+
+test_sandbox_install_root_resolution() {
+  local fixture output rc home
+  fixture=$(sandbox_fixture) || fail 'create sandbox fixture'
+  output=$(
+    CODEX_SANDBOX=seatbelt GOVNA_PREP_CARGO_TARGET_DIR='' CARGO_HOME="$fixture/absent/parent/root" \
+      sandbox_build "$fixture" 0 2>&1
+  ) || fail "sandboxed build with a missing install root failed: $output"
+  assert_contains "$output" "    not updated: $fixture/absent/parent/root/bin/alpha"
+  [ ! -e "$fixture/absent" ] || fail 'sandboxed build created the missing install root or its parent'
+
+  ln -s "$fixture/repo" "$fixture/link"
+  for home in "$fixture/repo/cargo-home" "$fixture/link/missing/root"; do
+    : >"$fixture/cargo.trace"
+    set +e
+    output=$(
+      CODEX_SANDBOX=seatbelt GOVNA_PREP_CARGO_TARGET_DIR='' CARGO_HOME="$home" \
+        sandbox_build "$fixture" 0 2>&1
+    )
+    rc=$?
+    set -e
+    assert_equal "$rc" 1
+    assert_contains "$output" 'Cargo install root resolves inside the repository'
+    assert_equal "$(count_lines "$(cat "$fixture/cargo.trace")" 'install ')" 0
+  done
+  [ ! -e "$fixture/repo/missing" ] || fail 'sandboxed build created a folder inside the repository'
+  rm -rf -- "$fixture"
+  pass
+}
+
+test_sandbox_verbose_builds() {
+  local fixture output trace
+  fixture=$(sandbox_fixture) || fail 'create sandbox fixture'
+  output=$(
+    CODEX_SANDBOX=seatbelt GOVNA_PREP_CARGO_TARGET_DIR='' CARGO_HOME="$fixture/root" \
+      sandbox_build "$fixture" 1 2>&1
+  ) || fail "sandboxed verbose full build failed: $output"
+  trace=$(cat "$fixture/cargo.trace")
+  assert_contains "$trace" "install --verbose --path . --bin alpha --all-features --locked --offline --root $fixture/target/govna-sandbox-install"
+  assert_equal "$(count_lines "$output" 'not updated:')" 2
+  assert_equal "$(count_lines "$output" "$sandbox_closing_line")" 1
+
+  : >"$fixture/cargo.trace"
+  output=$(
+    CODEX_SANDBOX=seatbelt GOVNA_PREP_CARGO_TARGET_DIR='' CARGO_HOME="$fixture/root" \
+      sandbox_build "$fixture" 1 beta 2>&1
+  ) || fail "sandboxed verbose scoped build failed: $output"
+  trace=$(cat "$fixture/cargo.trace")
+  assert_contains "$trace" "install --verbose --path . --no-track --force --bin beta --all-features --locked --offline --root $fixture/target/govna-sandbox-install"
+  assert_contains "$output" "    not updated: $fixture/root/bin/beta"
+  assert_equal "$(count_lines "$output" 'not updated:')" 1
+  assert_equal "$(count_lines "$output" "$sandbox_closing_line")" 1
+  [ ! -e "$fixture/root" ] || fail 'sandboxed verbose build wrote into the install root'
+  rm -rf -- "$fixture"
+  pass
+}
+
+test_sandbox_failed_install() {
+  local fixture output rc
+  fixture=$(sandbox_fixture) || fail 'create sandbox fixture'
+  set +e
+  output=$(
+    CODEX_SANDBOX=seatbelt GOVNA_PREP_CARGO_TARGET_DIR='' CARGO_HOME="$fixture/root" FAKE_INSTALL_FAIL=1 \
+      sandbox_build "$fixture" 0 2>&1
+  )
+  rc=$?
+  set -e
+  assert_equal "$rc" 9
+  assert_contains "$output" 'fake cargo: install failed'
+  assert_contains "$output" 'cargo install failed with exit status 9'
+  assert_not_contains "$output" 'not updated:'
+  assert_not_contains "$output" "$sandbox_closing_line"
+  assert_not_contains "$output" 'Validation token'
+  rm -rf -- "$fixture"
+  pass
+}
+
+test_sandbox_marker_values() {
+  local fixture output trace value
+  fixture=$(sandbox_fixture) || fail 'create sandbox fixture'
+  for value in unset empty other; do
+    : >"$fixture/cargo.trace"
+    output=$(
+      unset CODEX_SANDBOX GOVNA_PREP_CARGO_TARGET_DIR
+      [ "$value" != empty ] || export CODEX_SANDBOX=''
+      [ "$value" != other ] || export CODEX_SANDBOX=other
+      CARGO_HOME="$fixture/root-$value" sandbox_build "$fixture" 0 2>&1
+    ) || fail "build with the marker $value failed: $output"
+    trace=$(cat "$fixture/cargo.trace")
+    assert_contains "$trace" "--locked --root $fixture/root-$value --target-dir $fixture/target"
+    assert_equal "$(count_lines "$trace" '--offline')" 0
+    assert_contains "$output" "Installing $fixture/root-$value/bin/alpha v1.2.3"
+    assert_not_contains "$output" 'Codex sandbox'
+    assert_not_contains "$output" 'not updated:'
+    assert_equal "$(cat "$fixture/root-$value/bin/beta")" new
+  done
+  rm -rf -- "$fixture"
+  pass
+}
+
+test_sandbox_ignored_by_prep_builds() {
+  local fixture output trace rc
+  fixture=$(sandbox_fixture) || fail 'create sandbox fixture'
+  output=$(
+    CODEX_SANDBOX=seatbelt GOVNA_PREP_CARGO_TARGET_DIR="$fixture/target" CARGO_HOME="$fixture/root" \
+      sandbox_build "$fixture" 0 2>&1
+  ) || fail "post-change build under the marker failed: $output"
+  trace=$(cat "$fixture/cargo.trace")
+  assert_contains "$trace" "--locked --root $fixture/root --target-dir $fixture/target"
+  assert_equal "$(count_lines "$trace" '--offline')" 0
+  assert_contains "$output" "Installing $fixture/root/bin/alpha v1.2.3"
+  assert_not_contains "$output" 'Codex sandbox'
+  assert_not_contains "$output" 'not updated:'
+
+  : >"$fixture/cargo.trace"
+  set +e
+  output=$(
+    sandbox_stubs "$fixture"
+    _validate_release_inputs() { return 0; }
+    _validate_git_state() { return 0; }
+    _cargo_version_info() { printf '1.0.0\n'; }
+    _prep_parse_ac_refs() { printf ''; }
+    _prep_find_ac_files() { printf ''; }
+    _prep_find_ie_lines() { printf ''; }
+    _prep_plan_begin() { return 0; }
+    _prep_phase() {
+      printf 'phase: %s\n' "$1"
+      shift
+      "$@"
+      return 1
+    }
+    export CODEX_SANDBOX=seatbelt CARGO_HOME="$fixture/root"
+    GOVNA_PREP_VALIDATION_TOKEN='' prep_run 0 0 0 v1.0.1 release 2>&1
+  )
+  rc=$?
+  set -e
+  assert_equal "$rc" 1
+  assert_contains "$output" 'missing or stale'
+  assert_contains "$output" 'phase: fallback pre-change build'
+  assert_contains "$output" 'cargo fmt --check'
+  assert_not_contains "$output" 'Codex sandbox'
+  assert_equal "$(count_lines "$(cat "$fixture/cargo.trace")" 'install ')" 0
+  rm -rf -- "$fixture"
+  pass
+}
+
+test_sandbox_ignored_without_cargo_steps() {
+  local fixture output
+  fixture=$(sandbox_fixture) || fail 'create sandbox fixture'
+  output=$(
+    _markdown_only_check() { return 0; }
+    _bare_id_check() { return 0; }
+    _plan_check() { return 0; }
+    CODEX_SANDBOX=seatbelt markdown_run 2>&1
+  ) || fail "Markdown build under the marker failed: $output"
+  assert_contains "$output" 'Markdown checks only'
+  assert_not_contains "$output" 'Codex sandbox'
+
+  output=$(
+    CODEX_SANDBOX=seatbelt GOVNA_PREP_CARGO_TARGET_DIR='' CARGO_HOME="$fixture/root" FAKE_NO_PACKAGE=1 \
+      sandbox_build "$fixture" 0 2>&1
+  ) || fail "build with no Rust package under the marker failed: $output"
+  assert_contains "$output" 'Skip Rust steps'
+  assert_not_contains "$output" 'Codex sandbox'
+  assert_equal "$(cat "$fixture/cargo.trace")" ''
+  rm -rf -- "$fixture"
+  pass
+}
+
 test_utility_declaration_validation
 test_compiled_version_output
 test_manifest_path_mapping
@@ -675,5 +978,13 @@ test_successful_full_build_emits_token
 test_failed_full_build_omits_token
 test_prep_verbose_aliases
 test_owned_target_cleanup_paths
+test_sandbox_full_build
+test_sandbox_scoped_build
+test_sandbox_install_root_resolution
+test_sandbox_verbose_builds
+test_sandbox_failed_install
+test_sandbox_marker_values
+test_sandbox_ignored_by_prep_builds
+test_sandbox_ignored_without_cargo_steps
 
 printf 'build CLI tests: %d passed\n' "$test_count"

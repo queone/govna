@@ -32,7 +32,15 @@ Highest IE number used: 56
   whether that retires release-batch rules or adds branch, merge, and cleanup rules plus Director git
   commands. Measure it in the IE29 implementation task.
 
-- IE55: Check the Rust and Swift build scripts inside the Codex sandbox on a Mac (`CODEX_SANDBOX=seatbelt`).
-  The Go build script now passes there. Find each write that the sandbox blocks in the other two scripts, and
-  decide whether each needs the same temporary-folder design.
+- IE55: Make the Swift build script pass inside the Codex sandbox on a Mac (`CODEX_SANDBOX=seatbelt`). The
+  Go build passes there; the Rust build is handled apart from this item. A check on 2026-12-11 with Swift
+  tools 6.4 found four blocked steps. First, the clang module cache in `~/.cache/clang/ModuleCache` is
+  blocked, so the `Package.swift` check fails with a misleading tools-version message;
+  `CLANG_MODULE_CACHE_PATH` inside the temporary folder gets past it. Second, the sandbox refuses SwiftPM's
+  own nested sandbox; only `--disable-sandbox` on each `swift package`, `swift build`, and `swift test` call
+  gets past it, and that is a security decision for the Director. Third, the release build fails at its dSYM
+  step, while the debug build and the tests pass; `--build-system native` or `-debug-info-format none` gets
+  past it. Fourth, the install into `$HOME/.local/bin` is blocked; the Go design of a temporary install
+  folder with `not updated:` lines fits. Not checked: a package with remote dependencies, and other Swift or
+  Xcode versions.
 

@@ -106,6 +106,8 @@ _path_is_within() {
 _cargo_target=''
 _cargo_target_owned=0
 _repo_root=''
+# _sandboxed is 1 in a full or scoped build under the Codex sandbox marker.
+_sandboxed=0
 
 _cleanup_cargo_target() {
   local target="${_cargo_target:-}"
@@ -236,6 +238,32 @@ _run_isolated() {
   fi
 }
 
+# _sandbox_mark sets _sandboxed for a build that ./build.sh starts. Codex sets
+# CODEX_SANDBOX=seatbelt inside its macOS sandbox, which blocks writes to the
+# Cargo install root. Prep's post-change build carries a shared Cargo target
+# and ignores the marker.
+_sandbox_mark() {
+  _sandboxed=0
+  if [ "${CODEX_SANDBOX:-}" = seatbelt ] && [ -z "${GOVNA_PREP_CARGO_TARGET_DIR:-}" ]; then
+    _sandboxed=1
+  fi
+}
+
+# _sandbox_heading prints the Codex sandbox step heading under the marker.
+_sandbox_heading() {
+  [ "$_sandboxed" -eq 1 ] || return 0
+  printf '\n%s\n\n' "$(yel7 "==> Codex sandbox: command installs use this build's temporary folder")"
+}
+
+# _sandbox_closing prints the closing line after the not updated lines.
+_sandbox_closing() {
+  [ "$_sandboxed" -eq 1 ] || return 0
+  printf '    %s\n' 'Codex sandbox: installed commands were not updated; run ./build.sh outside the sandbox to install.'
+}
+
+# _cargo_install_root prints the resolved Cargo install root. Under the marker
+# it creates nothing: it resolves the root through its nearest existing
+# ancestor in place of creating the parent folder.
 _cargo_install_root() {
   local root parent leaf resolved
   if [ -n "${CARGO_HOME:-}" ]; then
@@ -258,10 +286,17 @@ _cargo_install_root() {
   fi
   parent=$(dirname "$root")
   leaf=$(basename "$root")
-  mkdir -p "$parent" || {
-    _failure 'build: create Cargo install parent: failed; check CARGO_HOME or HOME permissions'
-    return 1
-  }
+  if [ "$_sandboxed" -eq 1 ]; then
+    while [ ! -d "$parent" ]; do
+      leaf="$(basename "$parent")/$leaf"
+      parent=$(dirname "$parent")
+    done
+  else
+    mkdir -p "$parent" || {
+      _failure 'build: create Cargo install parent: failed; check CARGO_HOME or HOME permissions'
+      return 1
+    }
+  fi
   resolved=$(cd "$parent" 2>/dev/null && pwd -P) || {
     _failure 'build: resolve Cargo install root: failed; check CARGO_HOME or HOME'
     return 1
@@ -633,7 +668,11 @@ _run_cargo_install() { # $1=utility $2=version $3=output $4=verbose; rest=cargo
     fi
     rm -f "$log"
   fi
-  printf '    %s %s %s\n' "$(yel5 "$state")" "$(cya4 "$output")" "$(grn3 "v$version")"
+  if [ "$_sandboxed" -eq 1 ]; then
+    printf '    not updated: %s\n' "$(cya4 "$output")"
+  else
+    printf '    %s %s %s\n' "$(yel5 "$state")" "$(cya4 "$output")" "$(grn3 "v$version")"
+  fi
 }
 
 # _no_package succeeds when the repository adopted Govna before its Rust
@@ -661,6 +700,7 @@ _build_all_phases() {
   _load_bin_targets || return 1
   _validate_utility_declarations || return 1
 
+  _sandbox_heading
   _bare_id_check || return 1
   _plan_check || return 1
   printf '\n'
@@ -711,8 +751,15 @@ _build_all_phases() {
   done
 
   [ "$install" -eq 1 ] || return 0
-  local install_root
+  local install_root install_dest install_offline=''
   install_root=$(_cargo_install_root) || return 1
+  install_dest="$install_root"
+  if [ "$_sandboxed" -eq 1 ]; then
+    # The sandbox blocks the network, which cargo install uses to check for
+    # yanked crates.
+    install_dest="$_cargo_target/govna-sandbox-install"
+    install_offline=--offline
+  fi
   index=0
   while [ "$index" -lt "${#_bin_targets[@]}" ]; do
     target="${_bin_targets[$index]}"
@@ -724,15 +771,16 @@ _build_all_phases() {
     if [ "$verbose" -eq 1 ]; then
       _run_cargo_install "$target" "$version" "$output" "$verbose" \
         cargo install --verbose --path . --bin "$target" \
-        --all-features --locked --root "$install_root" \
+        --all-features --locked ${install_offline:+"$install_offline"} --root "$install_dest" \
         --target-dir "$_cargo_target" || return $?
     else
       _run_cargo_install "$target" "$version" "$output" "$verbose" \
         cargo install --path . --bin "$target" --all-features \
-        --locked --root "$install_root" --target-dir "$_cargo_target" || return $?
+        --locked ${install_offline:+"$install_offline"} --root "$install_dest" --target-dir "$_cargo_target" || return $?
     fi
     index=$((index + 1))
   done
+  _sandbox_closing
 }
 
 _build_scoped_phases() {
@@ -748,6 +796,7 @@ _build_scoped_phases() {
     cargo_tests+=(--test "${target}_cli")
   done
 
+  _sandbox_heading
   _bare_id_check || return 1
   _plan_check || return 1
   printf '\n'
@@ -799,8 +848,15 @@ _build_scoped_phases() {
     _validate_compiled_utility "$target" "$version" || return 1
   done
 
-  local install_root
+  local install_root install_dest install_offline=''
   install_root=$(_cargo_install_root) || return 1
+  install_dest="$install_root"
+  if [ "$_sandboxed" -eq 1 ]; then
+    # The sandbox blocks the network, which cargo install uses to check for
+    # yanked crates.
+    install_dest="$_cargo_target/govna-sandbox-install"
+    install_offline=--offline
+  fi
   for target in "${targets[@]}"; do
     path=$(_utility_path "$target") || return 1
     _read_utility_version "$target" "$path" || return 1
@@ -810,15 +866,16 @@ _build_scoped_phases() {
     if [ "$verbose" -eq 1 ]; then
       _run_cargo_install "$target" "$version" "$output" "$verbose" \
         cargo install --verbose --path . --no-track --force --bin "$target" \
-        --all-features --locked --root "$install_root" \
+        --all-features --locked ${install_offline:+"$install_offline"} --root "$install_dest" \
         --target-dir "$_cargo_target" || return $?
     else
       _run_cargo_install "$target" "$version" "$output" "$verbose" \
         cargo install --path . --no-track --force --bin "$target" \
-        --all-features --locked --root "$install_root" \
+        --all-features --locked ${install_offline:+"$install_offline"} --root "$install_dest" \
         --target-dir "$_cargo_target" || return $?
     fi
   done
+  _sandbox_closing
 }
 
 _sha256_stream() {
@@ -1010,6 +1067,7 @@ build_run() {
   local child_scoped=0
   [ "${#targets[@]}" -eq 0 ] || child_scoped=1
   _build_children "$child_scoped" build.sh || return 1
+  _sandbox_mark
   if ! _no_package; then
     _load_bin_targets || return 1
     _require_cargo || return 1

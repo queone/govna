@@ -1,5 +1,41 @@
 # govna History
 
+## v0.103.0
+
+Added:
+- The Rust build treats `CODEX_SANDBOX=seatbelt` as the Codex sandbox marker in full and scoped builds.
+- Under the marker, the build prints the step heading
+  `==> Codex sandbox: command installs use this build's temporary folder`.
+- Under the marker, each `cargo install` gets `--offline` and a `--root` inside the Cargo target.
+- Under the marker, the build prints `not updated: <path>` for each utility,
+  then the closing line of the Go build.
+- `govna/canon-spec.md` `## Rust` holds eight added rules for the marker.
+
+Changed:
+- The Rust install rule excepts a build under the marker.
+- Under the marker, the install-root lookup creates no folder;
+  it resolves through the nearest existing ancestor.
+- Canon rises to v0.139.0.
+
+Deferred:
+- The Swift build script gets no sandbox handling; a `plan.md` idea holds four findings.
+
+Decisions:
+- A sandboxed build leaves `bin`, `.crates.toml`, and `.crates2.json` in the Cargo install root unchanged,
+  because a sandboxed agent could replace commands on the `PATH`.
+- That protection holds even when the install root is writable.
+- Cargo keeps its own cache state under `CARGO_HOME`, because moving it hides the cached dependencies.
+- A sandboxed full build keeps its validation token,
+  because prep's post-change build installs outside the marker.
+- Each build that prep starts ignores the marker.
+- `--offline` applies only under the marker,
+  because `cargo install` checks for yanked crates over the network.
+
+Risks:
+- A sandboxed `cargo install` skips the check for yanked crates.
+- A sandboxed build fails when a crate or the toolchain is absent from the machine.
+- An inherited `CARGO_BUILD_BUILD_DIR` outside the sandbox's folders is unverified.
+
 ## v0.102.0
 
 Changed:

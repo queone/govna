@@ -503,7 +503,15 @@ The snapshots prove that the candidate stays the same through staging and commit
 - Require Cargo, rustfmt, and Clippy.
 - Run formatting, Clippy, tests, and release compilation.
 - Keep compilation in an invocation-owned external Cargo target.
-- Install binaries into `$CARGO_HOME/bin`, or `$HOME/.cargo/bin` when `CARGO_HOME` is unset.
+- Install binaries into `$CARGO_HOME/bin`, or `$HOME/.cargo/bin` when `CARGO_HOME` is unset, except in a build under the Codex sandbox marker.
+- Treat `CODEX_SANDBOX=seatbelt` as the Codex sandbox marker in full and scoped Rust builds.
+- Ignore the marker in a `--markdown` build, a build with no Rust package, and each build that prep starts.
+- Print the step heading `==> Codex sandbox: command installs use this build's temporary folder` under the marker, before the first Cargo command.
+- Install each utility under the marker with `--root` set to a folder inside the Cargo target.
+- Pass `--offline` to each `cargo install` under the marker.
+- Leave `bin`, `.crates.toml`, and `.crates2.json` in the Cargo install root unchanged under the marker, even when that root is writable.
+- Print `not updated: <path>` in place of the script's install status line under the marker, where `<path>` is the utility's place in the Cargo install root.
+- End the Rust build's `not updated:` lines with the closing line that the Go build prints under the marker.
 - Bump the root package version during release prep.
 - Refresh `Cargo.lock` during release prep.
 - Allow `Cargo.lock` to change or stay unchanged during release prep.
