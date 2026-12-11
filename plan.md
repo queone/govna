@@ -9,8 +9,6 @@ Highest IE number used: 56
 
 ### Deferred
 
-### Open
-
 - IE29: Extend the contract benchmark in `govna/testdata/benchmark/` before trimming any rule. Add an unseen
   review and a realistic implementation task with a cross-session handoff and a release decision, run with
   Claude and Codex under no contract, a short contract, and the full contract. Then ablate only the contested
@@ -27,8 +25,11 @@ Highest IE number used: 56
   secondary. Reopen only when real work shows a costly failure that one rule could prevent, with a goal and a
   run limit set first.
 
+### Open
+
 - IE38: Explore git branches for Govna work. Try one branch per direct batch, and test whether a pull request
   or issue can carry an AC's scope, decisions, and acceptance evidence in place of the AC document. Check
   whether that retires release-batch rules or adds branch, merge, and cleanup rules plus Director git
-  commands. Measure it in the IE29 implementation task.
+  commands. Run it as a standalone trial on one direct batch, and measure Director turns, rework, and added
+  rules and commands.
 
