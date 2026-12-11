@@ -115,9 +115,10 @@ func TestSupportedProfileCommandParity(t *testing.T) {
 				{claim: "Refuse a release from a detached `HEAD` before the approval prompt in every stack.", implementation: "_rel_refuse_detached_head || return 1", regression: "TestDetachedHeadReleaseIsRefused"},
 				{claim: "Push the branch with `git push -u origin HEAD` when it has no upstream.", implementation: "_rel_push_branch_args=(push -u origin HEAD)", regression: "TestFirstReleaseWithoutCommitsSetsUpstream"},
 				{claim: "Go prep runs the `plan.md` check in `## plan.md Check` right after that scan, before any write.", implementation: "  # plan.md, before any write.\n  _bare_id_check || return 1\n  _plan_check || return 1\n", regression: "TestGoPrepStopsOnPlanCheckFinding"},
-				{claim: "Skip `go install` for the pinned staticcheck when `$(go env GOPATH)/bin/staticcheck` is that pin, built by the active Go version, and starts.", implementation: `if _staticcheck_is_pinned "$_staticcheck_path"; then`, regression: "TestGoBuildSkipsInstalledPinnedStaticcheck"},
+				{claim: "Skip `go install` for the pinned staticcheck when `$(go env GOPATH)/bin/staticcheck` is that pin, built by any patch version of the active Go minor version, and starts.", implementation: `if _staticcheck_is_pinned "$_staticcheck_path"; then`, regression: "TestGoBuildSkipsInstalledPinnedStaticcheck"},
 				{claim: "Read the installed staticcheck's package path, module version, replacement, and Go version from `go version -m`.", implementation: `info=$(go version -m "$path" 2>/dev/null) || return 1`, regression: "TestGoBuildSkipsInstalledPinnedStaticcheck"},
-				{claim: "Compare that Go version with the one `go env GOVERSION` prints.", implementation: `go_version=$(go env GOVERSION 2>/dev/null) || return 1`, regression: "TestGoBuildSkipsInstalledPinnedStaticcheck"},
+				{claim: "Compare the major and minor numbers of that Go version with those of the one `go env GOVERSION` prints.", implementation: `minor_line(head[n]) == minor_line(go_version)`, regression: "TestGoBuildSkipsInstalledPinnedStaticcheck"},
+				{claim: "Require equal full versions unless both are release versions, such as `go1.27` or `go1.27.2`.", implementation: `if (v !~ /^go[0-9]+\.[0-9]+(\.[0-9]+)?$/) return ""`, regression: "TestGoBuildSkipsInstalledPinnedStaticcheck"},
 				{claim: "Treat a replaced module or a `(devel)` module version as not the pin.", implementation: `$2 == "=>" { if (last == "mod") replaced = 1; next }`, regression: "TestGoBuildSkipsInstalledPinnedStaticcheck"},
 				{claim: "Treat a staticcheck whose `-version` call fails as not installed.", implementation: `"$path" -version >/dev/null 2>&1 || return 1`, regression: "TestGoBuildSkipsInstalledPinnedStaticcheck"},
 				{claim: "Print `already installed: <pin>` in place of `installing: <pin>` when the build skips that install.", implementation: "already installed: %s", regression: "TestGoBuildSkipsInstalledPinnedStaticcheck"},
@@ -6471,25 +6472,60 @@ func TestGoBuildUnderSandboxMarkerInstallsMissingStaticcheckInTemporaryFolder(t 
 	}
 }
 
-// TestGoBuildSkipsInstalledPinnedStaticcheck checks that an ordinary build
-// runs go install for staticcheck only when the bin folder does not hold the
-// pin, built by the active Go version and able to start.
+// TestGoBuildSkipsInstalledPinnedStaticcheck checks that an ordinary build,
+// and a build under the sandbox marker, runs go install for staticcheck only
+// when the bin folder does not hold the pin, built by a patch version of the
+// active Go minor version and able to start. A version that is not a release
+// version, such as a release candidate, must equal the other one.
 func TestGoBuildSkipsInstalledPinnedStaticcheck(t *testing.T) {
 	t.Parallel()
-	cases := []struct {
+	type skipCase struct {
 		name      string
 		installed bool
 		info      string
 		env       []string
 		skip      bool
-	}{
+	}
+	// builtBy returns the build information of the pin built by Go version.
+	builtBy := func(version string) string {
+		info := strings.Replace(pinnedStaticcheckInfo, "staticcheck: go1.27.0\n", "staticcheck: "+version+"\n", 1)
+		if version != "go1.27.0" && info == pinnedStaticcheckInfo {
+			t.Fatal("pinnedStaticcheckInfo no longer names go1.27.0")
+		}
+		return info
+	}
+	cases := []skipCase{
 		{"pinned", true, pinnedStaticcheckInfo, nil, true},
 		{"absent", false, pinnedStaticcheckInfo, nil, false},
+		{"another package path", true, strings.Replace(pinnedStaticcheckInfo, "\tpath\thonnef.co/go/tools/cmd/staticcheck\n", "\tpath\thonnef.co/go/tools/cmd/structlayout\n", 1), nil, false},
 		{"another module version", true, strings.Replace(pinnedStaticcheckInfo, "\tv0.8.2\t", "\tv0.8.1\t", 1), nil, false},
 		{"replaced module", true, strings.Replace(pinnedStaticcheckInfo, "\th1:fake=\n", "\th1:fake=\n\t=>\t../tools\t(devel)\t\n", 1), nil, false},
 		{"devel version", true, strings.Replace(pinnedStaticcheckInfo, "\tv0.8.2\th1:fake=", "\t(devel)\t", 1), nil, false},
-		{"another Go version", true, pinnedStaticcheckInfo, []string{"FAKE_GOVERSION=go1.27.1"}, false},
 		{"failing version call", true, pinnedStaticcheckInfo, []string{"FAKE_STATICCHECK_BROKEN=1"}, false},
+		{"under the sandbox marker", true, builtBy("go1.27.4"), []string{"FAKE_GOVERSION=go1.27.2", sandboxMarker + "=seatbelt"}, true},
+	}
+	for _, pair := range []struct {
+		built, active string
+		skip          bool
+	}{
+		{"go1.27.0", "go1.27.1", true},
+		{"go1.27.4", "go1.27.2", true},
+		{"go1.27", "go1.27.3", true},
+		{"go1.27.3", "go1.27", true},
+		{"go1.28rc1", "go1.28rc1", true},
+		{"go1.27.0", "go1.28.0", false},
+		{"go1.2.7", "go1.27.0", false},
+		{"go2.27.0", "go1.27.0", false},
+		{"go1.27rc1", "go1.27.0", false},
+		{"go1.27.0", "go1.27rc1", false},
+		{"go1.28rc1", "go1.28rc2", false},
+		{"go1.28rc2", "go1.28rc1", false},
+		{"go1.27.2-custom", "go1.27.4", false},
+		{"go1.27.4", "go1.27.2-custom", false},
+		{"go1.27.2 X:foo", "go1.27.4", false},
+		{"go1.27.4", "go1.27.2 X:foo", false},
+	} {
+		cases = append(cases, skipCase{"built by " + pair.built + " under " + pair.active, true, builtBy(pair.built), []string{"FAKE_GOVERSION=" + pair.active}, pair.skip})
 	}
 	for name, script := range goBuildScripts(t) {
 		for _, tc := range cases {

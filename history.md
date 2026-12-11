@@ -1,5 +1,27 @@
 # govna History
 
+## v0.101.0
+
+Changed:
+- The Go build keeps an installed pinned staticcheck
+  that any patch version of the active Go minor version built.
+- A release version reads `go<major>.<minor>` or `go<major>.<minor>.<patch>`.
+- Any other version string, such as a release candidate, must equal the active Go version.
+- `govna/canon-spec.md` `## Go` states the comparison in three rules.
+- Canon rises to v0.137.0.
+
+Decisions:
+- The skip compares Go minor versions,
+  because repositories with different Go patch pins share one staticcheck in the bin folder.
+- The `GOTOOLCHAIN` pin from `go.mod` stays unchanged.
+- The staticcheck pin stays unchanged.
+
+Risks:
+- A kept staticcheck lacks the runtime and standard-library fixes of later Go patch versions.
+- The build never reinstalls a staticcheck that fails only under another Go patch version;
+  removing `$(go env GOPATH)/bin/staticcheck` forces the install.
+- A sandboxed build still cannot install a missing staticcheck.
+
 ## v0.100.0
 
 Added:

@@ -916,7 +916,10 @@ _sandbox_build_setup() {
 
 # _staticcheck_is_pinned succeeds when PATH is the pinned staticcheck: its
 # build information names the pin's package and module version with no
-# replacement, the active Go version built it, and it starts.
+# replacement, a patch version of the active Go minor version built it, and it
+# starts. A release version reads go<major>.<minor> or go<major>.<minor>.<patch>;
+# when either version is anything else, such as a release candidate, the two
+# must be equal.
 _staticcheck_is_pinned() { # $1=path
   local path="$1" package="${_staticcheck_pin%@*}" version="${_staticcheck_pin##*@}" info go_version
   [ -f "$path" ] && [ -x "$path" ] || return 1
@@ -925,7 +928,17 @@ _staticcheck_is_pinned() { # $1=path
   [ -n "$go_version" ] || return 1
   printf '%s\n' "$info" | LC_ALL=C awk -F '\t' -v package="$package" -v module="${package%/cmd/staticcheck}" \
     -v version="$version" -v go_version="$go_version" '
-    NR == 1 { n = split($0, head, ": "); built = (head[n] == go_version); next }
+    # minor_line returns <major>.<minor> for a release version, or nothing.
+    function minor_line(v,   part) {
+      if (v !~ /^go[0-9]+\.[0-9]+(\.[0-9]+)?$/) return ""
+      split(substr(v, 3), part, ".")
+      return part[1] "." part[2]
+    }
+    NR == 1 {
+      n = split($0, head, ": ")
+      built = (head[n] == go_version || (minor_line(go_version) != "" && minor_line(head[n]) == minor_line(go_version)))
+      next
+    }
     $2 == "=>" { if (last == "mod") replaced = 1; next }
     { last = $2 }
     $2 == "path" { named = ($3 == package) }

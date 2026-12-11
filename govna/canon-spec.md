@@ -440,9 +440,10 @@ The snapshots prove that the candidate stays the same through staging and commit
 - Infer Go from `go.mod`.
 - Select Go explicitly with `--stack Go`.
 - Require the Go toolchain and the pinned staticcheck version installed by `build.sh`.
-- Skip `go install` for the pinned staticcheck when `$(go env GOPATH)/bin/staticcheck` is that pin, built by the active Go version, and starts.
+- Skip `go install` for the pinned staticcheck when `$(go env GOPATH)/bin/staticcheck` is that pin, built by any patch version of the active Go minor version, and starts.
 - Read the installed staticcheck's package path, module version, replacement, and Go version from `go version -m`.
-- Compare that Go version with the one `go env GOVERSION` prints.
+- Compare the major and minor numbers of that Go version with those of the one `go env GOVERSION` prints.
+- Require equal full versions unless both are release versions, such as `go1.27` or `go1.27.2`.
 - Treat a replaced module or a `(devel)` module version as not the pin.
 - Treat a staticcheck whose `-version` call fails as not installed.
 - Print `already installed: <pin>` in place of `installing: <pin>` when the build skips that install.
