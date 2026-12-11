@@ -3,6 +3,7 @@
 | Version | Summary |
 |---------|---------|
 | Unreleased | |
+| 0.104.0 | AC131 Swift build passes in the Codex sandbox; canon 0.140 |
 | 0.103.0 | AC130 Rust build passes in the Codex sandbox; canon 0.139 |
 | 0.102.0 | AC129 Go build stops when go fix fails; canon 0.138 |
 | 0.101.0 | AC128 Go build keeps staticcheck across Go patch versions; canon 0.137 |

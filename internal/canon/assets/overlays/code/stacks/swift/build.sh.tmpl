@@ -13,6 +13,9 @@ _swift_scratch=''
 _repo_root=''
 _install_root=''
 _install_probe=''
+_install_real=''
+# _sandboxed is 1 in a full or scoped build under the Codex sandbox marker.
+_sandboxed=0
 _swift_bin_path=''
 _swift_products=()
 _swift_selected=()
@@ -173,15 +176,63 @@ _require_package() {
   git rev-parse --is-inside-work-tree >/dev/null 2>&1 ||
     _fail 'build: source discovery requires a Git work tree; initialize Git and retry' ||
     return 1
-  local forced=''
+  local forced='' args=(swift package)
   forced=$(_force_resolved_args)
-  if [ -n "$forced" ]; then
-    swift package "$forced" dump-package >/dev/null 2>&1
-  else
-    swift package dump-package >/dev/null 2>&1
-  fi ||
+  if [ -n "$forced" ]; then args+=("$forced"); fi
+  if [ "$_sandboxed" -eq 1 ]; then args+=(--disable-sandbox); fi
+  "${args[@]}" dump-package >/dev/null 2>&1 ||
     _fail 'build: validate Package.swift: fix its tools-version declaration or manifest syntax' ||
     return 1
+}
+
+# _sandbox_mark sets _sandboxed for a build that ./build.sh starts. Codex sets
+# CODEX_SANDBOX=seatbelt inside its sandbox on a Mac. Each build that prep
+# starts sets GOVERNA_SWIFT_PREP and ignores the marker.
+_sandbox_mark() {
+  _sandboxed=0
+  if [ "${CODEX_SANDBOX:-}" = seatbelt ] && [ -z "${GOVERNA_SWIFT_PREP:-}" ]; then
+    _sandboxed=1
+  fi
+}
+
+# _sandbox_heading prints the Codex sandbox step heading under the marker.
+_sandbox_heading() {
+  [ "$_sandboxed" -eq 1 ] || return 0
+  printf '\n%s\n' "$(yel7 "==> Codex sandbox: command installs use this build's temporary folder")"
+}
+
+# _sandbox_closing prints the closing line after the not updated lines.
+_sandbox_closing() {
+  [ "$_sandboxed" -eq 1 ] || return 0
+  printf '    %s\n' 'Codex sandbox: installed commands were not updated; run ./build.sh outside the sandbox to install.'
+}
+
+# _resolve_missing_path prints the physical path that mkdir -p and then pwd -P
+# would give for an absolute path, and creates nothing.
+_resolve_missing_path() {
+  local path="$1" pass ancestor parent out rest part
+  for pass in 1 2; do
+    ancestor="$path"
+    while [ ! -e "$ancestor" ]; do
+      parent=$(dirname "$ancestor")
+      [ "$parent" != "$ancestor" ] || break
+      ancestor="$parent"
+    done
+    out=$(cd "$ancestor" 2>/dev/null && pwd -P) || return 1
+    rest="${path#"$ancestor"}"
+    while [ -n "$rest" ]; do
+      rest="${rest#/}"
+      part="${rest%%/*}"
+      if [ "$part" = "$rest" ]; then rest=''; else rest="${rest#*/}"; fi
+      case "$part" in
+      '' | .) ;;
+      ..) out=$(dirname "$out") ;;
+      *) out="${out%/}/$part" ;;
+      esac
+    done
+    path="$out"
+  done
+  printf '%s' "$path"
 }
 
 _swift_sources() { git ls-files -co --exclude-standard -z -- Package.swift '*.swift'; }
@@ -370,14 +421,15 @@ _load_products() {
   local json="$_swift_scratch/package.json"
   local output="$_swift_scratch/products.nul"
   local parser="$_swift_scratch/product-parser.swift"
-  local forced=''
+  local forced='' sandbox=()
   forced=$(_force_resolved_args)
+  if [ "$_sandboxed" -eq 1 ]; then sandbox=(--disable-sandbox); fi
   if [ -n "$forced" ]; then
-    swift package "$forced" describe --type json >"$json" ||
+    swift package "$forced" ${sandbox[@]+"${sandbox[@]}"} describe --type json >"$json" ||
       _fail 'build: inspect Swift products: fix Package.swift or resolved dependencies' ||
       return 1
   else
-    swift package describe --type json >"$json" ||
+    swift package ${sandbox[@]+"${sandbox[@]}"} describe --type json >"$json" ||
       _fail 'build: inspect Swift products: fix Package.swift and retry' ||
       return 1
   fi
@@ -449,6 +501,7 @@ _resolve_bin_path() {
   local args=(swift build -c release --show-bin-path --scratch-path "$_swift_scratch")
   [ "$verbose" -eq 1 ] && args+=(--verbose)
   [ -n "$forced" ] && args+=("$forced")
+  if [ "$_sandboxed" -eq 1 ]; then args+=(--disable-sandbox); fi
   printf '    %s\n' "$(yel5 "$(_command_text "${args[@]}")")"
   "${args[@]}" >"$output" || {
     local rc=$?
@@ -481,25 +534,32 @@ _resolve_install_root() {
     return 1
   fi
   case "$root" in /*) ;; *) _fail 'build: Swift install directory must be absolute'; return 1 ;; esac
-  ancestor="$root"
-  while [ ! -e "$ancestor" ]; do
-    parent=$(dirname "$ancestor")
-    [ "$parent" != "$ancestor" ] || break
-    ancestor="$parent"
-  done
-  physical=$(cd "$ancestor" 2>/dev/null && pwd -P) ||
-    _fail 'build: resolve Swift install ancestor: check directory access' ||
-    return 1
-  _path_is_within "$physical" "$_repo_root" && {
-    _fail 'build: Swift install directory resolves inside the repository; set SWIFT_BIN_HOME outside it'
-    return 1
-  }
-  mkdir -p "$root" ||
-    _fail 'build: create Swift install directory: check destination permissions' ||
-    return 1
-  physical=$(cd "$root" 2>/dev/null && pwd -P) ||
-    _fail 'build: resolve Swift install directory after creation' ||
-    return 1
+  if [ "$_sandboxed" -eq 1 ]; then
+    # Under the marker the build creates nothing in the real install folder.
+    physical=$(_resolve_missing_path "$root") ||
+      _fail 'build: resolve Swift install ancestor: check directory access' ||
+      return 1
+  else
+    ancestor="$root"
+    while [ ! -e "$ancestor" ]; do
+      parent=$(dirname "$ancestor")
+      [ "$parent" != "$ancestor" ] || break
+      ancestor="$parent"
+    done
+    physical=$(cd "$ancestor" 2>/dev/null && pwd -P) ||
+      _fail 'build: resolve Swift install ancestor: check directory access' ||
+      return 1
+    _path_is_within "$physical" "$_repo_root" && {
+      _fail 'build: Swift install directory resolves inside the repository; set SWIFT_BIN_HOME outside it'
+      return 1
+    }
+    mkdir -p "$root" ||
+      _fail 'build: create Swift install directory: check destination permissions' ||
+      return 1
+    physical=$(cd "$root" 2>/dev/null && pwd -P) ||
+      _fail 'build: resolve Swift install directory after creation' ||
+      return 1
+  fi
   [ -n "${HOME:-}" ] && home=$(cd "$HOME" 2>/dev/null && pwd -P || true)
   case "$physical" in / | "$home")
     _fail 'build: unsafe Swift install directory; choose a dedicated bin directory'
@@ -510,6 +570,14 @@ _resolve_install_root() {
     _fail 'build: Swift install directory resolves inside the repository; set SWIFT_BIN_HOME outside it'
     return 1
   }
+  if [ "$_sandboxed" -eq 1 ]; then
+    _install_real="$physical"
+    _install_root="$_swift_scratch/govna-sandbox-install"
+    mkdir -p "$_install_root" ||
+      _fail 'build: create the temporary Swift install folder: check temporary-directory access' ||
+      return 1
+    return 0
+  fi
   [ -d "$physical" ] && [ -w "$physical" ] ||
     _fail 'build: Swift install directory is not a writable directory' ||
     return 1
@@ -579,6 +647,11 @@ _install_products() {
       return 1
     }
     _swift_stages[$index]=''
+    if [ "$_sandboxed" -eq 1 ]; then
+      printf '    %s %s\n' 'not updated:' "$(gra5 "$(_quote "$_install_real/$product")")"
+      index=$((index + 1))
+      continue
+    fi
     _swift_installed+=("$destination")
     _swift_installed_count=$((_swift_installed_count + 1))
     printf '    %s %s\n' "$(grn5 'installed:')" "$(gra5 "$(_quote "$destination")")"
@@ -594,6 +667,12 @@ _build_pipeline() {
   local selected=()
   [ "$selected_count" -eq 0 ] || selected=("$@")
   forced=$(_force_resolved_args)
+  if [ "$_sandboxed" -eq 1 ]; then
+    # The sandbox blocks the user's clang module cache, so every later Swift
+    # command uses one inside this build's scratch folder.
+    export CLANG_MODULE_CACHE_PATH="$_swift_scratch/clang-module-cache"
+    _require_package || return 1
+  fi
   _load_products || return 1
   if [ "$selected_count" -gt 0 ]; then
     _normalize_selection "${selected[@]}" || return $?
@@ -612,6 +691,11 @@ _build_pipeline() {
   _format || return $?
   local common=(--scratch-path "$_swift_scratch" -Xswiftc -warnings-as-errors)
   [ -n "$forced" ] && common+=("$forced")
+  local release_extra=()
+  if [ "$_sandboxed" -eq 1 ]; then
+    common+=(--disable-sandbox)
+    release_extra=(-debug-info-format none)
+  fi
   local verbose_arg=()
   [ "$verbose" -eq 1 ] && verbose_arg=(--verbose)
   if [ "$_swift_selected_count" -eq 0 ]; then
@@ -628,12 +712,14 @@ _build_pipeline() {
   _run_swift 'tests' swift test ${verbose_arg[@]+"${verbose_arg[@]}"} "${common[@]}" || return $?
   if [ "$_swift_selected_count" -eq 0 ]; then
     printf '\n%s\n' "$(yel7 '==> Build Swift release artifacts')"
-    _run_swift 'release build' swift build ${verbose_arg[@]+"${verbose_arg[@]}"} -c release "${common[@]}" || return $?
+    _run_swift 'release build' swift build ${verbose_arg[@]+"${verbose_arg[@]}"} -c release "${common[@]}" \
+      ${release_extra[@]+"${release_extra[@]}"} || return $?
   else
     printf '\n%s\n' "$(yel7 '==> Build selected Swift release artifacts')"
     for product in "${_swift_selected[@]}"; do
       _run_swift "release build for $(_quote "$product")" \
-        swift build ${verbose_arg[@]+"${verbose_arg[@]}"} -c release --product "$product" "${common[@]}" || return $?
+        swift build ${verbose_arg[@]+"${verbose_arg[@]}"} -c release --product "$product" "${common[@]}" \
+        ${release_extra[@]+"${release_extra[@]}"} || return $?
     done
   fi
   if [ "$install" -ne 1 ]; then
@@ -659,7 +745,8 @@ _build_pipeline() {
   else
     printf '\n%s\n' "$(yel7 '==> Install selected Swift executables')"
   fi
-  _install_products "$bin_path" "${install_products[@]}"
+  _install_products "$bin_path" "${install_products[@]}" || return $?
+  _sandbox_closing
   _emit_release_hint
 }
 
@@ -812,8 +899,15 @@ build_main() {
     _emit_release_hint
     return 0
   fi
+  _sandbox_mark
   _require_swift
-  _require_package
+  if [ "$_sandboxed" -eq 1 ]; then
+    # The Package.swift check runs inside the isolated build, after the
+    # scratch folder that holds its module cache exists.
+    _sandbox_heading
+  else
+    _require_package
+  fi
   local install="${GOVERNA_SWIFT_INSTALL:-1}"
   if [ "$requested_count" -gt 0 ]; then
     _run_isolated _build_pipeline "$verbose" "$install" "${requested[@]}"

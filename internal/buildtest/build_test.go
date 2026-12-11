@@ -188,6 +188,19 @@ func TestSupportedProfileCommandParity(t *testing.T) {
 				{claim: "Reject a Rust or Swift release whose tag, message, or CHANGELOG row prep did not prepare in the current repository before the approval prompt.", implementation: "_release_validate_prepared", regression: "TestNonGoReleaseRefusesUnpreparedTagAndMessage"},
 				{claim: "Keep SwiftPM artifacts in one invocation-owned external scratch directory and clean it on success, failure, and handled signals.", implementation: "govna-swift-build.XXXXXX", regression: "TestSupportedProfileCommandParity"},
 				{claim: "Run strict toolchain formatting, debug compilation, tests, and release compilation with compiler warnings as errors.", implementation: "-Xswiftc -warnings-as-errors", regression: "TestSupportedProfileCommandParity"},
+				{claim: "Install executable products into `${SWIFT_BIN_HOME:-$HOME/.local/bin}` by atomically replacing regular destination files and refusing unsafe entries, except in a build under the Codex sandbox marker.", implementation: `_install_real="$physical"`, regression: "TestSwiftBuildIgnoresSandboxMarker"},
+				{claim: "Stop the Swift build when the install step fails.", implementation: `_install_products "$bin_path" "${install_products[@]}" || return $?`, regression: "TestSwiftBuildStopsWhenInstallFails"},
+				{claim: "Treat `CODEX_SANDBOX=seatbelt` as the Codex sandbox marker in full and scoped Swift builds.", implementation: `if [ "${CODEX_SANDBOX:-}" = seatbelt ] && [ -z "${GOVERNA_SWIFT_PREP:-}" ]; then`, regression: "TestSwiftBuildIgnoresSandboxMarker"},
+				{claim: "Ignore the marker in a `--markdown` build, a build with no Swift package, and each build that prep starts.", implementation: `[ -z "${GOVERNA_SWIFT_PREP:-}" ]`, regression: "TestSwiftBuildIgnoresSandboxMarker"},
+				{claim: "Print the step heading `" + sandboxHeading + "` under the marker, before the `Package.swift` check.", implementation: sandboxHeading, regression: "TestSwiftBuildUnderSandboxMarkerStopsOnFailures"},
+				{claim: "Set `CLANG_MODULE_CACHE_PATH` under the marker to a folder inside the scratch directory for each Swift command that runs after the scratch directory exists.", implementation: `export CLANG_MODULE_CACHE_PATH="$_swift_scratch/clang-module-cache"`, regression: "TestSwiftBuildUnderSandboxMarkerInstallsIntoTemporaryFolder"},
+				{claim: "Pass `--disable-sandbox` to each `swift package`, `swift build`, and `swift test` call under the marker.", implementation: "common+=(--disable-sandbox)", regression: "TestSwiftBuildUnderSandboxMarkerInstallsIntoTemporaryFolder"},
+				{claim: "Pass `-debug-info-format none` to each release compilation under the marker.", implementation: "release_extra=(-debug-info-format none)", regression: "TestSwiftScopedBuildUnderSandboxMarker"},
+				{claim: "Install executable products under the marker into a folder inside the scratch directory.", implementation: `_install_root="$_swift_scratch/govna-sandbox-install"`, regression: "TestSwiftBuildUnderSandboxMarkerInstallsIntoTemporaryFolder"},
+				{claim: "Leave the install directory unchanged under the marker, even when it is writable.", implementation: `physical=$(_resolve_missing_path "$root")`, regression: "TestSwiftBuildUnderSandboxMarkerLeavesInstallFolder"},
+				{claim: "Keep the relative-path, inside-repository, and unsafe-directory refusals for the install directory under the marker.", implementation: "_fail 'build: unsafe Swift install directory; choose a dedicated bin directory'", regression: "TestSwiftBuildUnderSandboxMarkerStopsOnFailures"},
+				{claim: "Print `not updated: \"<path>\"` in place of `installed: \"<path>\"` under the marker, where `<path>` is the product's place in the install directory.", implementation: `'not updated:' "$(gra5 "$(_quote "$_install_real/$product")")"`, regression: "TestSwiftBuildUnderSandboxMarkerInstallsIntoTemporaryFolder"},
+				{claim: "End the Swift build's `not updated:` lines with the closing line that the Go build prints under the marker.", implementation: sandboxClosingLine, regression: "TestSwiftScopedBuildUnderSandboxMarker"},
 			},
 		},
 	}
@@ -6718,5 +6731,490 @@ func TestFixtureBuildsIgnoreOuterSandboxMarker(t *testing.T) {
 	}
 	if seen, err := run(t, f.dir, "", "-c", `printf '%s' "${`+sandboxMarker+`-unset}"`); err != nil || seen != "unset" {
 		t.Fatalf("the shared runner passed the outer marker through: %q %v", seen, err)
+	}
+}
+
+// swiftStandIn logs each call's CLANG_MODULE_CACHE_PATH and arguments, then
+// acts as just enough of swift for the Swift build script: a Swift 6 version,
+// a manifest check that exits FAKE_DUMP_RC, a product parser that prints
+// FAKE_PRODUCTS, and release builds that write one executable per product.
+const swiftStandIn = `#!/bin/sh
+printf '%s\t%s\n' "${CLANG_MODULE_CACHE_PATH-<unset>}" "$*" >>"$FAKE_SWIFT_LOG"
+case "$1" in
+--version) echo 'Swift version 6.4'; exit 0 ;;
+package)
+  for a in "$@"; do
+    case "$a" in
+    dump-package) exit "${FAKE_DUMP_RC:-0}" ;;
+    describe) echo '{}'; exit 0 ;;
+    esac
+  done
+  exit 0 ;;
+build)
+  scratch='' release=0 binpath=0 product='' prev=''
+  for a in "$@"; do
+    case "$prev" in
+    --scratch-path) scratch="$a" ;;
+    --product) product="$a" ;;
+    -c) [ "$a" = release ] && release=1 ;;
+    esac
+    [ "$a" = --show-bin-path ] && binpath=1
+    prev="$a"
+  done
+  bin="$scratch/fake-release"
+  mkdir -p "$bin"
+  if [ "$binpath" = 1 ]; then printf '%s\n' "$bin"; exit 0; fi
+  if [ "$release" = 1 ]; then
+    for p in ${product:-$FAKE_PRODUCTS}; do
+      printf '#!/bin/sh\necho built-%s\n' "$p" >"$bin/$p"
+      chmod 755 "$bin/$p"
+    done
+  fi
+  exit 0 ;;
+*.swift)
+  cat >/dev/null
+  for p in $FAKE_PRODUCTS; do printf '%s\0' "$p"; done
+  exit 0 ;;
+esac
+exit 0
+`
+
+// swiftSandboxFixture is a rendered Swift repository with a stand-in swift.
+type swiftSandboxFixture struct {
+	dir, tmp, log, cache, fake, binHome string
+}
+
+// newSwiftSandboxFixture renders the Swift build script into a new Git
+// repository with a manifest and one source file. TMPDIR, the preset clang
+// module cache, and SWIFT_BIN_HOME each sit in their own test folder.
+func newSwiftSandboxFixture(t *testing.T, withPackage bool) swiftSandboxFixture {
+	t.Helper()
+	f := swiftSandboxFixture{dir: writeNoPackageFixture(t, noPackageProfile{stack: "Swift"})}
+	if withPackage {
+		writeBuildFixture(t, filepath.Join(f.dir, "Package.swift"), []byte("// swift-tools-version:6.0\n"), 0o644)
+		writeBuildFixture(t, filepath.Join(f.dir, "Sources", "widget", "main.swift"), []byte("print(\"widget\")\n"), 0o644)
+		gitFixture(t, f.dir, "add", ".")
+		gitFixture(t, f.dir, "commit", "-qm", "add package")
+	}
+	f.tmp = filepath.Join(t.TempDir(), "tmp")
+	f.cache = filepath.Join(t.TempDir(), "preset-cache")
+	f.fake = filepath.Join(t.TempDir(), "fakebin")
+	f.log = filepath.Join(t.TempDir(), "swift.log")
+	root := filepath.Join(t.TempDir(), "root")
+	for _, d := range []string{f.tmp, f.cache, root} {
+		if err := os.MkdirAll(d, 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	f.binHome = filepath.Join(root, "bin")
+	writeBuildFixture(t, filepath.Join(f.fake, "swift"), []byte(swiftStandIn), 0o755)
+	return f
+}
+
+// env returns the build environment; each later entry in extra wins.
+func (f swiftSandboxFixture) env(extra ...string) []string {
+	env := environWithout("PATH", sandboxMarker, "SWIFT_BIN_HOME", "CLANG_MODULE_CACHE_PATH", "GOVERNA_SWIFT_PREP",
+		"GOVERNA_SWIFT_INSTALL", "TMPDIR", "GOVNA_PREP_VALIDATION_TOKEN", "FAKE_PRODUCTS", "FAKE_DUMP_RC")
+	env = append(env, "NO_COLOR=1", "TERM=dumb", "TMPDIR="+f.tmp,
+		"PATH="+f.fake+string(os.PathListSeparator)+os.Getenv("PATH"), "FAKE_SWIFT_LOG="+f.log,
+		"CLANG_MODULE_CACHE_PATH="+f.cache, "FAKE_PRODUCTS=widget", "SWIFT_BIN_HOME="+f.binHome)
+	return append(env, extra...)
+}
+
+// run executes build.sh with args and the extra environment entries.
+func (f swiftSandboxFixture) run(t *testing.T, extra []string, args ...string) (string, error) {
+	t.Helper()
+	if err := os.WriteFile(f.log, nil, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	cmd := exec.Command(bash5, append([]string{"./build.sh"}, args...)...)
+	cmd.Dir = f.dir
+	cmd.Env = f.env(extra...)
+	out, err := cmd.CombinedOutput()
+	return string(out), err
+}
+
+// scratchPrefix is the physical prefix of every scratch folder the build makes.
+func (f swiftSandboxFixture) scratchPrefix(t *testing.T) string {
+	t.Helper()
+	tmp, err := filepath.EvalSymlinks(f.tmp)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return filepath.Join(tmp, "govna-swift-build.")
+}
+
+type swiftCall struct {
+	cache string
+	args  []string
+}
+
+// kind names a logged swift call by the build step it serves.
+func (c swiftCall) kind() string {
+	a := c.args
+	switch {
+	case len(a) == 0:
+		return "empty"
+	case a[0] == "--version":
+		return "version"
+	case a[0] == "package" && slices.Contains(a, "dump-package"):
+		return "manifest"
+	case a[0] == "package" && slices.Contains(a, "describe"):
+		return "describe"
+	case a[0] == "package" && slices.Contains(a, "resolve"):
+		return "resolve"
+	case a[0] == "format":
+		return "format"
+	case a[0] == "test":
+		return "test"
+	case a[0] == "build" && slices.Contains(a, "--show-bin-path"):
+		return "bin-path"
+	case a[0] == "build" && slices.Contains(a, "release"):
+		return "release"
+	case a[0] == "build":
+		return "debug"
+	case strings.HasSuffix(a[0], ".swift"):
+		return "parser"
+	}
+	return "other"
+}
+
+func (c swiftCall) has(arg string) bool { return slices.Contains(c.args, arg) }
+
+func (f swiftSandboxFixture) calls(t *testing.T) []swiftCall {
+	t.Helper()
+	data, err := os.ReadFile(f.log)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var calls []swiftCall
+	for line := range strings.SplitSeq(strings.TrimSuffix(string(data), "\n"), "\n") {
+		if line == "" {
+			continue
+		}
+		cache, args, _ := strings.Cut(line, "\t")
+		calls = append(calls, swiftCall{cache: cache, args: strings.Fields(args)})
+	}
+	return calls
+}
+
+// checkMarkedCalls checks the order of the logged calls without the version
+// check, and the sandbox flag, cache, and debug-info rules of each call.
+func checkMarkedCalls(t *testing.T, f swiftSandboxFixture, want []string) {
+	t.Helper()
+	prefix := f.scratchPrefix(t)
+	var kinds []string
+	for _, c := range f.calls(t) {
+		k := c.kind()
+		if k == "version" {
+			continue
+		}
+		kinds = append(kinds, k)
+		if c.args[0] == "package" || c.args[0] == "build" || c.args[0] == "test" {
+			if !c.has("--disable-sandbox") {
+				t.Errorf("%s call lacks --disable-sandbox: %q", k, c.args)
+			}
+		}
+		if k != "parser" && !strings.HasPrefix(c.cache, prefix) {
+			t.Errorf("%s call uses clang module cache %q, want one under %s", k, c.cache, prefix)
+		}
+		i := slices.Index(c.args, "-debug-info-format")
+		if k == "release" {
+			if i < 0 || i+1 >= len(c.args) || c.args[i+1] != "none" {
+				t.Errorf("release call lacks -debug-info-format none: %q", c.args)
+			}
+		} else if i >= 0 {
+			t.Errorf("%s call carries -debug-info-format: %q", k, c.args)
+		}
+	}
+	if !slices.Equal(kinds, want) {
+		t.Fatalf("swift calls = %q, want %q", kinds, want)
+	}
+}
+
+// checkUnmarkedCalls checks that no call carries a sandbox flag and that
+// each call but the parser keeps the preset clang module cache.
+func checkUnmarkedCalls(t *testing.T, f swiftSandboxFixture) {
+	t.Helper()
+	for _, c := range f.calls(t) {
+		if c.has("--disable-sandbox") || c.has("-debug-info-format") {
+			t.Errorf("%s call carries a sandbox flag: %q", c.kind(), c.args)
+		}
+		if c.kind() != "parser" && c.cache != f.cache {
+			t.Errorf("%s call uses clang module cache %q, want the preset %q", c.kind(), c.cache, f.cache)
+		}
+	}
+}
+
+func physicalJoin(t *testing.T, dir string, elem ...string) string {
+	t.Helper()
+	p, err := filepath.EvalSymlinks(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return filepath.Join(append([]string{p}, elem...)...)
+}
+
+var swiftFullBuildCalls = []string{"manifest", "describe", "parser", "format", "debug", "test", "release", "bin-path"}
+
+func TestSwiftBuildUnderSandboxMarkerInstallsIntoTemporaryFolder(t *testing.T) {
+	t.Parallel()
+	f := newSwiftSandboxFixture(t, true)
+	out, err := f.run(t, []string{sandboxMarker + "=seatbelt"})
+	if err != nil {
+		t.Fatalf("marked build failed: %v\n%s", err, out)
+	}
+	if got := strings.Count(out, sandboxHeading); got != 1 {
+		t.Fatalf("heading printed %d times, want 1:\n%s", got, out)
+	}
+	checkMarkedCalls(t, f, swiftFullBuildCalls)
+	notUpdated := `not updated: "` + physicalJoin(t, filepath.Dir(f.binHome), "bin", "widget") + `"`
+	at := strings.Index(out, notUpdated)
+	if at < 0 {
+		t.Fatalf("output lacks %s:\n%s", notUpdated, out)
+	}
+	if strings.Contains(out, "installed:") {
+		t.Fatalf("marked build printed an installed line:\n%s", out)
+	}
+	if strings.Count(out, sandboxClosingLine) != 1 || strings.Index(out, sandboxClosingLine) < at {
+		t.Fatalf("closing line missing, repeated, or before the not updated line:\n%s", out)
+	}
+	if _, err := os.Lstat(f.binHome); !os.IsNotExist(err) {
+		t.Fatalf("marked build created the install folder: %v", err)
+	}
+
+	// A sourced build shows what the scratch install folder holds just
+	// before cleanup, and what the interruption report would name.
+	probe := strings.Join([]string{
+		"source ./build.sh",
+		"_color_init",
+		`eval "_orig_cleanup_all() $(declare -f _cleanup_all | tail -n +2)"`,
+		`_cleanup_all() { local f; for f in "$_install_root"/*; do printf 'SNAP %s\n' "$f"; cat "$f"; done; _orig_cleanup_all; }`,
+		"build_main",
+		`printf 'RECORDED %s\n' "$_swift_installed_count"`,
+	}, "\n")
+	cmd := exec.Command(bash5, "-c", probe)
+	cmd.Dir = f.dir
+	cmd.Env = f.env(sandboxMarker + "=seatbelt")
+	snap, err := cmd.CombinedOutput()
+	if err != nil {
+		t.Fatalf("sourced marked build failed: %v\n%s", err, snap)
+	}
+	if !strings.Contains(string(snap), "/govna-sandbox-install/widget\n#!/bin/sh\necho built-widget\n") {
+		t.Fatalf("scratch install folder lacks the built executable before cleanup:\n%s", snap)
+	}
+	if !strings.Contains(string(snap), "RECORDED 0\n") {
+		t.Fatalf("marked build recorded an executable as installed:\n%s", snap)
+	}
+}
+
+func TestSwiftBuildUnderSandboxMarkerLeavesInstallFolder(t *testing.T) {
+	t.Parallel()
+	f := newSwiftSandboxFixture(t, true)
+	old := []byte("#!/bin/sh\necho old\n")
+	writeBuildFixture(t, filepath.Join(f.binHome, "widget"), old, 0o755)
+	check := func(label string) {
+		t.Helper()
+		entries, err := os.ReadDir(f.binHome)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(entries) != 1 || entries[0].Name() != "widget" {
+			t.Fatalf("%s: install folder holds %v, want only widget", label, entries)
+		}
+		if got, err := os.ReadFile(filepath.Join(f.binHome, "widget")); err != nil || !bytes.Equal(got, old) {
+			t.Fatalf("%s: earlier executable changed: %q %v", label, got, err)
+		}
+	}
+	if out, err := f.run(t, []string{sandboxMarker + "=seatbelt"}); err != nil {
+		t.Fatalf("marked build failed: %v\n%s", err, out)
+	}
+	check("writable folder")
+	if err := os.Chmod(f.binHome, 0o555); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.Chmod(f.binHome, 0o755) })
+	if out, err := f.run(t, []string{sandboxMarker + "=seatbelt"}); err != nil {
+		t.Fatalf("marked build tried to write to a read-only install folder: %v\n%s", err, out)
+	}
+	check("read-only folder")
+}
+
+func TestSwiftScopedBuildUnderSandboxMarker(t *testing.T) {
+	t.Parallel()
+	f := newSwiftSandboxFixture(t, true)
+	out, err := f.run(t, []string{sandboxMarker + "=seatbelt", "FAKE_PRODUCTS=widget tool"}, "widget")
+	if err != nil {
+		t.Fatalf("marked scoped build failed: %v\n%s", err, out)
+	}
+	checkMarkedCalls(t, f, swiftFullBuildCalls)
+	for _, c := range f.calls(t) {
+		if (c.kind() == "debug" || c.kind() == "release") && !c.has("--product") {
+			t.Errorf("scoped %s call lacks --product: %q", c.kind(), c.args)
+		}
+	}
+	if got := strings.Count(out, "not updated:"); got != 1 || !strings.Contains(out, `/bin/widget"`) {
+		t.Fatalf("scoped build printed %d not updated lines, want one for widget:\n%s", got, out)
+	}
+	if strings.Count(out, sandboxClosingLine) != 1 || strings.Index(out, sandboxClosingLine) < strings.Index(out, "not updated:") {
+		t.Fatalf("closing line missing, repeated, or misplaced:\n%s", out)
+	}
+}
+
+func TestSwiftLibraryBuildUnderSandboxMarker(t *testing.T) {
+	t.Parallel()
+	f := newSwiftSandboxFixture(t, true)
+	out, err := f.run(t, []string{sandboxMarker + "=seatbelt", "FAKE_PRODUCTS="})
+	if err != nil {
+		t.Fatalf("marked library build failed: %v\n%s", err, out)
+	}
+	if !strings.Contains(out, sandboxHeading) || strings.Contains(out, "not updated:") || strings.Contains(out, sandboxClosingLine) {
+		t.Fatalf("library build output is wrong under the marker:\n%s", out)
+	}
+	checkMarkedCalls(t, f, []string{"manifest", "describe", "parser", "format", "debug", "test", "release"})
+}
+
+func TestSwiftBuildIgnoresSandboxMarker(t *testing.T) {
+	t.Parallel()
+	installs := func(t *testing.T, f swiftSandboxFixture, out string) {
+		t.Helper()
+		checkUnmarkedCalls(t, f)
+		if !strings.Contains(out, "installed:") {
+			t.Fatalf("output lacks an installed line:\n%s", out)
+		}
+		if _, err := os.Stat(filepath.Join(f.binHome, "widget")); err != nil {
+			t.Fatalf("executable is not in the install folder: %v", err)
+		}
+	}
+	cases := []struct {
+		name    string
+		env     []string
+		args    []string
+		pkg     bool
+		install bool
+	}{
+		{name: "unset", pkg: true, install: true},
+		{name: "empty", env: []string{sandboxMarker + "="}, pkg: true, install: true},
+		{name: "other value", env: []string{sandboxMarker + "=other"}, pkg: true, install: true},
+		{name: "markdown", env: []string{sandboxMarker + "=seatbelt"}, args: []string{"--markdown"}, pkg: true},
+		{name: "no package", env: []string{sandboxMarker + "=seatbelt"}},
+		{name: "prep without install", env: []string{sandboxMarker + "=seatbelt", "GOVERNA_SWIFT_PREP=1", "GOVERNA_SWIFT_INSTALL=0"}, pkg: true},
+		{name: "prep with install", env: []string{sandboxMarker + "=seatbelt", "GOVERNA_SWIFT_PREP=1", "GOVERNA_SWIFT_INSTALL=1"}, pkg: true, install: true},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			f := newSwiftSandboxFixture(t, tc.pkg)
+			out, err := f.run(t, tc.env, tc.args...)
+			if err != nil {
+				t.Fatalf("build failed: %v\n%s", err, out)
+			}
+			if strings.Contains(out, sandboxHeading) {
+				t.Fatalf("build printed the sandbox heading:\n%s", out)
+			}
+			for _, c := range f.calls(t) {
+				if c.has("--disable-sandbox") || c.has("-debug-info-format") {
+					t.Errorf("%s call carries a sandbox flag: %q", c.kind(), c.args)
+				}
+			}
+			if tc.install {
+				installs(t, f, out)
+			}
+		})
+	}
+	t.Run("prep checks", func(t *testing.T) {
+		t.Parallel()
+		f := newSwiftSandboxFixture(t, true)
+		writeBuildFixture(t, filepath.Join(f.dir, "Package.resolved"), []byte("{}\n"), 0o644)
+		probe := "source ./build.sh\n_prep_validate_resolution\nrm Package.resolved\n_package_has_dependencies || true\n"
+		cmd := exec.Command(bash5, "-c", probe)
+		cmd.Dir = f.dir
+		cmd.Env = f.env(sandboxMarker + "=seatbelt")
+		if out, err := cmd.CombinedOutput(); err != nil {
+			t.Fatalf("prep checks failed: %v\n%s", err, out)
+		}
+		var kinds []string
+		for _, c := range f.calls(t) {
+			kinds = append(kinds, c.kind())
+			if c.has("--disable-sandbox") {
+				t.Errorf("prep %s call carries --disable-sandbox: %q", c.kind(), c.args)
+			}
+		}
+		if !slices.Equal(kinds, []string{"resolve", "manifest"}) {
+			t.Fatalf("prep check calls = %q, want resolve then manifest", kinds)
+		}
+	})
+}
+
+func TestSwiftBuildUnderSandboxMarkerStopsOnFailures(t *testing.T) {
+	t.Parallel()
+	t.Run("manifest check", func(t *testing.T) {
+		t.Parallel()
+		f := newSwiftSandboxFixture(t, true)
+		out, err := f.run(t, []string{sandboxMarker + "=seatbelt", "FAKE_DUMP_RC=1"})
+		if err == nil {
+			t.Fatalf("build passed with a failing manifest check:\n%s", out)
+		}
+		heading, failure := strings.Index(out, sandboxHeading), strings.Index(out, "build: validate Package.swift")
+		if heading < 0 || failure < 0 || heading > failure {
+			t.Fatalf("heading does not precede the manifest error:\n%s", out)
+		}
+		var kinds []string
+		for _, c := range f.calls(t) {
+			if c.kind() != "version" {
+				kinds = append(kinds, c.kind())
+			}
+		}
+		if !slices.Equal(kinds, []string{"manifest"}) {
+			t.Fatalf("calls after the failed manifest check: %q", kinds)
+		}
+		entries, err := os.ReadDir(f.tmp)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, e := range entries {
+			if strings.HasPrefix(e.Name(), "govna-swift-build.") {
+				t.Fatalf("failed build left scratch folder %s", e.Name())
+			}
+		}
+	})
+	t.Run("install folder inside the repository", func(t *testing.T) {
+		t.Parallel()
+		f := newSwiftSandboxFixture(t, true)
+		out, err := f.run(t, []string{sandboxMarker + "=seatbelt", "SWIFT_BIN_HOME=" + filepath.Join(f.dir, "bin")})
+		if err == nil || !strings.Contains(out, "Swift install directory resolves inside the repository") {
+			t.Fatalf("build did not refuse an install folder inside the repository: %v\n%s", err, out)
+		}
+	})
+	t.Run("install folder resolves to home", func(t *testing.T) {
+		t.Parallel()
+		f := newSwiftSandboxFixture(t, true)
+		home := filepath.Join(t.TempDir(), "home")
+		if err := os.MkdirAll(home, 0o755); err != nil {
+			t.Fatal(err)
+		}
+		out, err := f.run(t, []string{sandboxMarker + "=seatbelt", "HOME=" + home, "SWIFT_BIN_HOME=" + home + "/missing/.."})
+		if err == nil || !strings.Contains(out, "unsafe Swift install directory") {
+			t.Fatalf("build did not refuse an install folder that resolves to home: %v\n%s", err, out)
+		}
+		if _, err := os.Lstat(filepath.Join(home, "missing")); !os.IsNotExist(err) {
+			t.Fatalf("marked build created a folder under home: %v", err)
+		}
+	})
+}
+
+func TestSwiftBuildStopsWhenInstallFails(t *testing.T) {
+	t.Parallel()
+	f := newSwiftSandboxFixture(t, true)
+	if err := os.MkdirAll(f.binHome, 0o555); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.Chmod(f.binHome, 0o755) })
+	out, err := f.run(t, nil)
+	if err == nil {
+		t.Fatalf("build passed when its install failed:\n%s", out)
+	}
+	if !strings.Contains(out, "Swift install directory is not a writable directory") {
+		t.Fatalf("build output lacks the install refusal:\n%s", out)
 	}
 }

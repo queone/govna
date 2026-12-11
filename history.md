@@ -1,5 +1,36 @@
 # govna History
 
+## v0.104.0
+
+Added:
+- The Swift build treats `CODEX_SANDBOX=seatbelt` as the Codex sandbox marker in full and scoped builds.
+- Under the marker, the build prints the Go and Rust sandbox heading before its `Package.swift` check.
+- Under the marker, each `swift package`, `swift build`, and `swift test` call gets `--disable-sandbox`.
+- Under the marker, each release build gets `-debug-info-format none`,
+  and Swift commands use a clang module cache inside the scratch folder.
+- Under the marker, the build installs into the scratch folder,
+  prints `not updated: "<path>"` for each executable, then the closing line.
+- `govna/canon-spec.md` `## Swift` holds twelve added rules.
+
+Changed:
+- A Swift build whose install fails now exits non-zero; before, the release hint hid the failure.
+- Under the marker, the install-folder lookup creates no folder and resolves `.` and `..` itself.
+- Canon rises to v0.140.0.
+
+Decisions:
+- The Director approved `--disable-sandbox` only under the marker,
+  because the Codex sandbox refuses SwiftPM's nested sandbox and still confines the build.
+- A marked release build skips debug info,
+  because the dSYM step fails there and the build discards the artifacts.
+- A marked build leaves the real install folder unchanged, even when it is writable.
+- The install-failure exit is an intentional difference that the Director approved.
+- Each build that prep starts ignores the marker.
+
+Risks:
+- Anyone can set the marker, and SwiftPM then runs with no sandbox of its own.
+- A package with remote dependencies cannot fetch them in the sandbox.
+- Only Swift 6.4 on a Mac was checked.
+
 ## v0.103.0
 
 Added:

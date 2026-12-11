@@ -548,7 +548,19 @@ The snapshots prove that the candidate stays the same through staging and commit
 - Treat `Package.resolved` as optional for dependency libraries.
 - Derive release versions from Git tags.
 - Leave `Package.swift` unchanged during release prep.
-- Install executable products into `${SWIFT_BIN_HOME:-$HOME/.local/bin}` by atomically replacing regular destination files and refusing unsafe entries.
+- Install executable products into `${SWIFT_BIN_HOME:-$HOME/.local/bin}` by atomically replacing regular destination files and refusing unsafe entries, except in a build under the Codex sandbox marker.
+- Stop the Swift build when the install step fails.
+- Treat `CODEX_SANDBOX=seatbelt` as the Codex sandbox marker in full and scoped Swift builds.
+- Ignore the marker in a `--markdown` build, a build with no Swift package, and each build that prep starts.
+- Print the step heading `==> Codex sandbox: command installs use this build's temporary folder` under the marker, before the `Package.swift` check.
+- Set `CLANG_MODULE_CACHE_PATH` under the marker to a folder inside the scratch directory for each Swift command that runs after the scratch directory exists.
+- Pass `--disable-sandbox` to each `swift package`, `swift build`, and `swift test` call under the marker.
+- Pass `-debug-info-format none` to each release compilation under the marker.
+- Install executable products under the marker into a folder inside the scratch directory.
+- Leave the install directory unchanged under the marker, even when it is writable.
+- Keep the relative-path, inside-repository, and unsafe-directory refusals for the install directory under the marker.
+- Print `not updated: "<path>"` in place of `installed: "<path>"` under the marker, where `<path>` is the product's place in the install directory.
+- End the Swift build's `not updated:` lines with the closing line that the Go build prints under the marker.
 - Let library-only packages complete without installation.
 - Use the canonical color and plain-text presentation policy for build, prep, and release output.
 - Accept executable-product names for scoped builds while retaining package-wide formatting and tests.

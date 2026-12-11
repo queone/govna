@@ -1,5 +1,5 @@
 govna-canon-baseline-v1
-canon_version = v0.139.0
+canon_version = v0.140.0
 .gitignore	full	ded465d4ba1e99164a955bbc640f5f99b252457bc0661cbfd92691960fca452b
 AGENTS.md	before:## Project Rules	2a819cf520af74bb19e5caa638a1cd219b7c4203cb5c4f4d359ddd4cb874f282
 CHANGELOG.md	full	8a6db4684ca6bcf7fa1bfbc485ed6edbcbbfbc257d934d7422916871521a6b3c
@@ -12,6 +12,6 @@ govna/audit.md	full	d6f77efaad54de52ef8dcd78aa221910eeb833fbec9bea868e7319db3bfd
 govna/build-release.md	before:## Project Practices	5ac4ca16826c33c73e7f6e06a0abd515dd088b9e3d8083ccf5788c14175a8654
 govna/development-cycle.md	full	c047ab7c1fb31f7272bb2d9b027a152a8a3704ff7b7d4e8743e4817fc7609f05
 govna/development-guidelines.md	before:## Project Practices	f09f916086a834988bec7b55658e9de6085abfa7e3134e8e6eb011b2f74081a0
-govna/metadata.txt	full	dd48fab03bef5d3c1a72555f70a71f0bda165b6bc0c0acac411f13cd6b4f72cf
+govna/metadata.txt	full	9cb1846b3f263409c52f27197753defc1989f556a734480ec491aa708304a84f
 govna/roles.md	full	9affa921e6d8de88534a7b2fbdba1d329b328ef8ecbd956f674b0bedd70e72b1
 plan.md	full	6636b95afeb70de082fd100df7c3ea7e7d7ef9796241e2349357c7b213a9e228
