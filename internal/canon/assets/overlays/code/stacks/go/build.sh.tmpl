@@ -431,26 +431,49 @@ EOF
 
   printf '\n%s\n' "$(yel7 '==> Automatically fix code for API/language changes')"
   # go fix rewrites silently, so list the files its -diff mode names first.
-  local fix_diff fix_out fix_files='' fix_line fix_path
+  # That preview exits 1 whenever it shows a change, so its status is ignored.
+  # Each named file is copied first, so that a failed go fix lists only the
+  # files it changed.
+  local fix_diff fix_out fix_rc=0 fix_files='' fix_changed='' fix_line fix_path fix_index=0
+  local fix_copies="$_build_owned_dir/fix-preview"
   fix_diff=$(go fix -diff "${scopes[@]}" 2>/dev/null) || true
   while IFS= read -r fix_line; do
     case "$fix_line" in
     '--- '*' (old)')
       fix_path="${fix_line#--- }"
       fix_path="${fix_path% (old)}"
-      fix_files+="${fix_path#"$PWD"/}"$'\n'
+      fix_path="${fix_path#"$PWD"/}"
+      { mkdir -p "$fix_copies" && cp -- "$fix_path" "$fix_copies/$fix_index"; } 2>/dev/null || {
+        printf 'build: copy %s for the go fix check failed\n' "$fix_path" >&2
+        return 1
+      }
+      fix_index=$((fix_index + 1))
+      fix_files+="$fix_path"$'\n'
       ;;
     esac
   done < <(printf '%s\n' "$fix_diff")
-  fix_out=$(go fix "${scopes[@]}" 2>&1) || true
+  fix_out=$(go fix "${scopes[@]}" 2>&1) || fix_rc=$?
   if ! _is_blank "$fix_out"; then
     printf '%s\n' "$fix_out" | write_indented
+  fi
+  if [ "$fix_rc" -ne 0 ]; then
+    fix_index=0
+    while IFS= read -r fix_path; do
+      [ -n "$fix_path" ] || continue
+      cmp -s -- "$fix_path" "$fix_copies/$fix_index" || fix_changed+="$fix_path"$'\n'
+      fix_index=$((fix_index + 1))
+    done < <(printf '%s' "$fix_files")
+    fix_files="$fix_changed"
   fi
   if _is_blank "$fix_files"; then
     printf '    %s\n' 'No fixes applied.'
   else
     printf '    %s\n' 'Fixed files:'
     printf '%s' "$fix_files" | write_indented
+  fi
+  if [ "$fix_rc" -ne 0 ]; then
+    printf 'go fix failed\n' >&2
+    return 1
   fi
 
   printf '\n%s\n' "$(yel7 '==> Check code for potential issues')"

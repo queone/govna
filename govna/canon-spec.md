@@ -450,6 +450,8 @@ The snapshots prove that the candidate stays the same through staging and commit
 - Pin `GOTOOLCHAIN` in `build.sh` to the `go.mod` `toolchain` directive, or else to its `go` directive, before the first Go command.
 - Name the pinned staticcheck, the active `GOTOOLCHAIN`, and both remedies when staticcheck cannot decode the toolchain's export data.
 - Run dependency tidying, formatting, fixes, vetting, tests with coverage, staticcheck, and compilation.
+- Stop the build with `go fix failed` when `go fix` fails.
+- List under `Fixed files:` only each previewed file whose content changed when `go fix` fails.
 - Install command binaries into `$(go env GOPATH)/bin`, except in a build under the Codex sandbox marker.
 - Treat `CODEX_SANDBOX=seatbelt` as the Codex sandbox marker in full and targeted builds.
 - Ignore the marker in a `--markdown` build, a build with no Go package, prep, and release.

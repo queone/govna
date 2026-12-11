@@ -1,5 +1,27 @@
 # govna History
 
+## v0.102.0
+
+Changed:
+- The Go build stops with `go fix failed` when `go fix` fails; before, it continued to `go vet`.
+- A failed `go fix` lists under `Fixed files:` only the previewed files whose content changed.
+- The build copies each previewed file into its own temporary folder before `go fix` runs.
+- The build stops with `build: copy <file> for the go fix check failed` when a copy fails.
+- A successful `go fix` prints the same lines as before.
+- `govna/canon-spec.md` `## Go` holds two rules for a failed `go fix`.
+- Canon rises to v0.138.0.
+
+Decisions:
+- A failed `go fix` stops the build,
+  because a compile error stops at `go vet` anyway and a blocked write must not pass.
+- The exit status of `go fix -diff` stays ignored, because it is 1 whenever the preview shows a change.
+- The list compares copies, because a second preview cannot prove that a file changed.
+
+Risks:
+- The build does not undo the files that a failed `go fix` changed.
+- A file that a failed `go fix` changed stays unlisted when the preview did not name it.
+- A build that passed while `go fix` failed silently now stops.
+
 ## v0.101.0
 
 Changed:

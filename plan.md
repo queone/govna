@@ -32,10 +32,6 @@ Highest IE number used: 56
   whether that retires release-batch rules or adds branch, merge, and cleanup rules plus Director git
   commands. Measure it in the IE29 implementation task.
 
-- IE54: Make the Go build report a failed `go fix`. Today the script discards that failure and lists the
-  files from the `go fix -diff` preview, so a failed `go fix` can still print `Fixed files:`. Found on
-  2026-12-11 in a review of the Codex sandbox build change.
-
 - IE55: Check the Rust and Swift build scripts inside the Codex sandbox on a Mac (`CODEX_SANDBOX=seatbelt`).
   The Go build script now passes there. Find each write that the sandbox blocks in the other two scripts, and
   decide whether each needs the same temporary-folder design.

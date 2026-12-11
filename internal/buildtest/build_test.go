@@ -122,6 +122,8 @@ func TestSupportedProfileCommandParity(t *testing.T) {
 				{claim: "Treat a replaced module or a `(devel)` module version as not the pin.", implementation: `$2 == "=>" { if (last == "mod") replaced = 1; next }`, regression: "TestGoBuildSkipsInstalledPinnedStaticcheck"},
 				{claim: "Treat a staticcheck whose `-version` call fails as not installed.", implementation: `"$path" -version >/dev/null 2>&1 || return 1`, regression: "TestGoBuildSkipsInstalledPinnedStaticcheck"},
 				{claim: "Print `already installed: <pin>` in place of `installing: <pin>` when the build skips that install.", implementation: "already installed: %s", regression: "TestGoBuildSkipsInstalledPinnedStaticcheck"},
+				{claim: "Stop the build with `go fix failed` when `go fix` fails.", implementation: `printf 'go fix failed\n' >&2`, regression: "TestGoBuildStopsOnFailedGoFix"},
+				{claim: "List under `Fixed files:` only each previewed file whose content changed when `go fix` fails.", implementation: `cmp -s -- "$fix_path" "$fix_copies/$fix_index" || fix_changed+="$fix_path"$'\n'`, regression: "TestGoBuildStopsOnFailedGoFix"},
 				{claim: "Install command binaries into `$(go env GOPATH)/bin`, except in a build under the Codex sandbox marker.", implementation: `install_dir="$bin_dir"`, regression: "TestGoBuildUnderSandboxMarkerInstallsIntoTemporaryFolder"},
 				{claim: "Treat `CODEX_SANDBOX=seatbelt` as the Codex sandbox marker in full and targeted builds.", implementation: `if [ "${CODEX_SANDBOX:-}" = seatbelt ]; then`, regression: "TestGoBuildIgnoresOtherSandboxMarkerValues"},
 				{claim: "Ignore the marker in a `--markdown` build, a build with no Go package, prep, and release.", implementation: `if [ "${CODEX_SANDBOX:-}" = seatbelt ]; then`, regression: "TestGoReleaseCompilesEachUtilityOnceBeforeInstall"},
@@ -4265,6 +4267,8 @@ exit 0
 
 // fakeGoScript is the fake go toolchain shared by the rendered Go build tests.
 // It records each call's cache and bin variables in $FAKE_TRACE.env. With
+// FAKE_FIX_FAIL=1, go fix fails; with FAKE_FIX_WRITE=1, it first rewrites
+// $FAKE_FIX_FILE. With
 // FAKE_CACHE_CHECK=1, a call that uses the build cache fails when it cannot
 // write that folder.
 const fakeGoScript = `#!/bin/bash
@@ -4311,9 +4315,19 @@ mod)
 fmt|vet)
   ;;
 fix)
-  if [ "$2" = -diff ] && [ -n "${FAKE_FIX_FILE:-}" ]; then
-    printf -- '--- %s (old)\n+++ %s (new)\n@@ -1 +1 @@\n-old\n+new\n' "$PWD/$FAKE_FIX_FILE" "$PWD/$FAKE_FIX_FILE"
-    exit 1
+  if [ "$2" = -diff ]; then
+    if [ -n "${FAKE_FIX_FILE:-}" ]; then
+      printf -- '--- %s (old)\n+++ %s (new)\n@@ -1 +1 @@\n-old\n+new\n' "$PWD/$FAKE_FIX_FILE" "$PWD/$FAKE_FIX_FILE"
+      exit 1
+    fi
+  else
+    if [ "${FAKE_FIX_WRITE:-}" = 1 ]; then
+      printf '// fixed\n' >>"$FAKE_FIX_FILE"
+    fi
+    if [ "${FAKE_FIX_FAIL:-}" = 1 ]; then
+      printf 'fake go: fix failed\n' >&2
+      exit 9
+    fi
   fi
   ;;
 test)
@@ -6552,6 +6566,83 @@ func TestGoBuildSkipsInstalledPinnedStaticcheck(t *testing.T) {
 				if !f.tracedCommand(t, "staticcheck ./...") {
 					t.Fatalf("build did not run staticcheck:\n%s", f.traceText(t))
 				}
+			})
+		}
+	}
+}
+
+// TestGoBuildStopsOnFailedGoFix checks that a failed go fix stops the build
+// before go vet and lists only the previewed files that it changed, while a
+// successful go fix prints the same lines as before.
+func TestGoBuildStopsOnFailedGoFix(t *testing.T) {
+	t.Parallel()
+	const (
+		previewed  = "internal/domain/domain.go"
+		dashed     = "-dash.go"
+		fixOutput  = "    fake go: fix failed\n"
+		fixedLines = "    Fixed files:\n    " + previewed + "\n"
+		noFixLine  = "    No fixes applied.\n"
+		stopLine   = "go fix failed\n"
+		copyLine   = "build: copy internal/domain/missing.go for the go fix check failed\n"
+	)
+	cases := []struct {
+		name         string
+		env          []string
+		fails        bool
+		want, absent []string
+		ranFix       bool
+	}{
+		{"failure with no previewed file", []string{"FAKE_FIX_FAIL=1"}, true,
+			[]string{fixOutput + noFixLine + stopLine}, []string{"Fixed files:", copyLine}, true},
+		{"failure after a rewrite of the previewed file", []string{"FAKE_FIX_FILE=" + previewed, "FAKE_FIX_WRITE=1", "FAKE_FIX_FAIL=1"}, true,
+			[]string{fixOutput + fixedLines + stopLine}, []string{noFixLine, copyLine}, true},
+		{"failure with the previewed file unchanged", []string{"FAKE_FIX_FILE=" + previewed, "FAKE_FIX_FAIL=1"}, true,
+			[]string{fixOutput + noFixLine + stopLine}, []string{"Fixed files:", copyLine}, true},
+		{"failure after a rewrite of a previewed file named with a leading dash", []string{"FAKE_FIX_FILE=" + dashed, "FAKE_FIX_WRITE=1", "FAKE_FIX_FAIL=1"}, true,
+			[]string{fixOutput + "    Fixed files:\n    " + dashed + "\n" + stopLine}, []string{noFixLine, "build: copy"}, true},
+		{"failure with a leading-dash previewed file unchanged", []string{"FAKE_FIX_FILE=" + dashed, "FAKE_FIX_FAIL=1"}, true,
+			[]string{fixOutput + noFixLine + stopLine}, []string{"Fixed files:", "build: copy"}, true},
+		{"previewed file that cannot be copied", []string{"FAKE_FIX_FILE=internal/domain/missing.go"}, true,
+			[]string{copyLine}, []string{"Fixed files:", noFixLine, stopLine}, false},
+		{"success with a previewed file", []string{"FAKE_FIX_FILE=" + previewed}, false,
+			[]string{fixedLines}, []string{noFixLine, stopLine, copyLine}, true},
+		{"success with no previewed file", nil, false,
+			[]string{noFixLine}, []string{"Fixed files:", stopLine, copyLine}, true},
+	}
+	for name, script := range goBuildScripts(t) {
+		for _, tc := range cases {
+			t.Run(name+" "+tc.name, func(t *testing.T) {
+				t.Parallel()
+				f := newSandboxBuildFixture(t, script)
+				if slices.Contains(tc.env, "FAKE_FIX_FILE="+dashed) {
+					writeBuildFixture(t, filepath.Join(f.dir, dashed), []byte("package widget\n"), 0o644)
+				}
+				_, _, env := f.writableCaches()
+				env = append(append(env, f.installStaticcheck(t, pinnedStaticcheckInfo)), tc.env...)
+				out, err := f.build(t, env)
+				if (err != nil) != tc.fails {
+					t.Fatalf("build failed=%v, want %v: %v:\n%s", err != nil, tc.fails, err, out)
+				}
+				for _, want := range tc.want {
+					if !strings.Contains(out, want) {
+						t.Errorf("build output omits %q:\n%s", want, out)
+					}
+				}
+				for _, absent := range tc.absent {
+					if strings.Contains(out, absent) {
+						t.Errorf("build output unexpectedly contains %q:\n%s", absent, out)
+					}
+				}
+				if !f.tracedCommand(t, "fix -diff ./...") || f.tracedCommand(t, "fix ./...") != tc.ranFix {
+					t.Errorf("go fix preview or run does not match ranFix=%v:\n%s", tc.ranFix, f.traceText(t))
+				}
+				for _, later := range []string{"vet", "test", "build"} {
+					ran := slices.ContainsFunc(f.envRows(t), func(row []string) bool { return row[0] == later })
+					if ran == tc.fails {
+						t.Errorf("go %s ran=%v in a build with failed=%v:\n%s", later, ran, tc.fails, f.traceText(t))
+					}
+				}
+				assertEmptyDir(t, f.tmpRoot)
 			})
 		}
 	}
