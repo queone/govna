@@ -639,3 +639,27 @@ The snapshots prove that the candidate stays the same through staging and commit
 
 - Run the `plan.md` check in `## plan.md Check` right after the Markdown identifier scan at the start of every prep.
 - Keep `## Content Direction` in a DOC `plan.md`, because DOC has no `arch.md`.
+
+## Known Script Faults
+
+Govna is frozen, so these faults stay unfixed (the Director, 2026-12-14). Each was confirmed against canon v0.140.0: the first two by a run of the extracted functions, the others by reading the scripts. Paths sit under `internal/canon/assets/` unless they start at the repository root.
+
+| # | Severity | Fault | Where | Workaround |
+|---|---|---|---|---|
+| 1 | High | Prep reads an AC number inside a longer word of the release message, so it can select and delete the wrong AC file. | `build-scan/ac-cleanup.sh`, `_prep_parse_ac_refs`; `## What prep does` step 6 | Write `AC` plus digits in a release message only as a whole AC reference. |
+| 2 | High | The `plan.md` sweep ignores fences, removes any line that holds a matching pointer, removes an idea that also points at an unshipped AC, and drops every line with the same text. Prep verifies the result with the same routine, so the loss passes. | `build-scan/ac-cleanup.sh`, `_prep_find_ie_lines` and `_prep_remove_ie_lines`; `build-scan/release-core.sh`, `_prep_prepare_expected_files` | Keep pointer text out of fences and prose in `plan.md`, give each idea one pointer, and read `git diff plan.md` after prep. |
+| 3 | Medium | Rust, Swift, and DOC prep accept a message with a pipe or a line break. Prep writes, and release then refuses the message. | `_validate_release_inputs` in the Rust and Swift scripts; `prep_run` in the DOC script | Run `./build.sh fit "<message>"` before prep. |
+| 4 | Medium | Rust, Swift, and DOC prep accept a version with leading zeros. Release refuses it. | Same functions | Write each version part without a leading zero. |
+| 5 | Medium | Only the Go ignore list holds `.env`, and release commits every file that Git does not ignore. | `stack-ignores/go.txt` | Add `.env` to `.gitignore` in a Rust, Swift, or DOC repository. |
+| 6 | Medium | `README.md` and both README starters say that prep rejects a partial batch. No script checks batch completeness. | `README.md` `## Workflow at a Glance`; `overlays/code/files/README.md.tmpl`; `overlays/doc/files/README.md.tmpl` | The Operator checks the batch by hand before prep. |
+| 7 | Medium | Rust and Swift prep delete AC files and sweep `plan.md` before the post-change build. A failed build leaves no rollback, and a rerun is refused. | `_prep_apply` in the Rust and Swift scripts | Copy each untracked AC file before prep. After a failure, restore the tracked files with Git and put the AC files back. |
+| 8 | Medium | A Go scoped build checks and tests only `./cmd/<target>`, so tests of shared `internal/` packages are skipped. | Go script, `scopes` in the build | Run the full `./build.sh` before Package. |
+| 9 | Medium | The utility rule says to validate compiled results before release-metadata writes. Go prep writes the metadata and compiles nothing; the Go release compiles from the release commit. | `profile/utilities/build-release.md`; Go script, prep | None needed: the Go release validates each compiled utility before it tags. |
+| 10 | Medium | The utility version rules render for Swift, but the Swift script probes no utility version. | Swift script | Check each Swift utility's `--version` output by hand. |
+| 11 | Medium | A Rust library-only crate cannot pass the build, because the script requires an explicit `[[bin]]` target. | Rust script, the manifest check | None: the Rust build supports only crates with a binary target. |
+| 12 | Low | Rust and Swift dry runs do not list the `plan.md` lines that prep will remove. Swift `-B` and both dry runs skip the `plan.md` check. | `prep_run` in the Rust script; `prep_main` in the Swift script | Search `plan.md` for each pointer before a Rust or Swift prep. |
+| 13 | Low | A failed check right after the release commit prints no recovery lines. | `build-scan/release-core.sh`, the `_verify_release_commit` call | The commit exists with no tag and no push; inspect it before a retry. |
+| 14 | Low | DOC `./build.sh` with no arguments prints usage and exits 0, so it checks nothing. | DOC script, `build_main` | Use `./build.sh prep -n` to run the DOC checks. |
+| 15 | Low | The DOC release guide calls a post-release test "not a gate", and its checklist requires every test to pass. | `overlays/doc/files/govna/release.md.tmpl` | Treat a post-release test as outside the checklist line. |
+| 16 | Low | Child detection matches the child pointer sentence at the start of any `AGENTS.md` line. No instance is known. | `build-scan/bare-id-scan.sh`, `_bare_id_is_child` | Start no other `AGENTS.md` line with that sentence. |
+| 17 | Low | The binary's AC numbering reads an AC number inside a longer word of a commit message. The next number can only skip numbers. | `internal/emission/emission.go`, `acPattern` | None needed. |

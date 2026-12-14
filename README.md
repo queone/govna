@@ -2,17 +2,19 @@
 
 Shared working rules for you and your coding agent, installed in your repository.
 
+**Govna is frozen. If you are choosing a tool, use [`gavel`](https://github.com/queone/gavel), its lighter, faster form.** `gavel` covers Go and Rust today, and Swift and DOC are planned. Govna gets no new rules or features, and its known script faults stay unfixed; [Current Stage](#current-stage) says what still works.
+
 Govna helps you agree on a change, review its scope, and check the result with an AI coding agent. It adds readable instruction and workflow files to software (CODE) or documentation (DOC) repositories. You describe the work and approve decisions; the agent follows the repository's rules.
 
 **"Coding agent" in this README means a terminal CLI: [Claude Code](https://code.claude.com/docs/en/quickstart) (`claude`) or [Codex CLI](https://learn.chatgpt.com/docs/codex/cli) (`codex`) running in your repository.** Those CLIs are Govna's primary and only tested interaction target. Govna writes the files they read at startup; you keep talking to the agent in its terminal.
 
 **Not yet tested or supported:** the VS Code and JetBrains extensions of either agent, the Claude and ChatGPT desktop apps on Windows and macOS, their iOS and Android apps, and the web or cloud versions of either agent. They may read the same files, but nothing about Govna's workflow has been exercised there. Govna itself is exercised on macOS and Linux.
 
-**Govna will be frozen** once `gavel`, its lighter, faster form, is adopted in every repository Govna's maintainer runs Govna in; [Current Stage](#current-stage) says what frozen means.
-
 [Try it in a disposable clone](#quick-start) · [Try it in place with an instant revert](#try-it-in-place-with-an-instant-git-revert) · [Leave the trial or remove Govna](#leave-the-trial-or-remove-govna) · [Command reference](#usage)
 
 ## Quick Start
+
+Govna is frozen; for a new adoption, use [`gavel`](https://github.com/queone/gavel) instead. `gavel` covers Go and Rust today, and Swift and DOC are planned. The steps below still work.
 
 ### 1. Install Govna and one agent CLI
 
@@ -403,7 +405,9 @@ Reflection-heavy frameworks — heavy DI containers, declarative/metaclass-drive
 
 ## Current Stage
 
-`gavel`, a separate tool, is the lighter, faster form of Govna. `gavel` will be adopted in every repository Govna's maintainer runs Govna in, and then Govna is frozen. Frozen means no new rules or features, while install, apply, and audit keep working. Govna stays the reference for judging whether `gavel` should grow, and it stays usable for tests.
+Govna is frozen as of v0.104.2. Frozen covers the canon, the scripts, and the binary: no new rules or features, while install, apply, and audit keep working. Docs and the benchmark may still change. Its known script faults stay unfixed; [`govna/canon-spec.md`](govna/canon-spec.md) `## Known Script Faults` lists each one with a workaround.
+
+[`gavel`](https://github.com/queone/gavel), a separate tool, is the lighter, faster form of Govna. If you are choosing a tool for a repository, use `gavel`; it covers Go and Rust today, and Swift and DOC are planned. The repositories that still use Govna keep their copies and move to `gavel` at their maintainer's pace. Govna stays the reference for judging whether `gavel` should grow, and it stays usable for tests.
 
 Releases, commits, and pushes remain Director-controlled; `build.sh` provides validation, release prep, and interactive release orchestration without removing that human gate. Govna has no branch or pull-request workflow and plans none.
 

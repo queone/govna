@@ -1,5 +1,31 @@
 # govna History
 
+## v0.104.2
+
+Added:
+- `govna/canon-spec.md` `## Known Script Faults` records 17 faults, each with its place and a workaround.
+
+Changed:
+- Govna is frozen as of this release.
+- Frozen covers the canon, the scripts, and the binary: no new rules or features.
+- Install, apply, and audit keep working; docs and the benchmark may still change.
+- `README.md` tells a would-be adopter to use `gavel`, with a link,
+  under the tagline, in `## Quick Start`, and in `## Current Stage`.
+- `README.md` says that `gavel` covers Go and Rust today, and that Swift and DOC are planned.
+- `README.md` and `arch.md` state the freeze in the present tense, in place of "will be frozen".
+
+Decisions:
+- The Director chose to record every known script fault and to fix none, because Govna is frozen.
+- The repositories that still use Govna keep their copies and move to `gavel` at the Director's pace.
+- The two remaining `plan.md` ideas stay, because docs and the benchmark may still change.
+- The check of the script faults is done, so its idea leaves `plan.md`.
+
+Risks:
+- Two faults are High: prep can select the wrong AC file,
+  and the `plan.md` sweep can remove unrelated lines.
+- Each workaround depends on the agent or the Director; no script enforces one.
+- `gavel` has no Swift or DOC build script yet, so those repositories stay on the faulty scripts until then.
+
 ## v0.104.1
 
 Changed:
