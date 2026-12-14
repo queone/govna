@@ -3,6 +3,7 @@
 | Version | Summary |
 |---------|---------|
 | Unreleased | |
+| 0.104.4 | AC133 Review benchmark compares Plain, gavel, and Govna; freeze wording |
 | 0.104.3 | arch.md maps the 64 Govna jobs to files and packages; plan idea removed |
 | 0.104.2 | Govna is frozen; README recommends gavel; script faults recorded; plan updated |
 | 0.104.1 | AC132 Docs state the gavel-first model and the Govna freeze; plan ideas updated |

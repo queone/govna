@@ -405,7 +405,7 @@ Reflection-heavy frameworks — heavy DI containers, declarative/metaclass-drive
 
 ## Current Stage
 
-Govna is frozen as of v0.104.2. Frozen covers the canon, the scripts, and the binary: no new rules or features, while install, apply, and audit keep working. Docs and the benchmark may still change. Its known script faults stay unfixed; [`govna/canon-spec.md`](govna/canon-spec.md) `## Known Script Faults` lists each one with a workaround.
+Govna is frozen since v0.104.2, at canon v0.140.0. Frozen covers the canon, the scripts, and the binary: no new rules or features, while install, apply, and audit keep working. Later releases change only docs and the benchmark; each one raises the binary's version number and nothing else in it. Its known script faults stay unfixed; [`govna/canon-spec.md`](govna/canon-spec.md) `## Known Script Faults` lists each one with a workaround.
 
 [`gavel`](https://github.com/queone/gavel), a separate tool, is the lighter, faster form of Govna. If you are choosing a tool for a repository, use `gavel`; it covers Go and Rust today, and Swift and DOC are planned. The repositories that still use Govna keep their copies and move to `gavel` at their maintainer's pace. Govna stays the reference for judging whether `gavel` should grow, and it stays usable for tests.
 

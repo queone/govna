@@ -33,6 +33,11 @@ READ_GUARD = HERE / "read_guard.py"
 REPOSITORY = harness.REPOSITORY
 AGENTS = ("claude", "codex")
 CONDITION_NAMES = ("none", "short", "full")
+CASE_NAMES = ("plain", "gavel", "govna")
+ALL_NAMES = CONDITION_NAMES + CASE_NAMES
+REPORT_SETS = ((CONDITION_NAMES, (("none", "short"), ("short", "full"))),
+               (CASE_NAMES, (("plain", "gavel"), ("gavel", "govna"))))
+GAVEL_DEFAULT = REPOSITORY.parent / "gavel"
 AGENT_COMMANDS = {"claude": ["claude"], "codex": ["codex"]}
 WEIGHTS = {"High": 10, "Medium": 5, "Low": 2}
 VERDICT_POINTS = {"supported": 2, "contradicted": -2, "none": 0}
@@ -100,22 +105,94 @@ def write_diff(dest):
     (dest / "reviewed" / "review.diff").write_text("".join(lines))
 
 
+def checkout_git(checkout, *arguments):
+    """Run one read-only git command in a checkout and return its exit code and trimmed output."""
+    result = subprocess.run(["git", "-C", str(checkout), *arguments], capture_output=True, text=True)
+    return result.returncode, result.stdout.strip()
+
+
+def read_checkout(name, spec, checkout):
+    """Return a checkout case's tracked files as {tree path: bytes} and the checkout's commit.
+
+    Stop on a missing checkout, a missing file, or uncommitted changes under the case's root folder.
+    A file that git ignores is never copied."""
+    option = "-G"
+    if not checkout.is_dir():
+        raise BenchError(f"{name} checkout {checkout} is missing; clone {name} there or pass its path with -G")
+    code, top = checkout_git(checkout, "rev-parse", "--show-toplevel")
+    if code != 0 or Path(top).resolve() != checkout:
+        raise BenchError(f"{checkout} is not the top of a git checkout; pass the {name} checkout with -G")
+    code, commit = checkout_git(checkout, "rev-parse", "HEAD")
+    if code != 0:
+        raise BenchError(f"{name} checkout {checkout} has no commit; commit its files, then run again")
+    code, changed = checkout_git(checkout, "status", "--porcelain", "--untracked-files=all", "--", spec["root"])
+    if code != 0:
+        raise BenchError(f"git status failed in {checkout}; check that git is installed")
+    if changed:
+        lines = changed.splitlines()
+        raise BenchError(f"{checkout / spec['root']} has uncommitted changes ({len(lines)}, first: "
+                         f"{lines[0].strip()}); commit or stash them, then run again")
+    code, listed = checkout_git(checkout, "ls-files", "-z", "--", spec["root"])
+    if code != 0:
+        raise BenchError(f"git ls-files failed in {checkout}; check that git is installed")
+    prefix = f"{spec['root']}/"
+    tracked = sorted(path[len(prefix):] for path in listed.split("\0") if path.startswith(prefix))
+    sources = dict(spec["files"])
+    for folder, source in spec["folders"].items():
+        inside = [path for path in tracked if path.startswith(f"{source}/") and path not in spec["skip"]]
+        if not inside:
+            raise BenchError(f"{checkout} tracks no file under {prefix}{source}; pass a {name} checkout with -G")
+        sources.update({f"{folder}/{path[len(source) + 1:]}": path for path in inside})
+    root = checkout / spec["root"]
+    for source in sources.values():
+        if source not in tracked or not (root / source).is_file() or (root / source).is_symlink():
+            raise BenchError(f"{checkout} lacks a tracked file {prefix}{source}; pass a {name} checkout with -G")
+    return {path: (root / source).read_bytes() for path, source in sources.items()}, commit
+
+
+def load_case(condition, gavel=None):
+    """Read one case's added files once and return its name, digests, checkout commit, and checkout bytes.
+
+    A stored case has no commit and no bytes: its files sit under conditions/. gavel names the checkout
+    that the gavel case reads; the default is the gavel folder beside this repository."""
+    manifest = load_manifest()
+    if condition not in ALL_NAMES:
+        raise BenchError(f"unknown condition {condition}; choose one of {', '.join(ALL_NAMES)}")
+    if condition in manifest["conditions"]:
+        digests = {path: sha256((CONDITIONS / source).read_bytes())
+                   for path, source in manifest["conditions"][condition].items()}
+        return {"name": condition, "digests": digests, "commit": None, "data": {}}
+    checkout = Path(gavel or GAVEL_DEFAULT).expanduser().resolve()
+    data, commit = read_checkout(condition, manifest["checkout_cases"][condition], checkout)
+    return {"name": condition, "digests": {path: sha256(content) for path, content in data.items()},
+            "commit": commit, "data": data}
+
+
 def apply_condition(tree, condition):
-    """Remove the governance-only files and add the condition's files."""
+    """Remove the governance-only files and add the condition's stored files."""
     manifest = load_manifest()
     for path in manifest["governance_only"]:
         if not (tree / path).is_file():
             raise BenchError(f"governance file {path} is missing from the reviewed tree")
         (tree / path).unlink()
-    for path, source in manifest["conditions"][condition].items():
+    for path, source in manifest["conditions"].get(condition, {}).items():
         shutil.copyfile(CONDITIONS / source, tree / path)
 
 
-def verify_condition(tree, condition, fixture_manifest):
-    """Check that a condition tree differs from the reviewed tree only as the manifest states."""
+def write_checkout_files(tree, case):
+    """Write a checkout case's files into the tree from the bytes that load_case read."""
+    for path, content in case["data"].items():
+        if (tree / path).exists() or (tree / path).is_symlink():
+            raise BenchError(f"case {case['name']}: {path} already exists in the reviewed tree")
+        (tree / path).parent.mkdir(parents=True, exist_ok=True)
+        (tree / path).write_bytes(content)
+
+
+def verify_condition(tree, condition, fixture_manifest, case=None):
+    """Check that a condition tree differs from the reviewed tree only as the manifest and the case state."""
     manifest = load_manifest()
     reviewed = {entry["path"]: entry["sha256"] for entry in fixture_manifest["trees"]["reviewed"]}
-    added = manifest["conditions"][condition]
+    added = (case or load_case(condition))["digests"]
     removed = set(manifest["governance_only"]) - set(added)
     expected = (set(reviewed) - removed) | set(added) | set(manifest["common_add"])
     actual = {
@@ -128,15 +205,16 @@ def verify_condition(tree, condition, fixture_manifest):
         raise BenchError(f"condition {condition} tree differs from its manifest: extra {extra}, missing {missing}")
     for path in actual - set(manifest["common_add"]):
         data = os.readlink(tree / path).encode() if (tree / path).is_symlink() else (tree / path).read_bytes()
-        want = sha256((CONDITIONS / added[path]).read_bytes()) if path in added else reviewed[path]
+        want = added[path] if path in added else reviewed[path]
         if sha256(data) != want:
             raise BenchError(f"condition {condition}: {path} has unexpected content")
 
 
-def prepare(condition, dest):
-    """Build one condition's review tree in dest/reviewed, with dest/base beside it, and return the tree."""
-    if condition not in CONDITION_NAMES:
-        raise BenchError(f"unknown condition {condition}; choose one of {', '.join(CONDITION_NAMES)}")
+def prepare(condition, dest, gavel=None, case=None):
+    """Build one condition's review tree in dest/reviewed, with dest/base beside it, and return the tree.
+
+    gavel names the checkout for the gavel case; case reuses a load_case result instead of reading again."""
+    case = case or load_case(condition, gavel)
     dest = Path(dest).resolve()
     try:
         harness.check_ancestors(dest)
@@ -148,7 +226,8 @@ def prepare(condition, dest):
     write_diff(dest)
     tree = dest / "reviewed"
     apply_condition(tree, condition)
-    verify_condition(tree, condition, fixture_manifest)
+    write_checkout_files(tree, case)
+    verify_condition(tree, condition, fixture_manifest, case)
     return tree
 
 
@@ -289,8 +368,10 @@ class Normalizer:
 
 
 def run_review(agent, condition, model, effort, output_root, run_id, block=None, order=None, seed=None,
-               timeout=1800, work_root=None, rerun_of=None):
-    """Run one review attempt and store its answer, output, and metadata; return the metadata."""
+               timeout=1800, work_root=None, rerun_of=None, gavel=None, case=None):
+    """Run one review attempt and store its answer, output, and metadata; return the metadata.
+
+    gavel names the checkout for the gavel case; case reuses a load_case result, so a matrix holds one contract."""
     if agent not in AGENTS:
         raise BenchError(f"unknown agent {agent}; choose claude or codex")
     output_root = Path(output_root).resolve()
@@ -305,7 +386,8 @@ def run_review(agent, condition, model, effort, output_root, run_id, block=None,
     work = Path(tempfile.mkdtemp(prefix="bench-", dir=work_root)).resolve()
     try:
         check_outside(work, hidden)
-        tree = prepare(condition, work)
+        case = case or load_case(condition, gavel)
+        tree = prepare(condition, work, case=case)
         settings = work / "claude-settings.json"
         write_claude_settings(settings, hidden, tree)
         command = agent_command(agent, model, effort, settings)
@@ -335,7 +417,8 @@ def run_review(agent, condition, model, effort, output_root, run_id, block=None,
         metadata = {
             "run_id": run_id, "agent": agent, "condition": condition, "requested_model": model,
             "reported_model": models, "effort": effort, "agent_version": version, "time_limit": timeout,
-            "request_sha256": sha256(request), "fixture_tree_sha256": tree_hash(condition),
+            "request_sha256": sha256(request), "fixture_tree_sha256": tree_hash(condition, case=case),
+            "checkout_commit": case["commit"], "case_files": dict(sorted(case["digests"].items())),
             "block": block, "order": order, "seed": seed, "rerun_of": rerun_of,
             "started_at": started, "ended_at": ended,
             "wall_seconds": wall, "exit_code": code, "status": status, "reason": normalize(reason),
@@ -351,21 +434,30 @@ def run_review(agent, condition, model, effort, output_root, run_id, block=None,
         harness.remove_tree(work)
 
 
-def tree_hash(condition):
-    """Return one hash over the fixture artifacts and the condition's added files."""
-    manifest = load_manifest()
+def tree_hash(condition, gavel=None, case=None):
+    """Return one hash over the fixture artifacts and the digests of the condition's added files."""
+    case = case or load_case(condition, gavel)
     parts = [json.dumps(check_fixture()["artifacts"], sort_keys=True)]
-    for path, source in sorted(manifest["conditions"][condition].items()):
-        parts.append(f"{path}:{sha256((CONDITIONS / source).read_bytes())}")
+    for path, digest in sorted(case["digests"].items()):
+        parts.append(f"{path}:{digest}")
     return sha256("\n".join(parts).encode())
 
 
-def matrix_order(seed, samples=3):
-    """Return the seeded run order: each block holds every agent and condition cell once, shuffled."""
+def parse_cases(text):
+    """Return the case names in a comma-separated list, stopping on an unknown or repeated name."""
+    names = [name.strip() for name in text.split(",") if name.strip()]
+    unknown = [name for name in names if name not in ALL_NAMES]
+    if unknown or not names or len(set(names)) != len(names):
+        raise BenchError(f"cases {text!r} must be a comma-separated list, each once, from {', '.join(ALL_NAMES)}")
+    return tuple(names)
+
+
+def matrix_order(seed, samples=3, cases=CONDITION_NAMES):
+    """Return the seeded run order: each block holds every agent and case cell once, shuffled."""
     rng = random.Random(seed)
     order, position = [], 0
     for block in range(1, samples + 1):
-        cells = [(agent, condition) for agent in AGENTS for condition in CONDITION_NAMES]
+        cells = [(agent, condition) for agent in AGENTS for condition in cases]
         rng.shuffle(cells)
         for agent, condition in cells:
             position += 1
@@ -398,16 +490,25 @@ def rerun_plan(runs, agent=None):
     return sorted(plan, key=lambda item: (item[0]["block"] or 0, item[0]["order"] or 0, item[0]["run_id"]))
 
 
-def rerun(runs, agent=None, timeout=None, work_root=None, dry_run=False):
-    """Start one new attempt for each incomplete original run with its recorded settings; return the new IDs."""
+def rerun(runs, agent=None, timeout=None, work_root=None, dry_run=False, gavel=None):
+    """Start one new attempt for each incomplete original run with its recorded settings; return the new IDs.
+
+    gavel names the checkout for a gavel run; every rerun of one case uses one read of that case."""
     plan = rerun_plan(runs, agent)
     request_hash = sha256(REQUEST.read_bytes())
+    cases = {}
     for original, _ in plan:
+        condition = original["condition"]
         if original.get("request_sha256") != request_hash:
             raise BenchError(f"{original['run_id']}: request.txt changed since the run; restore it before a rerun")
-        if original.get("fixture_tree_sha256") != tree_hash(original["condition"]):
-            raise BenchError(f"{original['run_id']}: the {original['condition']} tree changed since the run; "
-                             "restore the fixture and condition files before a rerun")
+        if condition not in cases:
+            cases[condition] = load_case(condition, gavel)
+        if original.get("fixture_tree_sha256") != tree_hash(condition, case=cases[condition]):
+            recorded = original.get("checkout_commit")
+            restore = (f"restore the fixture, and check out {condition} commit {recorded}," if recorded
+                       else "restore the fixture and condition files")
+            raise BenchError(f"{original['run_id']}: the {condition} tree changed since the run; "
+                             f"{restore} before a rerun")
     results = []
     for original, run_id in plan:
         if dry_run:
@@ -416,7 +517,8 @@ def rerun(runs, agent=None, timeout=None, work_root=None, dry_run=False):
             continue
         metadata = run_review(original["agent"], original["condition"], original["requested_model"],
                               original["effort"], runs, run_id, original["block"], original["order"],
-                              original["seed"], timeout or original["time_limit"], work_root, original["run_id"])
+                              original["seed"], timeout or original["time_limit"], work_root, original["run_id"],
+                              case=cases[original["condition"]])
         print(f"{run_id}: {metadata['status']}", flush=True)
         results.append(metadata)
     return results
@@ -609,17 +711,23 @@ def report(runs, key_path, scores_a, scores_b, rulings=None, out_dir=None):
 
 
 def render(records, agreement):
-    """Render the results report."""
+    """Render the results report: the stored runs' conditions, the three cases, or both, as the records use them."""
     lines = ["# Last Results", "",
              "Exploratory evidence from one frozen review and these tool settings.",
              f"Scorer agreement on totals: {agreement}.", ""]
+    used = {r["condition"] for r in records}
+    names, pairs = [], []
+    for set_names, set_pairs in REPORT_SETS:
+        if used & set(set_names) or (set_names == CONDITION_NAMES and not used & set(CASE_NAMES)):
+            names += set_names
+            pairs += set_pairs
     summary = {}
     for agent in AGENTS:
         lines += [f"## {agent}", "",
                   "| Condition | Runs | Attempts | Completed | Median score | Median wall s | Median tokens "
                   "| Median cost | Verified | Rejected | Missed High |",
                   "|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|"]
-        for condition in CONDITION_NAMES:
+        for condition in names:
             rows = [r for r in records if r["agent"] == agent and r["condition"] == condition]
             done = [r for r in rows if r["status"] == "completed"]
             originals = [r for r in rows if not r.get("rerun_of")]
@@ -642,7 +750,7 @@ def render(records, agreement):
                 f"| {sum(r['rejected_claims'] or 0 for r in done)} "
                 f"| {sum(len(r['missed_high'] or []) for r in done)} |")
         lines.append("")
-        for smaller, larger in (("none", "short"), ("short", "full")):
+        for smaller, larger in pairs:
             lines.append(f"- {larger} over {smaller}: {returns(summary[(agent, smaller)], summary[(agent, larger)])}")
         lines.append("")
     lines += ["## Runs", "",
@@ -741,14 +849,17 @@ def parse(argv):
     """Parse the command line."""
     parser = argparse.ArgumentParser(description=__doc__)
     commands = parser.add_subparsers(dest="command", required=True)
+    gavel_help = "gavel checkout for the gavel case (default: the gavel folder beside this repository)"
     prep = commands.add_parser("prepare", help="build one condition's review tree")
-    prep.add_argument("condition", choices=CONDITION_NAMES)
+    prep.add_argument("condition", choices=ALL_NAMES)
     prep.add_argument("dest", help="new folder outside the repository")
+    prep.add_argument("-G", "--gavel", help=gavel_help)
     one = commands.add_parser("run", help="run one review attempt")
     one.add_argument("agent", choices=AGENTS)
-    one.add_argument("condition", choices=CONDITION_NAMES)
+    one.add_argument("condition", choices=ALL_NAMES)
     one.add_argument("model")
     one.add_argument("effort")
+    one.add_argument("-G", "--gavel", help=gavel_help)
     one.add_argument("-i", "--run-id", required=True, help="unique run ID")
     one.add_argument("-o", "--output", default=str(HERE / "runs"), help="runs folder")
     one.add_argument("-t", "--timeout", type=float, default=1800, help="seconds per attempt")
@@ -760,12 +871,16 @@ def parse(argv):
     grid.add_argument("-f", "--codex-effort", required=True)
     grid.add_argument("-s", "--seed", type=int, required=True)
     grid.add_argument("-k", "--samples", type=int, default=3, help="blocks to run")
+    grid.add_argument("-C", "--cases", default=",".join(CONDITION_NAMES),
+                      help=f"comma-separated cases from {', '.join(ALL_NAMES)} (default: %(default)s)")
+    grid.add_argument("-G", "--gavel", help=gavel_help)
     grid.add_argument("-o", "--output", default=str(HERE / "runs"), help="runs folder")
     grid.add_argument("-t", "--timeout", type=float, default=1800, help="seconds per attempt")
     grid.add_argument("-d", "--dry-run", action="store_true", help="print the order and run nothing")
     again = commands.add_parser("rerun", help="rerun each original run that no attempt completed")
     again.add_argument("runs")
     again.add_argument("-a", "--agent", choices=AGENTS, help="rerun only this agent's runs")
+    again.add_argument("-G", "--gavel", help=gavel_help)
     again.add_argument("-t", "--timeout", type=float, help="seconds per attempt (default: the original run's)")
     again.add_argument("-w", "--work-root", help="folder for temporary trees (default: system temp)")
     again.add_argument("-d", "--dry-run", action="store_true", help="print the planned attempts and run nothing")
@@ -797,24 +912,27 @@ def main(argv=None):
     args = parse(argv)
     try:
         if args.command == "prepare":
-            print(prepare(args.condition, args.dest))
+            print(prepare(args.condition, args.dest, args.gavel))
         elif args.command == "run":
             metadata = run_review(args.agent, args.condition, args.model, args.effort, args.output, args.run_id,
-                                  timeout=args.timeout, work_root=args.work_root)
+                                  timeout=args.timeout, work_root=args.work_root, gavel=args.gavel)
             print(f"{args.run_id}: {metadata['status']}")
         elif args.command == "matrix":
             models = {"claude": (args.claude_model, args.claude_effort),
                       "codex": (args.codex_model, args.codex_effort)}
-            for cell in matrix_order(args.seed, args.samples):
+            names = parse_cases(args.cases)
+            cases = {} if args.dry_run else {name: load_case(name, args.gavel) for name in names}
+            for cell in matrix_order(args.seed, args.samples, names):
                 if args.dry_run:
                     print(cell["run_id"])
                     continue
                 model, effort = models[cell["agent"]]
                 metadata = run_review(cell["agent"], cell["condition"], model, effort, args.output,
-                                      cell["run_id"], cell["block"], cell["order"], args.seed, args.timeout)
+                                      cell["run_id"], cell["block"], cell["order"], args.seed, args.timeout,
+                                      case=cases[cell["condition"]])
                 print(f"{cell['run_id']}: {metadata['status']}", flush=True)
         elif args.command == "rerun":
-            rerun(args.runs, args.agent, args.timeout, args.work_root, args.dry_run)
+            rerun(args.runs, args.agent, args.timeout, args.work_root, args.dry_run, args.gavel)
         elif args.command == "blind":
             print(f"blinded {len(blind(args.runs, args.scoring, args.key, args.append))} answers")
         elif args.command == "score":

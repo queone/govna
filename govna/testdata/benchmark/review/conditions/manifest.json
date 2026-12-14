@@ -26,6 +26,26 @@
       "govna/development-cycle.md": "full/govna/development-cycle.md",
       "govna/development-guidelines.md": "full/govna/development-guidelines.md",
       "govna/roles.md": "full/govna/roles.md"
+    },
+    "plain": {},
+    "govna": {
+      "AGENTS.md": "v0.140.0/AGENTS.md",
+      "govna/README.md": "v0.140.0/govna/README.md",
+      "govna/ac-template.md": "v0.140.0/govna/ac-template.md",
+      "govna/audit.md": "v0.140.0/govna/audit.md",
+      "govna/build-release.md": "v0.140.0/govna/build-release.md",
+      "govna/canon-maintenance.md": "v0.140.0/govna/canon-maintenance.md",
+      "govna/development-cycle.md": "v0.140.0/govna/development-cycle.md",
+      "govna/development-guidelines.md": "v0.140.0/govna/development-guidelines.md",
+      "govna/roles.md": "v0.140.0/govna/roles.md"
+    }
+  },
+  "checkout_cases": {
+    "gavel": {
+      "root": "canon",
+      "files": {"AGENTS.md": "AGENTS.md"},
+      "folders": {"gavel": "gavel"},
+      "skip": ["gavel/children.md"]
     }
   }
 }

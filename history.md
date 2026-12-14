@@ -1,5 +1,42 @@
 # govna History
 
+## v0.104.4
+
+Added:
+- The review benchmark gains three cases for a later run: `plain`, `gavel`, and `govna`.
+- `plain` holds no contract and builds the same tree as `none`.
+- `gavel` reads `gavel`'s canon from a checkout at prepare time, without `children.md`.
+- `govna` holds Govna's final canon, v0.140.0, stored in `review/conditions/v0.140.0/`.
+- `-G` names the `gavel` checkout for `prepare`, `run`, `matrix`, and `rerun`; `matrix -C` lists the cases.
+- Each run records the checkout's commit and one digest for each file its case added.
+- The report compares `gavel` over `plain` and `govna` over `gavel`.
+- The benchmark guide gains `## Cases`, `## What the gavel trial taught`, `## When to run`,
+  and `### What exchange still needs`.
+
+Changed:
+- `README.md` and `arch.md` say "frozen since v0.104.2, at canon v0.140.0", so later releases need no edit.
+- Both say that a later release changes only docs and the benchmark, and raises only the version number.
+
+Removed:
+- The three-case benchmark idea leaves `plan.md`; the guide keeps its run condition.
+
+Deferred:
+- The `exchange` task keeps `none`, `short`, and `full`; the guide lists the work it needs first.
+
+Decisions:
+- The Director chose the review task only, because a Short session cannot release on the starter's script.
+- Long is the final canon, not the v0.132.0 snapshot, so the comparison tests what Govna froze.
+- The stored runs' cases stay unchanged, so those runs still report and rerun.
+- A `gavel` prepare refuses uncommitted changes under `canon/`, so a recorded commit names the contract.
+- A matrix reads each case once, so one contract holds for the whole matrix.
+- No session ran; a run still needs a goal and a run limit from the Director.
+
+Risks:
+- No live session has used the new cases; only offline tests cover them.
+- The `gavel` case holds the master `AGENTS.md`, whose first line reads `gavel vX.Y.Z`.
+- A Codex session can read the `gavel` checkout by absolute path; the run flags such a command.
+- `./build.sh` does not run the benchmark's Python tests.
+
 ## v0.104.3
 
 Added:

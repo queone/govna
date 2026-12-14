@@ -7,6 +7,98 @@ review under three contract conditions with Claude and Codex. `harness/` runs he
 Run every command from this guide's directory with Python 3.12 or later and Git. Keep every output folder outside
 the directories a reviewer can see.
 
+`## Cases` defines the three cases that a later run compares: no contract, `gavel`'s canon, and Govna's final
+canon. `## When to run` says what must be true before anyone starts a run.
+
+## Cases
+
+A later run compares three cases on the review task. Each case is the reviewed tree with the governance-only
+files removed, plus the case's own files, plus `review.diff`:
+
+- Plain, `plain`: no contract. Nothing is added.
+- Short, `gavel`: `gavel`'s canon as a `gavel` checkout holds it when the tree is prepared. The checkout's
+  `canon/AGENTS.md` becomes `AGENTS.md`, and each file in `canon/gavel/` lands under `gavel/`, except
+  `children.md`, which a repository gets only with its first child repository.
+- Long, `govna`: Govna's final canon, v0.140.0. `review/conditions/v0.140.0/` holds this repository's
+  `AGENTS.md` and its eight governance docs as released in v0.104.3. Govna is frozen, so the folder stays.
+
+`none`, `short`, and `full` are the cases of the stored 2026-12 runs in `review/runs/`. They stay unchanged,
+so those runs still report and rerun. `plain` builds the same tree as `none`.
+
+Prepare one tree of each case. This writes a folder and starts no session:
+
+```bash
+python3 review/bench.py prepare plain DEST
+python3 review/bench.py prepare gavel DEST -G GAVEL_CHECKOUT
+python3 review/bench.py prepare govna DEST
+```
+
+`-G` names the `gavel` checkout; without it the tool reads the `gavel` folder beside this repository. A
+`gavel` prepare refuses a missing checkout and any uncommitted change under the checkout's `canon/`, and the
+message says how to recover. It copies only files that the checkout tracks.
+
+Run the three cases with the steps under `### Run` and `### Score`, with `-C` naming the cases:
+
+```bash
+python3 review/bench.py matrix -c CLAUDE_MODEL -e EFFORT -x CODEX_MODEL -f EFFORT -s SEED \
+  -C plain,gavel,govna -G GAVEL_CHECKOUT -d
+python3 review/bench.py matrix -c CLAUDE_MODEL -e EFFORT -x CODEX_MODEL -f EFFORT -s SEED \
+  -C plain,gavel,govna -G GAVEL_CHECKOUT
+python3 review/bench.py run AGENT gavel MODEL EFFORT -i RUN_ID -G GAVEL_CHECKOUT
+```
+
+- The matrix reads each case once, before its first attempt. Every attempt of a case then gets the same
+  files, even when the checkout changes while the matrix runs.
+- In the probe step, `plain` must quote no instruction file; `gavel` and `govna` must quote their `AGENTS.md`.
+- Each run's `metadata.json` records `checkout_commit`, the checkout's commit for `gavel`, and `case_files`,
+  one digest for each file the case added. `fixture_tree_sha256` covers those digests.
+- `rerun -G GAVEL_CHECKOUT` refuses a `gavel` run once a copied canon file differs, and names the commit to
+  restore. A commit that leaves those files alone changes nothing.
+- The report compares `gavel` over `plain` and `govna` over `gavel` with the diminishing-returns rule under
+  `### Score`. A runs folder that holds only the stored runs' cases reports as before.
+
+## What the `gavel` trial taught
+
+`gavel` came from a two-day trial of nine real changes, with its contract adjusted between them. A later
+run applies these lessons:
+
+- Hold one contract per case for a whole matrix. The trial's rules changed between its changes, so no two
+  changes ran under the same contract. Here the single read, the recorded commit and digests, and the
+  `rerun` refusal enforce this.
+- Use one scorer setup for every case. In the trial the writer and the reviewer changed together, and one
+  reviewer labeled about 22 percent of its findings High against about 4 percent for the other. Score every
+  case with the same two scorers, the same rubric, and blinded answers.
+- Say what each case leaves outside its files. `gavel` hands its review rules to the review tool, `parle`,
+  and its chat style to each agent's preference files. A review session here gets neither, so Short
+  measures `gavel`'s files alone. Long keeps most of its review and style rules in its own files.
+- Answer a session's literal stop line. The trial found that an agent follows a literal form where it does
+  not follow a loose rule. `gavel`'s forms are `Awaiting Implement.` and `Awaiting Package or rel.`. The
+  review task has no Director turn, and `blind` drops each line that starts with `Awaiting`.
+- Count Director cost in any task with Director turns, as the trial did: each stop where the Director's
+  reply added nothing, each piece of rework after a removed stop, and each wrong action.
+- Start each probe and each scorer Plain, with no contract loaded. An agent that follows a canon cannot
+  judge that canon fairly. The scorer session here already gets the `none` tree.
+- State the trial's limits beside any result that cites it: one repository, one Director, two days, and
+  nine changes of very different size. Those nine changes are a source for later tasks; none is a task yet.
+
+## When to run
+
+Run nothing until all of this holds:
+
+- Real work shows a costly failure that one rule could prevent.
+- The Director sets a goal and a run limit first.
+- The Director approves the models, the efforts, and the run, as step 1 under `### Run` requires.
+
+Why the bar is this high:
+
+- The Director ended the 2026-12 benchmark after v0.96.4, and cancelled the 18-attempt `exchange` matrix,
+  an unseen review, and the rule-group ablations. No study showed the full contract doing better work than
+  the short one, and the effort kept growing without a stop rule.
+- The Director ranks right and efficient behavior first and speed second; budget is secondary. A run must
+  be able to change a decision about behavior, not only measure time or tokens.
+- `arch.md` Review-Depth Evidence, in the repository root, reopens its review-pressure concerns only with
+  evidence from a comparison of these cases.
+
 ## Review benchmark
 
 ### Fixture
@@ -20,7 +112,8 @@ scoring. Never give it, earlier answers, or scoring files to a reviewer.
 ### Conditions
 
 `review/conditions/manifest.json` defines each condition as the reviewed tree with the governance-only files
-removed, plus the condition's own files, plus `review.diff`:
+removed, plus the condition's own files, plus `review.diff`. These three are the cases of the stored 2026-12
+runs; `## Cases` defines the cases of a later run:
 
 - `none`: no contract.
 - `short`: `conditions/short-AGENTS.md` as `AGENTS.md`. The Director approves its contents before any run.
@@ -55,7 +148,9 @@ python3 review/bench.py matrix -c CLAUDE_MODEL -e EFFORT -x CODEX_MODEL -f EFFOR
 
 The matrix runs three blocks; each holds all six agent and condition cells in random order. `run` runs one attempt
 instead: `python3 review/bench.py run AGENT CONDITION MODEL EFFORT -i RUN_ID`. Options: `-o` sets the runs folder
-(default `review/runs/`), `-t` the seconds per attempt (default 1800), and `-w` the temporary folder.
+(default `review/runs/`), `-t` the seconds per attempt (default 1800), and `-w` the temporary folder. For the
+matrix, `-C` lists its cases (default `none,short,full`) and `-k` sets the number of blocks. `-G` names the
+`gavel` checkout for `prepare`, `run`, `matrix`, and `rerun`.
 
 Each attempt starts a fresh, read-only, one-shot session in the condition tree:
 
@@ -120,6 +215,11 @@ marks a comparison incomplete when either condition has an original run that no 
   contract conditions. Answer style can still hint at the condition after blinding.
 - Codex's read-only sandbox can read files outside the tree; the flags show any such command.
 - Three samples per cell are exploratory evidence from this review and these tool settings.
+- The reviewed tree is a Govna tree. Short adds `gavel`'s files beside the tree's own `govna/` files and its
+  Govna `build.sh`, so a Short session reads rules for a `build.sh` and an AC folder that differ from the
+  tree's. A Short answer that cites a `gavel/` path also tells a scorer its case after blinding.
+- The `gavel` case holds the canon's master `AGENTS.md`, whose first line reads `gavel vX.Y.Z`; an adopting
+  repository holds a rendered copy with a version number.
 
 Run the offline tests with `python3 -m unittest discover -s review`.
 
@@ -254,3 +354,22 @@ per-turn diffs. The path counts only describe.
 
 Pilot: before the 18-attempt matrix, run one attempt per agent and condition into `tasks/exchange/runs/`, after the
 Director approves both prompts and the probes in a prepared tree of each condition pass.
+
+### What exchange still needs
+
+The `exchange` task runs `none`, `short`, and `full` only. Before it can take the three cases under
+`## Cases`, it needs this work, none of which is started:
+
+1. A `build.sh` of its own for each case. Every condition shares the starter's script today, and that script
+   looks for an AC only under `govna/`. A Short session writes its AC under `gavel/`, so its release would
+   not find it. Short needs `gavel`'s Go script, Long the script of Govna's final canon, and Plain the
+   starter's.
+2. Starter fixes for each script, each proven by an offline build of that case's prepared tree before any
+   session runs.
+3. Tool pins read from the case's own script. Setup fills the private module cache with one pinned
+   `staticcheck` and one Go toolchain today; each case's script may pin others.
+4. Replies to each case's literal stop line. `Awaiting Implement.` gets `Implement`, and
+   `Awaiting Package or rel.` gets the release request. The reply script answers Govna's phase words today.
+
+A run with Director turns also reports the three Director-cost counts under
+`## What the gavel trial taught`: empty stops, rework after a removed stop, and wrong actions.

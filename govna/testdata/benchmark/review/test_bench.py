@@ -631,5 +631,239 @@ class Score(Temporary):
         self.assertEqual(list(self.work.iterdir()), [])
 
 
+GUIDES = ["ac-template.md", "build-release.md", "development-guidelines.md"]
+STORED_TAG = "v0.104.3"
+
+
+def checkout_git(checkout, *arguments):
+    """Run git in a stand-in checkout without the user's or the system's git settings; return its output."""
+    env = {**os.environ, "GIT_CONFIG_GLOBAL": os.devnull, "GIT_CONFIG_NOSYSTEM": "1"}
+    command = ["git", "-C", str(checkout), "-c", "user.name=bench", "-c", "user.email=bench@example.invalid",
+               "-c", "commit.gpgsign=false", *arguments]
+    return subprocess.run(command, env=env, capture_output=True, text=True, check=True).stdout.strip()
+
+
+def commit_all(checkout, message):
+    """Commit every change in a stand-in checkout and return the new commit."""
+    checkout_git(checkout, "add", "-A")
+    checkout_git(checkout, "commit", "-q", "-m", message)
+    return checkout_git(checkout, "rev-parse", "HEAD")
+
+
+def stand_in_checkout(root):
+    """Create a committed stand-in gavel checkout under root and return its folder."""
+    checkout = root / "gavel"
+    (checkout / "canon" / "gavel").mkdir(parents=True)
+    (checkout / "canon" / "stacks").mkdir()
+    (checkout / "canon" / "AGENTS.md").write_bytes(b"# Short contract\n\n- Plan first.\n")
+    (checkout / "canon" / "stacks" / "build.sh").write_text("#!/bin/sh\n")
+    for name in (*GUIDES, "children.md"):
+        (checkout / "canon" / "gavel" / name).write_text(f"# Stand-in {name}\n")
+    (checkout / "README.md").write_text("stand-in\n")
+    (checkout / ".gitignore").write_text("*.ignored\n")
+    checkout_git(checkout, "init", "-q")
+    commit_all(checkout, "first")
+    return checkout
+
+
+def tree_files(tree):
+    """Return {path: bytes} for every regular file in a tree, without the diff that names the tree."""
+    return {path.relative_to(tree).as_posix(): path.read_bytes()
+            for path in tree.rglob("*") if path.is_file() and not path.is_symlink()}
+
+
+def command(*argv):
+    """Run one bench command; return its exit code, standard output, and standard error."""
+    out, err = io.StringIO(), io.StringIO()
+    with mock.patch("sys.stdout", out), mock.patch("sys.stderr", err):
+        code = bench.main([str(part) for part in argv])
+    return code, out.getvalue(), err.getvalue()
+
+
+class Cases(Temporary):
+    """The plain, gavel, and govna cases."""
+
+    def setUp(self):
+        super().setUp()
+        self.checkout = stand_in_checkout(self.root)
+        self.manifest = bench.load_manifest()
+
+    def test_gavel_case_holds_the_checkout_files_without_children(self):
+        (self.checkout / "canon" / "gavel" / "notes.ignored").write_text("a file that git ignores\n")
+        code, out, _ = command("prepare", "gavel", self.root / "dest", "-G", self.checkout)
+        self.assertEqual(code, 0)
+        tree = Path(out.strip())
+        self.assertEqual((tree / "AGENTS.md").read_bytes(), (self.checkout / "canon" / "AGENTS.md").read_bytes())
+        for name in GUIDES:
+            self.assertEqual((tree / "gavel" / name).read_bytes(),
+                             (self.checkout / "canon" / "gavel" / name).read_bytes(), name)
+        self.assertEqual(sorted(path.name for path in (tree / "gavel").iterdir()), GUIDES)
+        for path in self.manifest["governance_only"]:
+            if path != "AGENTS.md":
+                self.assertFalse((tree / path).exists(), path)
+        for path in KEPT:
+            self.assertTrue((tree / path).is_file(), path)
+        (tree / "gavel" / "children.md").write_text("x\n")
+        with self.assertRaisesRegex(bench.BenchError, "children.md"):
+            bench.verify_condition(tree, "gavel", bench.check_fixture(), bench.load_case("gavel", self.checkout))
+
+    def test_gavel_case_refuses_a_missing_or_changed_checkout(self):
+        def refused(checkout, message):
+            dest = self.root / "refused"
+            code, out, err = command("prepare", "gavel", dest, "-G", checkout)
+            self.assertEqual((code, out), (1, ""))
+            self.assertRegex(err, message)
+            self.assertFalse(dest.exists(), "a refused prepare writes no tree")
+
+        refused(self.root / "absent", "is missing; clone gavel there or pass its path with -G")
+        (self.root / "bare" / "canon").mkdir(parents=True)
+        refused(self.root / "bare", "not the top of a git checkout; pass the gavel checkout with -G")
+        (self.checkout / "README.md").write_text("changed outside canon\n")
+        self.assertEqual(command("prepare", "gavel", self.root / "outside", "-G", self.checkout)[0], 0)
+        (self.checkout / "canon" / "AGENTS.md").write_text("edited\n")
+        refused(self.checkout, r"canon has uncommitted changes \(1, first: M canon/AGENTS.md\); commit or stash them")
+        checkout_git(self.checkout, "checkout", "-q", "--", "canon/AGENTS.md")
+        (self.checkout / "canon" / "gavel" / "new.md").write_text("untracked\n")
+        refused(self.checkout, r"uncommitted changes \(1, first: \?\? canon/gavel/new.md\)")
+        (self.checkout / "canon" / "gavel" / "new.md").unlink()
+        (self.checkout / "canon" / "AGENTS.md").unlink()
+        commit_all(self.checkout, "drop the contract")
+        refused(self.checkout, "lacks a tracked file canon/AGENTS.md; pass a gavel checkout with -G")
+
+    def attempt(self, run_id, mode="ok", **options):
+        plan = self.root / f"{run_id}-plan.json"
+        plan.write_text(json.dumps({"log": str(self.root / f"{run_id}-log.jsonl"), "mode": mode, "answer": "A."}))
+        commands = {name: [*STAND_IN, name] for name in bench.AGENTS}
+        with mock.patch.dict(os.environ, {"STAND_IN": str(plan)}), \
+                mock.patch.object(bench, "AGENT_COMMANDS", commands):
+            return bench.run_review("claude", "gavel", "model-x", "medium", self.root / "runs", run_id,
+                                    timeout=60, work_root=self.root, **options)
+
+    def test_run_records_the_checkout_and_rerun_refuses_a_changed_canon(self):
+        first = checkout_git(self.checkout, "rev-parse", "HEAD")
+        metadata = self.attempt("g1", mode="error", gavel=self.checkout)
+        stored = json.loads((self.root / "runs" / "g1" / "metadata.json").read_text())
+        self.assertEqual(stored, metadata)
+        self.assertEqual((metadata["status"], metadata["checkout_commit"]), ("failed", first))
+        expected = {"AGENTS.md": bench.sha256((self.checkout / "canon" / "AGENTS.md").read_bytes()),
+                    **{f"gavel/{name}": bench.sha256((self.checkout / "canon" / "gavel" / name).read_bytes())
+                       for name in GUIDES}}
+        self.assertEqual(metadata["case_files"], expected)
+        self.assertEqual(metadata["fixture_tree_sha256"], bench.tree_hash("gavel", self.checkout))
+        code, out, _ = command("rerun", self.root / "runs", "-d", "-G", self.checkout)
+        self.assertEqual((code, out), (0, "g1-r1: rerun of g1\n"))
+        (self.checkout / "README.md").write_text("a commit outside canon\n")
+        commit_all(self.checkout, "outside canon")
+        self.assertEqual(metadata["fixture_tree_sha256"], bench.tree_hash("gavel", self.checkout))
+        (self.checkout / "canon" / "gavel" / "build-release.md").write_text("# A new rule\n")
+        commit_all(self.checkout, "change one guide")
+        self.assertNotEqual(metadata["fixture_tree_sha256"], bench.tree_hash("gavel", self.checkout))
+        with self.assertRaisesRegex(bench.BenchError, f"gavel tree changed since the run.*gavel commit {first}"):
+            bench.rerun(self.root / "runs", gavel=self.checkout)
+        self.assertEqual([path.name for path in (self.root / "runs").iterdir()], ["g1"])
+
+    def test_stored_case_records_its_files_and_no_commit(self):
+        plan = self.root / "plan.json"
+        plan.write_text(json.dumps({"log": str(self.root / "log.jsonl"), "mode": "ok", "answer": "A."}))
+        with mock.patch.dict(os.environ, {"STAND_IN": str(plan)}), \
+                mock.patch.object(bench, "AGENT_COMMANDS", {"claude": [*STAND_IN, "claude"]}):
+            metadata = bench.run_review("claude", "govna", "model-x", "medium", self.root / "runs", "v1",
+                                        timeout=60, work_root=self.root)
+        self.assertIsNone(metadata["checkout_commit"])
+        self.assertEqual(sorted(metadata["case_files"]), sorted(self.manifest["governance_only"]))
+
+    def test_one_read_of_a_case_holds_through_a_checkout_change(self):
+        before = (self.checkout / "canon" / "AGENTS.md").read_bytes()
+        case = bench.load_case("gavel", self.checkout)
+        (self.checkout / "canon" / "AGENTS.md").write_text("changed during the matrix\n")
+        tree = bench.prepare("gavel", self.root / "dest", case=case)
+        self.assertEqual((tree / "AGENTS.md").read_bytes(), before)
+        self.assertEqual(bench.tree_hash("gavel", case=case),
+                         bench.sha256("\n".join(
+                             [json.dumps(bench.check_fixture()["artifacts"], sort_keys=True),
+                              *(f"{path}:{digest}" for path, digest in sorted(case["digests"].items()))]).encode()))
+
+    def test_govna_case_holds_exactly_the_snapshot_of_the_final_canon(self):
+        added = self.manifest["conditions"]["govna"]
+        self.assertEqual(sorted(added), sorted(self.manifest["governance_only"]))
+        self.assertEqual(len(added), 9)
+        tree = bench.prepare("govna", self.root / "dest")
+        reviewed = {entry["path"] for entry in bench.check_fixture()["trees"]["reviewed"]}
+        self.assertEqual(set(tree_files(tree)), reviewed | {"review.diff"})
+        for path, source in added.items():
+            self.assertEqual(source, f"v0.140.0/{path}")
+            self.assertEqual((tree / path).read_bytes(), (bench.CONDITIONS / source).read_bytes(), path)
+        if subprocess.run(["git", "-C", str(bench.REPOSITORY), "rev-parse", "-q", "--verify", STORED_TAG],
+                          capture_output=True).returncode != 0:
+            self.skipTest(f"tag {STORED_TAG} is not in this clone; fetch tags to compare the snapshot with it")
+        for path, source in added.items():
+            released = subprocess.run(["git", "-C", str(bench.REPOSITORY), "show", f"{STORED_TAG}:{path}"],
+                                      capture_output=True, check=True).stdout
+            self.assertEqual((bench.CONDITIONS / source).read_bytes(), released, path)
+
+    def test_plain_case_equals_the_none_condition(self):
+        plain = tree_files(bench.prepare("plain", self.root / "plain"))
+        none = tree_files(bench.prepare("none", self.root / "none"))
+        self.assertEqual(plain, none)
+        self.assertEqual(bench.tree_hash("plain"), bench.tree_hash("none"))
+
+    def test_stored_conditions_keep_the_hash_their_runs_recorded(self):
+        recorded = {}
+        for metadata in bench.load_runs(HERE / "runs"):
+            recorded.setdefault(metadata["condition"], set()).add(metadata["fixture_tree_sha256"])
+        self.assertEqual(recorded, {condition: {bench.tree_hash(condition)} for condition in bench.CONDITION_NAMES})
+
+    def test_stored_report_renders_unchanged(self):
+        text = (HERE / "LAST_RESULTS.md").read_text()
+        records = [json.loads(line) for line in (HERE / "results.jsonl").read_text().splitlines()]
+        agreement = text.split("Scorer agreement on totals: ")[1].split(".\n")[0]
+        self.assertEqual(bench.render(records, agreement), text)
+
+    def test_report_compares_the_three_cases(self):
+        records = [record("p", condition="plain", order=1), record("g", score=18, condition="gavel", order=2),
+                   record("v", score=19, condition="govna", order=3)]
+        text = bench.render(records, "3/3")
+        self.assertIn("- gavel over plain: no diminishing returns (score 8 points)\n", text)
+        self.assertIn("- govna over gavel: no diminishing returns (score 1 points)\n", text)
+        for row in ("| plain | 1 | 1 | 1 | 10 |", "| gavel | 1 | 1 | 1 | 18 |", "| govna | 1 | 1 | 1 | 19 |"):
+            self.assertIn(row, text)
+        for absent in ("| none |", "| short |", "| full |", "short over none", "full over short"):
+            self.assertNotIn(absent, text)
+        text = bench.render([*records, record("n", condition="none", order=4)], "4/4")
+        for line in ("| none | 1 | 1 | 1 | 10 |", "- short over none:", "- gavel over plain:"):
+            self.assertIn(line, text)
+
+
+class CaseMatrix(unittest.TestCase):
+    """Seeded run order for a chosen list of cases."""
+
+    OPTIONS = ("-c", "m", "-e", "e", "-x", "m", "-f", "e", "-d")
+
+    def test_three_case_matrix_holds_each_agent_and_case_once_per_block(self):
+        code, out, _ = command("matrix", *self.OPTIONS, "-s", 7, "-C", "plain,gavel,govna", "-G", "/absent")
+        self.assertEqual(code, 0)
+        ids = out.split()
+        self.assertEqual(len(ids), 18)
+        cells = [(f"b{block}", agent, case) for block in (1, 2, 3) for agent in bench.AGENTS
+                 for case in bench.CASE_NAMES]
+        self.assertEqual(sorted((run_id.split("-")[0], *run_id.split("-")[2:]) for run_id in ids), sorted(cells))
+        self.assertEqual(ids, [cell["run_id"] for cell in bench.matrix_order(7, cases=bench.CASE_NAMES)])
+
+    def test_default_matrix_keeps_the_stored_runs_order(self):
+        originals = [m for m in bench.load_runs(HERE / "runs") if not m.get("rerun_of")]
+        seeds = {m["seed"] for m in originals}
+        self.assertEqual(len(seeds), 1)
+        code, out, _ = command("matrix", *self.OPTIONS, "-s", seeds.pop())
+        self.assertEqual(code, 0)
+        self.assertEqual(out.split(), [m["run_id"] for m in sorted(originals, key=lambda m: m["order"])])
+
+    def test_unknown_or_repeated_cases_are_refused(self):
+        for cases in ("plain,nope", "plain,plain", ","):
+            with self.subTest(cases):
+                code, out, err = command("matrix", *self.OPTIONS, "-s", 7, "-C", cases)
+                self.assertEqual((code, out), (1, ""))
+                self.assertIn("comma-separated list, each once, from none, short, full, plain, gavel, govna", err)
+
+
 if __name__ == "__main__":
     unittest.main()
