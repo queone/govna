@@ -6,7 +6,9 @@ Govna helps you agree on a change, review its scope, and check the result with a
 
 **"Coding agent" in this README means a terminal CLI: [Claude Code](https://code.claude.com/docs/en/quickstart) (`claude`) or [Codex CLI](https://learn.chatgpt.com/docs/codex/cli) (`codex`) running in your repository.** Those CLIs are Govna's primary and only tested interaction target. Govna writes the files they read at startup; you keep talking to the agent in its terminal.
 
-**Not yet tested or supported:** the VS Code and JetBrains extensions of either agent, the Claude and ChatGPT desktop apps on Windows and macOS, their iOS and Android apps, and the web or cloud versions of either agent. They may read the same files, but nothing about Govna's workflow has been exercised there; `plan.md` tracks that exploration. Govna itself is exercised on macOS and Linux.
+**Not yet tested or supported:** the VS Code and JetBrains extensions of either agent, the Claude and ChatGPT desktop apps on Windows and macOS, their iOS and Android apps, and the web or cloud versions of either agent. They may read the same files, but nothing about Govna's workflow has been exercised there. Govna itself is exercised on macOS and Linux.
+
+**Govna will be frozen** once `gavel`, its lighter, faster form, is adopted in every repository Govna's maintainer runs Govna in; [Current Stage](#current-stage) says what frozen means.
 
 [Try it in a disposable clone](#quick-start) · [Try it in place with an instant revert](#try-it-in-place-with-an-instant-git-revert) · [Leave the trial or remove Govna](#leave-the-trial-or-remove-govna) · [Command reference](#usage)
 
@@ -401,11 +403,13 @@ Reflection-heavy frameworks — heavy DI containers, declarative/metaclass-drive
 
 ## Current Stage
 
-Releases, commits, and pushes remain Director-controlled; `build.sh` provides validation, release prep, and interactive release orchestration without removing that human gate. There's no branch or PR workflow yet. These are phase choices while the governance contract stabilizes.
+`gavel`, a separate tool, is the lighter, faster form of Govna. `gavel` will be adopted in every repository Govna's maintainer runs Govna in, and then Govna is frozen. Frozen means no new rules or features, while install, apply, and audit keep working. Govna stays the reference for judging whether `gavel` should grow, and it stays usable for tests.
+
+Releases, commits, and pushes remain Director-controlled; `build.sh` provides validation, release prep, and interactive release orchestration without removing that human gate. Govna has no branch or pull-request workflow and plans none.
 
 Scope is deliberately narrow: govna aims to be a small, stable collaboration contract — not a full-stack generator or an opinionated starter kit. The fewer primitives it ships, the less there is to drift against.
 
-The current interaction scope is the Claude Code and Codex terminal CLIs. IDE extensions and the vendors' desktop, mobile, and web agent apps remain untested and unsupported; `plan.md` tracks that exploration. A shared file format alone does not establish support.
+The current interaction scope is the Claude Code and Codex terminal CLIs. IDE extensions and the vendors' desktop, mobile, and web agent apps remain untested and unsupported. A shared file format alone does not establish support.
 
 ## Development and Release
 

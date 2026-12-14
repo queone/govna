@@ -368,6 +368,8 @@ Self-review pilot: a later 2026-12 pilot ran three small Go CLI tasks 18 times, 
 
 Maintain govna as deterministic, dependency-free governance tooling with package-owned behavior tests and self-contained product tooling. Make recurring programming and publishing ceremonies more effective and efficient by preserving Director-owned choices and automating settled mechanics.
 
+Operating model (the Director, 2026-12-14): `gavel`, a separate tool, is the lighter, faster form of Govna. `gavel` will be adopted in every repository Govna's maintainer runs Govna in, and then Govna is frozen. Frozen means no new rules or features, while install, apply, and audit keep working. Govna keeps two roles: it stays the reference for judging whether `gavel` should grow, and it stays usable for tests. The reason: no study showed the full contract doing better work than the short one, which `gavel` continues.
+
 ## Conventions
 
 - Update this document when architecture or major workflow changes materially.

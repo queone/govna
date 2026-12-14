@@ -1,5 +1,34 @@
 # govna History
 
+## v0.104.1
+
+Changed:
+- `README.md` and `arch.md` state the operating model: `gavel`, a separate tool,
+  is the lighter, faster form of Govna.
+- `gavel` will be adopted in every repository Govna's maintainer runs Govna in, and then Govna is frozen.
+- Frozen means no new rules or features, while install, apply, and audit keep working.
+- Govna stays the reference for judging whether `gavel` should grow, and it stays usable for tests.
+- The `README.md` opening tells a new reader that Govna will be frozen.
+- `README.md` says that Govna has no branch or pull-request workflow and plans none.
+
+Removed:
+- `README.md` no longer says that `plan.md` tracks work on the untested agent interfaces.
+
+Deferred:
+- A functional view of Govna's files in `arch.md` stays a `plan.md` idea.
+- A check of the build-script faults found during the `gavel` work stays a `plan.md` idea.
+- A benchmark that can compare no contract, `gavel`, and Govna stays a `plan.md` idea.
+
+Decisions:
+- The Director set the operating model on 2026-12-14.
+- The reason: no study showed the full contract doing better work than the short one,
+  which `gavel` continues.
+- The Director takes the git-branch workflow idea to `gavel`, so it leaves Govna's `plan.md`.
+- The benchmark idea replaces the earlier idea to extend the benchmark before trimming any rule.
+
+Risks:
+- `README.md` names `gavel` without a link, so an outside reader cannot find it from there.
+
 ## v0.104.0
 
 Added:

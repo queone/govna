@@ -598,6 +598,7 @@ Note: the Director triggers those actions; Ratify names what is pending.
 - Prohibit a top-level `tests/` directory.
 - Run the consumer-equivalent candidate-canon review in `govna/canon-maintenance.md` before completing any canon change.
 - Treat canon changes as product facts in `history.md`.
+- Name no repository that uses `gavel` or Govna in new or edited tracked text, except where the text names a tool as a tool.
 
 ### Canon Maintenance
 
