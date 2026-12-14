@@ -3,6 +3,7 @@
 | Version | Summary |
 |---------|---------|
 | Unreleased | |
+| 0.104.3 | arch.md maps the 64 Govna jobs to files and packages; plan idea removed |
 | 0.104.2 | Govna is frozen; README recommends gavel; script faults recorded; plan updated |
 | 0.104.1 | AC132 Docs state the gavel-first model and the Govna freeze; plan ideas updated |
 | 0.104.0 | AC131 Swift build passes in the Codex sandbox; canon 0.140 |

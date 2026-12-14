@@ -44,6 +44,62 @@ One dependency-free Go module handles the complete workflow. It selects the CODE
 - `govna/canon-maintenance.md`: repository-owned procedures for a canon change, including the candidate-canon review
 - `govna/canon-spec.md`: repository-owned specification of `govna audit` and the stack build scripts
 
+## Functional View
+
+This view shows which file or package carries each job. The jobs are the 64 that a review of Govna's canon counted during the `gavel` work; `trial/job-map.md` in the `gavel` repository defines each number. The rows match the job table in `gavel`'s `arch.md`, so the two views compare row by row.
+
+How to read the paths:
+
+- A `##` or `###` name is a section of `AGENTS.md`.
+- A `govna/` path is a governance document that Govna renders into a repository.
+- An asset path sits under `internal/canon/assets/`, which holds the master of every rendered file.
+- `build.sh` means each stack's script: `overlays/code/stacks/<stack>/build.sh.tmpl` for Go, Rust, and Swift, and `overlays/doc/files/build.sh.tmpl` for DOC. Each script also carries the shared parts in `build-scan/`.
+
+### Jobs To Files
+
+| Job group | Jobs | `AGENTS.md` sections | Documents and files | Scripts and binary |
+|---|---|---|---|---|
+| Who decides, and which rules govern | 01 03 05 09 10 12 | `## Governed Sections`; `## Interaction Mode` opening and `### Session Entry`; `### General Gates`; `### Primary And Ancillary Scope`; `## Project Rules` | `govna/roles.md` `## Assignment` and `## What the Operator Must Defer` | None |
+| Sub-agents and reviews | 11 13 | `### Delegation and sub-agent use`; `### Consultation` | None | The review tool `parle`, outside Govna |
+| Writing and keeping the rules | 02 07 08 30 | `## Instruction Style`; `### Contract Integrity`; `### Rule Review`; the last two `## File-Change Discipline` rules | `govna/canon-maintenance.md`, repository-owned | Instruction-style tests in `internal/canon` |
+| Plain reports | 04 | `### Plain Language`; `### Chat Format` | `govna/roles.md` `### Response style` | None |
+| Direct change or AC, approval and scope | 14-23 | `### AC-First Workflow`; `### Four-Phase Workflow`; `### Phase-Advancement Rules`; `### Effective Implementation Scope`; `### Pre-Implementation Verification`; `### AC Mechanics` | `govna/ac-template.md`; `govna/development-cycle.md` `## AC Workflow`; `govna/roles.md` `### Acceptance criteria (AC) handling` | None |
+| Checks, review and the report | 25-29 49 | The closure-audit and Ratify rules of `### Four-Phase Workflow`; `## Review Style`; `### Build Verification` | `govna/roles.md` `### Review and verification` and `### Required Self-review`; `govna/development-cycle.md` `## Cycle`; `govna/build-release.md` `## Canonical Build Commands` | The full build and `--markdown` in `build.sh` |
+| Tests and docs in the same pass | 24 33 40 42 | `## File-Change Discipline` | `govna/development-guidelines.md` `## Generated Artifact Propagation`, `## Testing Expectations`, and `## Documentation Alignment`; the `README.md` and `arch.md` starters in `overlays/code/files/` | None |
+| Ideas and plan numbers | 31 32 35 | The `plan.md` rules of `## File-Change Discipline`; `### AC Mechanics` | `plan.md`; `govna/development-cycle.md` `## Notes` | `build-scan/plan-check.sh` and `build-scan/bare-id-scan.sh` in `build.sh`; `internal/audit` identifier and reference checks; `internal/canon` `plan.md` conform |
+| Data, errors, dependencies and code practice | 37-39 41 43 44 | `### Errors`; `### Versioning and Dependencies`; `### Code Style and Conventions` | `govna/development-guidelines.md`; the stack practices in `stack-guidelines/` | The toolchain checks in `build.sh` |
+| Utility help and versions | 45-47 | The flag rules of `### Code Style and Conventions` | `govna/development-guidelines.md` `## CLI Usage Formatting`; `govna/build-release.md` `## Independent Utility Versions`; both from `profile/utilities/` | Version and help probes in the Go script, and the version probe in the Rust script; utility detection in `internal/repository` |
+| DOC links and editing | 48 | The DOC contract, `overlays/doc/files/AGENTS.md.tmpl` | `govna/editing-guidelines.md`; `govna/editing-cycle.md` | None |
+| Stack builds and installs | 50-52 57 | None | `govna/build-release.md` `## Pre-Release Checklist`; the Rust additions in `stack-build-release/` and `profile/rust/` | `build.sh`; `internal/buildtest` tests every script |
+| Release | 34 36 53-56 58-60 | The commit and GitHub rules of `### General Gates`; the Package rules of `### Four-Phase Workflow` and `### Phase-Advancement Rules`; `### Agent Release`; `### Completed Release`; `### Release History`; `### History Lookup` | `govna/build-release.md` `## Pre-Release Checklist`, `## CHANGELOG Conventions`, and `## Release History Format`; DOC `govna/release.md`; `CHANGELOG.md`; `history.md`; `.gitignore` from `stack-ignores/` | Prep, `fit`, and release in `build.sh`, from `build-scan/release-core.sh`, `build-scan/ac-cleanup.sh`, and `build-scan/changelog.sh` |
+| Canon copies and their updates | 06 61 62 | The loaded line and version rules of `### Session Entry`; `### Audit Adoption` | `govna/audit.md`; `govna/README.md`; `govna/metadata.txt`; `govna/canon-baseline.txt`; `govna/preserve.txt`; `govna/repo-check.txt`; `govna/ac-template.md` `## Migration findings` | `govna render`, `apply`, `audit`, `rm`, `suspend`, `resume`, and `version`; `internal/canon`, `render`, `apply`, `audit`, `emission`, `remove`, `suspend`, `update`, and `repository` |
+| Parents and children | 63 64 | The parent additions from `profile/children/agents.md`; the child pointer and the orphan note in `child/` | `govna/children.txt`; the parent additions to `govna/build-release.md`, `govna/development-cycle.md`, and `govna/audit.md` from `profile/children/` | The child registry, override checks, and child builds in `build.sh`; `govna apply --child` and `govna rm --child`; the registry in `internal/repository`; the parent profile update in `internal/emission` |
+
+### Files To Jobs
+
+| File or package | What it carries |
+|---|---|
+| `AGENTS.md`, from `base/AGENTS.md.tmpl` or the DOC template | Every job group except stack builds; it names each document below at the point of use |
+| `govna/roles.md` | Who decides, plain reports, review duties, and self-review |
+| `govna/ac-template.md` | The form of an AC, and the migration findings of an adoption |
+| `govna/development-cycle.md` | The evidence snapshot, the closure audit, the `plan.md` idea rules, and a parent's child notes |
+| `govna/development-guidelines.md` | Same-pass work, code practice, and utility help |
+| `govna/build-release.md` | Build commands, utility versions, the release checklist, the `CHANGELOG.md` and `history.md` forms, and a parent's child releases |
+| `govna/audit.md` | How a repository compares with canon and adopts a canon change |
+| `govna/README.md`, `govna/metadata.txt`, `govna/canon-baseline.txt`, `govna/preserve.txt`, `govna/repo-check.txt` | The state of a repository's canon copies |
+| DOC `govna/editing-guidelines.md`, `govna/editing-cycle.md`, `govna/release.md` | DOC editing and DOC release |
+| Starters: `README.md`, `arch.md`, `plan.md`, `CHANGELOG.md`, `.gitignore` | Product docs, ideas, the release row, and what ships |
+| `build.sh` | Stack builds and installs, the `plan.md` check, the identifier scan, utility probes, prep, `fit`, release, and child checks |
+| `internal/canon` | The masters, the choice of files for a repository profile, the `plan.md` conform, and the baseline |
+| `internal/render`, `internal/apply`, `internal/remove`, `internal/suspend` | Writing, adopting, removing, and suspending canon copies |
+| `internal/audit` | Comparing copies with canon, routing each difference, and the identifier and reference checks |
+| `internal/emission` | Adoption ACs, AC numbering, and the parent profile update |
+| `internal/repository` | Repository type, stack, utilities, adoption state, and the child registry |
+| `internal/update` | The `govna version` update line |
+| `internal/buildtest` | Tests of every `build.sh` |
+| `cmd/govna`, `internal/help`, `internal/usererr` | Govna's own command line; no canon job |
+| `govna/canon-spec.md`, `govna/canon-maintenance.md` | Repository-owned records of what the tools do and how canon changes; no consumer receives them |
+
 ## Data And Control Flow
 
 The executable first detects whether stderr supports terminal color. Its command runner then sends each request to the matching package with explicit output writers and environment access.

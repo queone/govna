@@ -11,11 +11,6 @@ Highest IE number used: 60
 
 ### Open
 
-- IE57: Give `arch.md` a clear functional view of Govna's files: which file or package carries which job.
-  Use the 64-job map in `../gavel/trial/job-map.md` as the source, with its 23 groups and its footprint
-  tables. Cover the contract, the governance docs, each stack's `build.sh`, the canon assets, and the
-  binary's packages. Decide whether the view also shows where each job lives in `gavel`.
-
 - IE60: Make `govna/testdata/benchmark/` able to compare three cases in the future: Plain (no contract),
   Short (`gavel`'s current canon, read from `../gavel/canon/`), and Long (Govna). Today's conditions are
   `none`, a hand-written `short` file, and a `full` snapshot at canon v0.132.0. Decide whether Long is that

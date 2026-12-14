@@ -1,5 +1,20 @@
 # govna History
 
+## v0.104.3
+
+Added:
+- `arch.md` `## Functional View` maps Govna's 64 jobs, in 15 groups,
+  to `AGENTS.md` sections, documents, scripts, and packages.
+- A second table lists what each file and package carries.
+
+Decisions:
+- The view shows Govna only, with no `gavel` column, because Govna is frozen and `gavel` keeps moving.
+- Its rows match the job table in `gavel`'s `arch.md`, so the two views compare row by row.
+- The view cites section names in place of line numbers, so small edits do not break it.
+
+Risks:
+- Each group's mapping comes from the job map's line ranges; the 64 jobs were not rechecked one by one.
+
 ## v0.104.2
 
 Added:
