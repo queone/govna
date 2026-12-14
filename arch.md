@@ -46,7 +46,7 @@ One dependency-free Go module handles the complete workflow. It selects the CODE
 
 ## Functional View
 
-This view shows which file or package carries each job. The jobs are the 64 that a review of Govna's canon counted during the `gavel` work; `trial/job-map.md` in the `gavel` repository defines each number. The rows match the job table in `gavel`'s `arch.md`, so the two views compare row by row.
+This view maps the 64 jobs in Govna's canon to the files and packages that carry them. For the original job definitions and numbering, see `trial/job-map.md` at `gavel` tag `v0.22.0`. For the current `gavel` mapping, compare the rows below with the job table in `gavel`'s `arch.md`.
 
 How to read the paths:
 
